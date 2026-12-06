@@ -1,9 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {AppError,requireCondition} from './errors.ts';
-export type BudgetProvider='groq_chat'|'groq_transcription'|'sarvam';
+export type BudgetProvider='groq_chat'|'groq_transcription'|'sarvam'|'bazaarlink';
 type Limit={calls:number;units:number;perCall:number};
-export type ProviderBudget={id:string;expiresAt:string;limits:Record<BudgetProvider,Limit>;calls:{provider:BudgetProvider;units:number;reservedAt:string}[]};
+export type ProviderBudget={id:string;expiresAt:string;limits:Partial<Record<BudgetProvider,Limit>>;calls:{provider:BudgetProvider;units:number;reservedAt:string}[]};
 export class ProviderBudgetLedger{
  constructor(private file:string){}
  async reserve(provider:BudgetProvider,units:number){

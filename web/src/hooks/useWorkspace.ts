@@ -52,7 +52,6 @@ export function useWorkspace(){
  },[user,scope,identity?.principal.id]);
  useEffect(()=>{document.documentElement.lang=locale;},[locale]);
  const run=useCallback(async(work:()=>Promise<void>)=>{const epoch=scopeEpoch.current;setBusy(true);setError('');try{await work();}catch(e){if(epoch===scopeEpoch.current)setError(e instanceof ApiError?e.code:'REQUEST_FAILED',e instanceof ApiError?e.message:'');}finally{if(epoch===scopeEpoch.current)setBusy(false);}},[]);
- const changeLocale=(value:Locale)=>{localeRevision.current++;savingLocale.current=true;void run(async()=>{try{await api('/me/preferences',{method:'PATCH',body:JSON.stringify({locale:value})});setLocale(value);setIdentity(current=>current?{...current,principal:{...current.principal,locale:value}}:current);}finally{localeRevision.current++;savingLocale.current=false;}});};
  const stage=async(type:string,payload:Record<string,unknown>,siteId?:string)=>{let created:Draft|null=null;await run(async()=>{const action=await api<Draft>('/actions',{method:'POST',...(siteId?{headers:{'X-Site-Id':siteId}}:{}),body:JSON.stringify({actionType:type,payload})});created=action;setDraft({...action,confirmationKey:crypto.randomUUID()});});return created;};
  const confirm=async()=>{if(!draft)return;await run(async()=>{const result=await api<{record?:any;recordType?:string}>('/actions/'+draft.id+'/confirm',{method:'POST',headers:{'Idempotency-Key':draft.confirmationKey||('manual:'+draft.id)},body:JSON.stringify({version:draft.version,payloadHash:draft.payload_hash})});setDraft(null);setNotice('saved');await load(true);});};
  const cancel=async()=>{if(!draft)return;await run(async()=>{try{await api('/actions/'+draft.id+'/cancel',{method:'POST'});}catch(error){if(!(error instanceof ApiError&&error.code==='DRAFT_NOT_FOUND'))throw error;}setDraft(null);await load(true);});};
@@ -64,6 +63,6 @@ export function useWorkspace(){
   return()=>{alive=false;controller.abort();};
  },[ready,api,identity?.principal.id,liveRevision,wageRetry]);
  const logout=()=>{scopeEpoch.current++;generation.current++;setBusy(false);if(auth)void signOut(auth);};
- return {wageState,wageError,allSites:!scope?.siteId&&!scope?.facilityId,liveState,liveRevision,auth,user,boot,config,identity,scope,setScope,data,ready,error,errorDetails,setError,busy,notice,setNotice,locale,setLocale,changeLocale,api,load,run,stage,draft,setDraft,confirm,cancel,wages,loadWages,online,logout};
+ return {wageState,wageError,allSites:!scope?.siteId&&!scope?.facilityId,liveState,liveRevision,auth,user,boot,config,identity,scope,setScope,data,ready,error,errorDetails,setError,busy,notice,setNotice,locale,setLocale,api,load,run,stage,draft,setDraft,confirm,cancel,wages,loadWages,online,logout};
 }
 export type Workspace=ReturnType<typeof useWorkspace>;

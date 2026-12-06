@@ -19,6 +19,7 @@ import {P1_ACTION_TYPES,p1Summary,executeP1,shiftConflict} from './p1-operations
 const contractorActions=new Set(['correct_worker_language','review_leave','review_wage_allocation','create_group_task','verify_attendance','reply_wage_dispute','approve_procurement','reject_procurement','cancel_procurement','create_task','revise_task','cancel_task','verify_completion','request_rework','approve_clearance','revoke_clearance','send_site_alert']);
 const workerActions=new Set(['reply_leave_clarification','apply_leave','cancel_leave','report_attendance','open_wage_dispute','acknowledge_task','start_task','pause_task','report_blocker','submit_completion','assess_safety']);
 export function roleGate(p:Principal,type:ActionType){
+ requireCondition(type!=='correct_worker_language',403,'PROFILE_LANGUAGE_MANAGED','Registered language corrections require separately authorized administrative recovery outside ordinary workflows.');
  if(P1_ACTION_TYPES.includes(type)){
   if(type==='request_task_change')requireCondition(p.role==='worker',403,'WORKER_REQUIRED','Only the assigned worker may request a change.');
   else if(type==='send_task_message')requireCondition(p.role!=='hospital',403,'SITE_REQUIRED','Task messages require a site membership.');

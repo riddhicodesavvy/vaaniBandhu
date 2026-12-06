@@ -55,10 +55,7 @@ export async function processTelegramUpdate(receipt:TelegramReceipt){
       await transaction(null,db=>db.query('UPDATE vb.telegram_links SET last_inbound_at=now() WHERE bot_id=$1 AND user_id=$2 AND revoked_at IS NULL',[botId(),p.id]),true);
       let reply:any;
       if(command?.name==='unlink'){result=await revokeTelegramLink(p);}
-      else if(command?.name==='language'){
-       if(!['en','hi','bn','ta'].includes(command.argument))reply={replyText:'Use /language en, /language hi, /language bn or /language ta.'};
-       else{await transaction(p,db=>db.query('UPDATE vb.users SET locale=$1 WHERE id=$2',[command.argument,p.id]));reply={replyText:'Preferred language saved: '+command.argument+'.'};}
-      }else if(command&&['help','start','link'].includes(command.name))reply={replyText:'VaaniBandhu. Use '+BOT_COMMANDS.map(c=>'/'+c.command).join(', ')+'. Generate a one-time /link command in your signed-in PWA Account. Work changes require explicit confirmation. AI and sending require separate activation.'};
+      else if(command?.name==='language')reply={replyText:({en:'Your registered language is locked. Contact an administrator for a correction.',hi:'आपकी पंजीकृत भाषा निर्धारित है। सुधार के लिए प्रशासक से संपर्क करें।',bn:'আপনার নিবন্ধিত ভাষা নির্ধারিত। সংশোধনের জন্য প্রশাসকের সঙ্গে যোগাযোগ করুন।',ta:'பதிவு செய்யப்பட்ட மொழி நிர்ணயிக்கப்பட்டது. திருத்த நிர்வாகியை அணுகவும்.'} as const)[p.locale]};
       else if(command?.name==='status')reply={replyText:'Linked to '+p.displayName+' in '+p.organizationName+' / '+p.name+'. Language: '+p.locale+'. AI: '+(env.TELEGRAM_AI_ENABLED==='true'?'enabled':'disabled')+'.'};
       else if(env.TELEGRAM_AI_ENABLED!=='true'){
        await transaction(null,db=>db.query("UPDATE vb.telegram_updates SET state='retry',attempts=greatest(attempts-1,0),next_attempt_at=now()+interval '5 minutes',last_error='telegram_ai_disabled',lease_owner=null,lease_token=null,lease_until=null WHERE id=$1 AND lease_token=$2",[receipt.id,receipt.lease_token]),true);return {deferred:true};

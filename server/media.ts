@@ -1,3 +1,4 @@
+import {validateRecognizedSpeech} from './speech-language.ts';
 import {reserveProvider} from './provider-budget.ts';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -44,20 +45,18 @@ export async function inspectRecording(bytes:Buffer){
  }catch(e){if(e instanceof AppError)throw e;throw new AppError(415,'INVALID_AUDIO','The audio could not be decoded. Try recording again or type your request.');}
  finally{await fs.unlink(file).catch(()=>{});}
 }
-export async function transcribe(bytes:Buffer,locale:Locale){
- requireCondition(env.GROQ_TRANSCRIPTION_ENABLED!=='false',503,'TRANSCRIPTION_BUDGET_REQUIRED','Live speech recognition awaits a separately authorized provider budget. You can type the complete request.');
- const info=await inspectRecording(bytes);requireCondition(env.GROQ_API_KEY,503,'VOICE_UNAVAILABLE','Speech recognition is unavailable. Use the text field.');
- const recognize=async(model:string)=>{const form=new FormData();form.set('file',new Blob([new Uint8Array(bytes)],{type:info.mimeType}),'recording.'+info.extension);form.set('model',model);form.set('language',locale);form.set('temperature','0');form.set('response_format','json');
-  await reserveProvider('groq_transcription',info.seconds);const response=await fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+env.GROQ_API_KEY},body:form,signal:AbortSignal.timeout(20000)});
-  if(!response.ok)throw new AppError(503,'STT_UNAVAILABLE','Speech recognition failed. Type your request or try again.',true);
-  const result=await response.json() as {text?:string};return result.text?.trim()||'';
- };
- const scripts={en:/[a-z]/i,hi:/[\u0900-\u097f]/,bn:/[\u0980-\u09ff]/,ta:/[\u0b80-\u0bff]/};
- const incompatible=(text:string)=>/[\u0600-\u06ff]/.test(text)||(!scripts[locale].test(text)&&/[\u0900-\u097f\u0980-\u09ff\u0b80-\u0bff]/.test(text));
- const primary=env.GROQ_WHISPER_MODEL||'whisper-large-v3-turbo';let text=await recognize(primary);
- if(incompatible(text)&&primary!=='whisper-large-v3')text=await recognize('whisper-large-v3');
- requireCondition(text,422,'EMPTY_TRANSCRIPT','No speech was recognized. Try again or type.');requireCondition(!incompatible(text),422,'TRANSCRIPT_LANGUAGE_MISMATCH','The transcript does not match your selected language. Nothing was changed. Record again or use text.');requireCondition(text.length<=2000,422,'TRANSCRIPT_TOO_LONG','This recording contains more than one supported instruction. Record a shorter complete request; no words were discarded and nothing changed.');return text;
+export async function transcribeDetected(bytes:Buffer,_registeredLocale:Locale){
+ requireCondition(env.GROQ_TRANSCRIPTION_ENABLED!=='false',503,'TRANSCRIPTION_BUDGET_REQUIRED','Live speech recognition awaits an authorized provider budget. Type your request.');
+ const info=await inspectRecording(bytes);requireCondition(env.GROQ_API_KEY,503,'VOICE_UNAVAILABLE','Speech recognition is unavailable.');
+ const model=env.GROQ_WHISPER_MODEL||'whisper-large-v3',form=new FormData();form.set('file',new Blob([new Uint8Array(bytes)],{type:info.mimeType}),'recording.'+info.extension);form.set('model',model);form.set('temperature','0');form.set('response_format','verbose_json');
+ // Do not force the account's response language onto incoming mixed-language speech.
+ await reserveProvider('groq_transcription',info.seconds);let response:Response;
+ try{response=await fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+env.GROQ_API_KEY},body:form,signal:AbortSignal.timeout(20000)});}catch{throw new AppError(503,'STT_UNAVAILABLE','Speech recognition timed out. Try again or type.',true);}
+ console.info(JSON.stringify({component:'transcription',model,seconds:info.seconds,httpStatus:response.status}));
+ if(!response.ok){const data=await response.json().catch(()=>null) as any;console.error(JSON.stringify({component:'transcription_failure',httpStatus:response.status,code:/^[a-z_0-9-]{1,60}$/i.test(data?.error?.code||'')?data.error.code:'provider_error'}));throw new AppError(503,response.status===401||response.status===403?'STT_AUTH_ERROR':response.status===429?'STT_RATE_LIMITED':'STT_UNAVAILABLE','Speech recognition failed. Try again or type.',response.status!==401&&response.status!==403);}
+ const payload=await response.json() as any;console.info(JSON.stringify({component:'transcription_language_metadata',language:/^[a-z -]{1,40}$/i.test(payload?.language||'')?payload.language:'unavailable'}));const result=validateRecognizedSpeech(payload);console.info(JSON.stringify({component:'transcription_detected',detectedLanguage:result.detectedLanguage,registeredLanguage:_registeredLocale,evidence:result.languageEvidence}));return result;
 }
+export async function transcribe(bytes:Buffer,locale:Locale){return (await transcribeDetected(bytes,locale)).text;}
 export async function synthesize(p:Principal,text:string,locale:Locale,codec:'wav'|'opus'='wav',bindings:AudioBinding[]=[]):Promise<string|null>{
  // Provider calls and local-model inference share the same strict disabled gates.
  const verifiedBindings=z.array(z.object({taskId:z.uuid(),taskRevisionId:z.uuid()}).strict()).max(100).parse(bindings);

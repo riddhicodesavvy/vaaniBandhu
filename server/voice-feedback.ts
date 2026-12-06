@@ -1,6 +1,8 @@
 import type {Principal} from './db.ts';
 import {withBrowserSpeech} from './tts/browser-policy.ts';
 export function voiceFailureText(code:string,locale:Principal['locale']){
+ if(code==='UNSUPPORTED_SPOKEN_LANGUAGE')return ({en:'This language is not supported yet. Please speak English, Hindi, Bengali or Tamil.',hi:'यह भाषा अभी समर्थित नहीं है। कृपया हिन्दी, अंग्रेज़ी, बंगाली या तमिल में बोलें।',bn:'দুঃখিত, এই ভাষাটি এখন সমর্থিত নয়। বাংলা, হিন্দি, ইংরেজি অথবা তামিল ভাষায় বলুন।',ta:'இந்த மொழி தற்போது ஆதரிக்கப்படவில்லை. தமிழ், ஆங்கிலம், இந்தி அல்லது வங்காளத்தில் பேசவும்.'} as const)[locale];
+ if(code==='SPOKEN_LANGUAGE_UNCERTAIN')return ({en:'I could not reliably recognize the language. Please repeat or type your request.',hi:'भाषा ठीक से पहचानी नहीं जा सकी। दोबारा बोलें या लिखें।',bn:'ভাষাটি নির্ভরযোগ্যভাবে বোঝা যায়নি। আবার বলুন অথবা লিখে জানান।',ta:'மொழியை உறுதியாக அறிய முடியவில்லை. மீண்டும் பேசவும் அல்லது எழுதவும்.'} as const)[locale];
  const key=/DATABASE/.test(code)?'database':/SCHEDULE|SHIFT|UNAVAILABLE_PERIOD/.test(code)?'schedule':/VERSION|CHANGED|STALE|PREVIEW|CONFIRMATION/.test(code)?'review':/ASSISTANT|RATE_LIMIT/.test(code)?'provider':'other';
  const copy={
   database:{en:'The workspace database is temporarily unavailable. Wait briefly and retry.',hi:'कार्यस्थल का डेटाबेस अस्थायी रूप से उपलब्ध नहीं है। थोड़ा रुककर फिर कोशिश करें।',bn:'কর্মস্থলের ডেটাবেস সাময়িকভাবে পাওয়া যাচ্ছে না। একটু অপেক্ষা করে আবার চেষ্টা করুন।',ta:'பணித்தளத் தரவுத்தளம் தற்காலிகமாகக் கிடைக்கவில்லை. சிறிது காத்திருந்து மீண்டும் முயலுங்கள்.'},
@@ -10,4 +12,4 @@ export function voiceFailureText(code:string,locale:Principal['locale']){
   other:{en:'I could not complete this request. Refresh the saved records before trying again.',hi:'यह अनुरोध पूरा नहीं हुआ। फिर कोशिश करने से पहले सहेजे रिकॉर्ड ताज़ा करें।',bn:'অনুরোধটি সম্পূর্ণ করা যায়নি। আবার চেষ্টা করার আগে সংরক্ষিত নথি রিফ্রেশ করুন।',ta:'இந்தக் கோரிக்கையை முடிக்க முடியவில்லை. மீண்டும் முயல்வதற்கு முன் சேமித்த பதிவுகளைப் புதுப்பியுங்கள்.'}
  };return copy[key][locale];
 }
-export async function voiceFailure(p:Principal,code:string,locale:Principal['locale'],detail?:string){return withBrowserSpeech(p,{sessionId:'',transcript:'',replyText:locale==='en'&&detail?detail:voiceFailureText(code,locale),...(detail&&locale!=='en'?{sourceText:detail}:{}),pendingAction:null,records:null,actionStatus:'failed',audioRef:null},locale);}
+export async function voiceFailure(p:Principal,code:string,locale:Principal['locale'],detail?:string){return withBrowserSpeech(p,{sessionId:'',transcript:'',replyText:locale==='en'&&detail&&!/SPOKEN_LANGUAGE/.test(code)?detail:voiceFailureText(code,locale),...(detail&&locale!=='en'?{sourceText:detail}:{}),pendingAction:null,records:null,actionStatus:'failed',audioRef:null},locale);}

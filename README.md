@@ -29,9 +29,9 @@ Use npm.cmd on Windows for flag forwarding. Reset keeps the same identities/site
 - [Current verification and limitations](docs/PERMANENT_DEMO_VERIFICATION.md)
 - [Public account guide](docs/DEMO_ACCOUNT_GUIDE.md)
 
-## Provider and feature freeze
+## Provider configuration and bounded demo
 
-Sarvam Bulbul is primary; supported authorized browser speech is the PWA fallback, followed by complete text. The configured key is preserved; bounded live acceptance results are documented in the workflow report. Both live speech gates remain off until owner activation. Indic Parler remains an inactive optional implementation: no dependencies, model download or runtime startup is required. No new provider or P2 is introduced.
+Sarvam Bulbul is primary; supported authorized browser speech is the PWA fallback, followed by complete text. The configured key is preserved; bounded live acceptance results are documented in the workflow report. The checked-in example keeps live speech off; the local demo uses the separately authorized durable budget documented in work1.md. Indic Parler remains an inactive optional implementation: no dependencies, model download or runtime startup is required. BazaarLink is an optional inference backup; its real generation check currently returns HTTP 402 and automatic failover stays off. No P2 is introduced.
 
 Groq, Firebase, Supabase, Crustdata, Olostep, n8n, Keploy and Telegram infrastructure remain. Live research/voice can consume credits. Seed/reset never call paid providers. Telegram outbound stays off, P1 n8n schedules stay inactive; the pre-existing active P0 dispatcher is preserved, and existing accepted Keploy cases remain unchanged. Do not start a public tunnel or enable external messaging merely to test startup.
 
@@ -55,3 +55,7 @@ Restricted runtime credentials, forced RLS, exact preview/version/hash confirmat
 - [Conversation and recording policy](docs/CONVERSATION_RETENTION.md)
 
 Start locally with Node 24 using npm run app:local. Open http://127.0.0.1:5173/. Paid-provider gates and Telegram delivery require their separate authorization; starting the app does not grant it.
+
+## Central voice workspace reset
+
+The current interface uses one persistent central conversation for all roles. Registered account languages are locked. See [work1.md](work1.md), the [runtime handover](docs/FINAL_VOICE_RUNTIME_REPORT.md) and the [candidate screen catalogue](docs/FINAL_SCREEN_CATALOGUE.md). The catalogue awaits operator approval.
