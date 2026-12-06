@@ -3,7 +3,7 @@ import {transaction,type Principal} from './db.ts';
 import {requireCondition} from './errors.ts';
 import {confirmAction} from './domain.ts';
 
-export const focusSchema=z.object({leaveId:z.uuid().optional(),allocationId:z.uuid().optional(),workerUserId:z.uuid().optional(),siteId:z.uuid().optional(),taskId:z.uuid().optional(),taskRevisionId:z.uuid().optional(),handoverId:z.uuid().optional(),mode:z.enum(['normal','teachback','message']).optional()}).strict();
+export const focusSchema=z.object({attendanceId:z.uuid().optional(),leaveId:z.uuid().optional(),allocationId:z.uuid().optional(),workerUserId:z.uuid().optional(),siteId:z.uuid().optional(),taskId:z.uuid().optional(),taskRevisionId:z.uuid().optional(),handoverId:z.uuid().optional(),mode:z.enum(['normal','teachback','message']).optional()}).strict();
 export type Focus=z.infer<typeof focusSchema>;
 // Anchored, explicit consent only. Questions, qualifications and embedded yes
 // tokens never authorize an action. Authority still comes from confirmSpoken.

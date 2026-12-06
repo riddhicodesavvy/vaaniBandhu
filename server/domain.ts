@@ -1,3 +1,4 @@
+import {attendanceActions,attendanceSummary,executeAttendance} from './attendance-wages.ts';
 import {bindSourceRecordings,validateSourceRecordings} from './source-recordings.ts';
 import {leaveWageActions,leaveWageSummary,executeLeaveWage,queueWageAllocation} from './leave-wages.ts';
 import {inspectWorker,availabilityExplanation} from './worker-availability.ts';
@@ -16,8 +17,8 @@ import {executeWorkforce,workforceSummary} from './workforce-p1.ts';
 import {getProcurement,procurementSummary,executeProcurement} from './procurement.ts';
 import {P1_ACTION_TYPES,p1Summary,executeP1,shiftConflict} from './p1-operations.ts';
 
-const contractorActions=new Set(['correct_worker_language','review_leave','review_wage_allocation','create_group_task','verify_attendance','reply_wage_dispute','approve_procurement','reject_procurement','cancel_procurement','create_task','revise_task','cancel_task','verify_completion','request_rework','approve_clearance','revoke_clearance','send_site_alert']);
-const workerActions=new Set(['reply_leave_clarification','apply_leave','cancel_leave','report_attendance','clock_in_attendance','clock_out_attendance','open_wage_dispute','acknowledge_task','start_task','pause_task','report_blocker','submit_completion','assess_safety']);
+const contractorActions=new Set(['set_worker_wage_agreement','correct_worker_language','review_leave','review_wage_allocation','create_group_task','verify_attendance','reply_wage_dispute','approve_procurement','reject_procurement','cancel_procurement','create_task','revise_task','cancel_task','verify_completion','request_rework','approve_clearance','revoke_clearance','send_site_alert']);
+const workerActions=new Set(['open_attendance_dispute','pause_attendance','resume_attendance','reply_leave_clarification','apply_leave','cancel_leave','report_attendance','clock_in_attendance','clock_out_attendance','open_wage_dispute','acknowledge_task','start_task','pause_task','report_blocker','submit_completion','assess_safety']);
 export function roleGate(p:Principal,type:ActionType){
  requireCondition(type!=='correct_worker_language',403,'PROFILE_LANGUAGE_MANAGED','Registered language corrections require separately authorized administrative recovery outside ordinary workflows.');
  if(P1_ACTION_TYPES.includes(type)){
@@ -118,7 +119,7 @@ export async function draftAction(p:Principal,type:ActionType,input:unknown,requ
   requireCondition(!v.taskRevisionId||v.taskRevisionId===task.current_revision_id,409,'VERSION_CONFLICT','Task revision changed; review a new message preview.');
   input={...v,expectedVersion:task.version,taskRevisionId:task.current_revision_id};
  }
- roleGate(p,type);let payload=actionSchemas[type].parse(input);if(leaveWageActions.includes(type)&&type!=='apply_leave')payload=actionSchemas[type].parse({...payload,summary:await leaveWageSummary(p,type,payload)});if(P1_ACTION_TYPES.includes(type))payload=actionSchemas[type].parse({...payload,summary:await p1Summary(p,type,payload)});if('procurementId' in payload){const record=await getProcurement(p,payload.procurementId);requireCondition(record.version===payload.expectedVersion,409,'VERSION_CONFLICT','Review the current procurement version.');payload=actionSchemas[type].parse({...payload,summary:procurementSummary(record)});}if(['cancel_unavailability','verify_attendance','clock_in_attendance','clock_out_attendance','open_wage_dispute','reply_wage_dispute'].includes(type))payload=actionSchemas[type].parse({...payload,summary:await workforceSummary(p,type,payload)});if('sourceRecordingIds' in payload&&payload.sourceRecordingIds?.length)await validateSourceRecordings(p,payload.sourceRecordingIds);const digest=hash(payload);
+ roleGate(p,type);let payload:any=actionSchemas[type].parse(input);if(attendanceActions.includes(type))payload=actionSchemas[type].parse({...payload,summary:await attendanceSummary(p,type,payload)});if(leaveWageActions.includes(type)&&type!=='apply_leave')payload=actionSchemas[type].parse({...payload,summary:await leaveWageSummary(p,type,payload)});if(P1_ACTION_TYPES.includes(type))payload=actionSchemas[type].parse({...payload,summary:await p1Summary(p,type,payload)});if('procurementId' in payload){const record=await getProcurement(p,payload.procurementId);requireCondition(record.version===payload.expectedVersion,409,'VERSION_CONFLICT','Review the current procurement version.');payload=actionSchemas[type].parse({...payload,summary:procurementSummary(record)});}if(['cancel_unavailability','open_wage_dispute','reply_wage_dispute'].includes(type))payload=actionSchemas[type].parse({...payload,summary:await workforceSummary(p,type,payload)});if('sourceRecordingIds' in payload&&payload.sourceRecordingIds?.length)await validateSourceRecordings(p,payload.sourceRecordingIds);const digest=hash(payload);
  return transaction(p,async db=>{
   if('taskId' in payload&&payload.taskId)await taskForUpdate(db,p,payload.taskId,'expectedVersion'in payload?payload.expectedVersion:undefined);
   const row=(await db.query('INSERT INTO vb.pending_actions(organization_id,site_id,actor_id,action_type,payload,payload_hash,target_version,facility_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',[p.organizationId,p.siteId,p.id,type,JSON.stringify(payload),digest,'expectedVersion'in payload?payload.expectedVersion:null,p.facilityId])).rows[0];
@@ -164,6 +165,7 @@ async function executeAction(db:Db,p:Principal,type:ActionType,v:any,requestId:s
  if(['approve_procurement','reject_procurement','cancel_procurement'].includes(type))return executeProcurement(db,p,type,v,requestId);
  if(leaveWageActions.includes(type))return executeLeaveWage(db,p,type,v,requestId);
  if(P1_ACTION_TYPES.includes(type))return executeP1(db,p,type,v,requestId,payload=>executeAction(db,p,'revise_task',payload,requestId));
+ if(attendanceActions.includes(type)||type==='open_attendance_dispute')return executeAttendance(db,p,type,v,requestId);
  if(type==='create_group_task')return createGroupTask(db,p,v,requestId);
  if(['set_unavailability','cancel_unavailability','report_attendance','clock_in_attendance','clock_out_attendance','verify_attendance','open_wage_dispute','reply_wage_dispute'].includes(type))return executeWorkforce(db,p,type,v,requestId);
  if(type==='create_task')return createTask(db,p,v,requestId);

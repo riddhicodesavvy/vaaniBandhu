@@ -19,7 +19,7 @@ export interface Delivery{id:string;event_type:string;dispatch_status:string;del
 export interface WorkspaceSummary{siteMemberships?:number;authorizedSites?:number;availableWorkers?:number;todayTasks:number;activeTasks:number;workers:number;questions:number;attention:number;incomingHandovers:number}
 export interface WorkspaceData{tasks:Task[];workers:Worker[];questions:Question[];incidents:Incident[];handovers:Handover[];checklists:Checklist[];notifications:Notification[];deliveries:Delivery[];summary:WorkspaceSummary}
 export interface Draft{site_id?:string;site_name?:string;timezone?:string;id:string;action_type:string;payload:Record<string,unknown>;payload_hash:string;version:number;expires_at:string;confirmationKey?:string}
-export interface Focus{leaveId?:string;allocationId?:string;workerUserId?:string;siteId?:string;taskId?:string;taskRevisionId?:string;handoverId?:string;mode?:'normal'|'teachback'|'message'}
+export interface Focus{attendanceId?:string;leaveId?:string;allocationId?:string;workerUserId?:string;siteId?:string;taskId?:string;taskRevisionId?:string;handoverId?:string;mode?:'normal'|'teachback'|'message'}
 export interface VoiceReply{audioSiteId?:string|null;speechAvailability?:{primaryEnabled:boolean;browserEnabled:boolean;generatedAudio:boolean};speechTicket?:string;sessionId:string;transcript:string;replyText:string;audioRef:string|null;pendingAction:Draft|null;records:unknown;actionStatus:string;sourceText?:string;translationStatus?:string;result?:{result?:string;missingConcepts?:string[];reviewStatus?:string}}
 export type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
 export type Stage=(type:string,payload:Record<string,unknown>)=>Promise<Draft|null>;

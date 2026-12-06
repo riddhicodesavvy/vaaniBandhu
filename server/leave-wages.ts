@@ -25,6 +25,7 @@ export async function queueWageAllocation(db:Db,p:Principal,task:any,worker:stri
  const zone=p.timezone||'Asia/Kolkata',date=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(task.scheduled_start));
  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[p.organizationId+':'+worker]);
  let evidence=await allocationEvidence(db,worker,date,task.id);const period=evidence.wage?.period||date;
+ if(evidence.wage?.basis!=='task')return null; // Attendance is the only source of hourly/daily entitlement.
  const old=(await db.query('SELECT * FROM vb.wage_allocations WHERE organization_id=$1 AND site_id=$2 AND worker_user_id=$3 AND period=$4 AND agreement_task_id IS NOT DISTINCT FROM $5::uuid FOR UPDATE',[p.organizationId,p.siteId,worker,period,evidence.wage?.basis==='task'?evidence.wage.agreed_task_id:null])).rows[0];
  if(old?.state==='approved')evidence={...old.evidence,wage:old.evidence.wage,earned:old.earned_paise===null?null:Number(old.earned_paise),paid:old.paid_recorded_paise===null?null:Number(old.paid_recorded_paise)};
  const tasks=[...new Set<string>([...(old?.task_ids||[]),task.id])];
@@ -62,6 +63,7 @@ export async function executeLeaveWage(db:Db,p:Principal,type:string,v:any,reque
   recent(p);recordType='wage_allocation';requireCondition(p.role==='contractor',403,'CONTRACTOR_REQUIRED','Only an authorized contractor may approve wages.');
   row=(await db.query('SELECT * FROM vb.wage_allocations WHERE id=$1 FOR UPDATE',[v.allocationId])).rows[0];requireCondition(row&&row.version===v.expectedVersion,409,'ALLOCATION_CHANGED','Review the current wage allocation.');
   requireCondition(row.state!=='approved'||v.decision==='refresh',409,'ALREADY_APPROVED','This wage statement is already approved. Corrections must use the saved wage revision workflow.');
+  requireCondition(!row.attendance_id,409,'ATTENDANCE_REVIEW_REQUIRED','Review the linked attendance session instead of recalculating its saved agreement.');
   const evidence=await allocationEvidence(db,row.worker_user_id,row.evidence.workDate||row.period,row.agreement_task_id||undefined);
   if(v.decision==='approve')requireCondition(!evidence.reason&&evidence.wage?.id===row.wage_id&&evidence.wage?.version===row.wage_version&&String(evidence.earned)===String(row.earned_paise),409,'WAGE_EVIDENCE_CHANGED','Verified attendance and the saved wage version must support the exact preview. Refresh the allocation before approval.');
   const state=v.decision==='refresh'?(evidence.reason?'needs_review':'pending'):v.decision==='approve'?'approved':'rejected';

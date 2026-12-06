@@ -63,3 +63,34 @@ Final catalogue review: 66 existing application screenshots inventoried, includi
 Final local health: API 3100 and web 5173 both returned HTTP 200 after restarting the API with the final source. Temporary audit servers were stopped. Provider balances were rechecked without extra live calls and remain as recorded above.
 
 Completed local implementation checkpoint: `8b18a31` on `codex/voice-first-workflow`. Exact staged scan: 44 files, zero credential findings. No push or deployment. This completion entry is saved in a following documentation-only checkpoint. All externally blocked and human acceptance items above remain open.
+## Attendance → wage refinement — 6 December 2026
+
+### Implementation plan (before code changes)
+
+1. Preserve the approved central voice design, palette, typography and navigation. Reuse existing controls and result cards; add only attendance/wage content within them.
+2. Extend the existing PostgreSQL attendance record with immutable events, working/break transitions and server timestamps. Serialize worker operations across sites; preserve idempotent confirmation, RLS and audit. Remove worker-entered hours from normal attendance.
+3. Introduce effective-dated worker agreements alongside the existing wages/wage_versions statement model (which currently stores period statements, not reusable employment rates). Preserve rate versions, explicit confirmation and non-retroactivity. Resolve hourly/daily/task policies without guessed rates.
+4. Calculate duration, paid/unpaid breaks and wages using deterministic integer arithmetic. Snapshot the applicable agreement for a session; absent agreements leave estimates pending. Associate one allocation with each attendance session, and stop task completion from generating duplicate hourly entitlement.
+5. Extend contractor review with original versus revised duration/amount, permitted time-correction category, mandatory stated reason and immutable attributable adjustment evidence. Plain approval requires no reason; rejection does. Approval never records payment. Reuse worker disputes and expose the full statement.
+6. Route attendance controls, rate changes, review, worker questions and contractor overview through the existing voice draft/confirmation system in four languages. Use localized hours/minutes throughout records, previews and channel content. Do not delegate arithmetic or deduction permission to a provider.
+7. Verify database-backed state transitions, cross-site/role isolation, stale/idempotent actions, break arithmetic, agreement history, immutable originals, transparency/disputes and duplicate prevention. Use isolated labeled time-controlled fixtures for eight-hour examples; do not change clocks or production/demo timestamps. Run scoped browser checks and build; consume no additional paid provider calls for implementation tests.
+8. Update this log after each completed step, record actual evidence and human/device acceptance gaps, restart the final local app and save a secret-free checkpoint.
+
+### Initial deficiencies confirmed
+
+- Existing attendance has clock-in/out but no break events/state. Clock-out accepts manually supplied break minutes, uses floating-point rounding, forces a one-minute minimum and reuses a historical wage statement as a fallback rate.
+- Attendance verification can increase payable duration beyond recorded time, invents default UI reasons, and recalculates using the latest period record rather than an immutable agreement snapshot.
+- Period-level attendance allocation upserts can overwrite another day's proposal, and the task-completion allocation path is independent. Existing wage_versions preserve statement revisions, not effective-dated worker agreements.
+- Worker attendance UI still exposes raw-minute entry and English-only clock controls. Supporting records and voice reads display raw minutes. These will be refined without redesigning the approved shell.
+
+Progress: implementation and acceptance checks completed; final handover recorded below. Prior provider budget and external-send restrictions remain unchanged.
+
+Attendance implementation progress: added versioned agreements, immutable events and adjustment evidence, integer calculation, structured statements, native voice routes and compact existing controls. First isolated DB run found two missing narrow RLS paths (pause/resume and contractor creation of an attendance-backed wage statement). Fixing those policies; initial failures are retained in local evidence. No live provider calls or external messages used.
+
+Attendance refinement verification: 26 focused regression tests passed; a final isolated statement check passed; loaded browser acceptance passed for native worker controls and contractor management. Security metadata confirms forced RLS and append-only grants. Server/web TypeScript and production build passed. Full transcript-driven lifecycle check, final health, secret scan and checkpoint are the remaining closure steps. No new live provider calls or external sends were used. See docs/ATTENDANCE_WAGE_REFINEMENT.md for evidence and the separate human speech/device acceptance boundary.
+
+Attendance refinement closure: full transcript-driven voiceTurn lifecycle and contractor confirmation passed in the isolated organization (1 test). Final correction-preview/statement check passed (1 test). The loaded browser capture passed after excluding retained hidden status DOM from its loading assertion; initial placeholder captures were replaced, not presented as loaded evidence. Forced RLS and append-only permissions verified. Final production build passed; existing import and bundle warnings remain. Main API was restarted using the verified actual workspace listener after the stored PID was found stale.
+
+Live budget status at handover: Groq chat 6/20 used (14 calls remain), transcription 6/6 used, Sarvam 20/20 used, BazaarLink 1/2 used (backup still unavailable for lack of account credit). This task’s automated checks blocked paid provider HTTP; the shared app ledger was not reset or replenished. Human live microphone/Sarvam acceptance is now blocked by the exhausted authorized STT/TTS budget. Buttons and typed attendance workflows remain available.
+
+Final runtime acceptance: authenticated GET /api/workforce on the restarted main API returned HTTP 200 with statements, agreements and overview arrays; API health and web5173 also returned 200. Final tracked/unignored credential scan: 517 files, zero findings. No production attendance or wage agreement was fabricated for verification. Remaining closure: exact staged secret scan and local Git checkpoint.

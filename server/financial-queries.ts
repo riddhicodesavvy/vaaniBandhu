@@ -1,3 +1,5 @@
+import {attendanceData} from './attendance-wages.ts';
+import {formatDuration} from '../web/src/services/duration.ts';
 import {periodBounds as wagePeriodBounds} from '../web/src/services/wage-period.ts';
 import type {Principal} from './db.ts';
 import {listWages} from './domain.ts';
@@ -28,18 +30,19 @@ export async function financialRead(p:Principal,text:string,allSites=false){
   const active=filtered.find(r=>r.session_state==='working');
   const mins=(r:any)=>r.session_state==='working'&&r.clock_in_at?Math.max(0,Math.round((Date.now()-Date.parse(r.clock_in_at))/60000)-(r.break_minutes||0)):Number(r.verified_minutes??r.reported_minutes??0);
   const totalMins=verified.filter(r=>r.status==='present').reduce((n,r)=>n+mins(r),0);
-  return {text:`Attendance at ${scope}, ${range}: ${verified.length} verified records (${totalMins} verified minutes), ${self.length} submitted/unverified records.${active?' Active working session started at '+new Intl.DateTimeFormat('en-IN',{timeZone:zone,timeStyle:'short'}).format(new Date(active.clock_in_at))+'.':''} Self-reported or active time requires supervisor verification.`,records:filtered};
+  return {text:`Attendance at ${scope}, ${range}: ${verified.length} verified records (${formatDuration(totalMins,p.locale)} verified), ${self.length} submitted/unverified records.${active?' Active working session started at '+new Intl.DateTimeFormat('en-IN',{timeZone:zone,timeStyle:'short'}).format(new Date(active.clock_in_at))+'.':''} Self-reported or active time requires supervisor verification.`,records:filtered};
  }
  const wages=await scopedRows(p,allSites,listWages),rows=wages.filter(r=>{const bounds=wagePeriodBounds(r.period);return bounds&&bounds.to>=period.from&&bounds.from<=period.to;}),allocations=(await scopedRows(p,allSites,listAllocations)).filter(r=>{const bounds=wagePeriodBounds(r.period);return bounds&&bounds.to>=period.from&&bounds.from<=period.to;});
  if(isTodayQuery&&!rows.length){
   const attRows=(await scopedRows(p,allSites,async at=>(await workforceData(at)).attendance)).filter(r=>String(r.work_date).slice(0,10)===today);
   const active=attRows.find(r=>r.session_state==='working'||r.session_state==='submitted_for_verification');
-  const latestRate=wages.find(w=>w.basis==='hourly'||w.basis==='daily');
+  const savedStatements=(await attendanceData(p)).statements; const saved=savedStatements.find(s=>String(s.work_date).slice(0,10)===today);
+  const latestRate=saved?.agreement_snapshot;
   let estimateNote='';
   if(active&&latestRate){
    const elapsedMins=active.session_state==='working'&&active.clock_in_at?Math.max(0,Math.round((Date.now()-Date.parse(active.clock_in_at))/60000)-(active.break_minutes||0)):Number(active.reported_minutes||0);
-   const estPaise=latestRate.basis==='hourly'?BigInt(Math.round((elapsedMins/60)*latestRate.rate_paise)):BigInt(latestRate.rate_paise);
-   estimateNote=` Provisional estimate from today's active/submitted attendance (${elapsedMins} minutes at saved ${latestRate.basis} rate): ${formatPaise(estPaise,'en-IN')} — not yet verified or approved.`;
+   const estPaise=latestRate.basis==='hourly'?BigInt(saved?.proposed_paise||0):BigInt(latestRate.rate_paise);
+   estimateNote=` Provisional estimate from today's active/submitted attendance (${formatDuration(elapsedMins,p.locale)} at saved ${latestRate.basis} rate): ${formatPaise(estPaise,'en-IN')} — not yet verified or approved.`;
   }
   const pendingAlloc=allocations.filter(a=>a.state==='pending').length,approvedAlloc=allocations.filter(a=>a.state==='approved').length;
   return {text:`No wage statement has been recorded for today (${today}) at ${scope} yet.${estimateNote} Pending allocations today: ${pendingAlloc}; approved allocations today: ${approvedAlloc}. Historical statements are not substituted for today's earnings.`,records:[...allocations]};
