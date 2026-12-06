@@ -1,0 +1,12 @@
+import fs from 'node:fs';
+import {randomUUID} from 'node:crypto';
+import {parse} from 'dotenv';
+if(!process.argv.includes('--authorized-2026-12-06-closure'))throw Error('Explicit closure allowance authorization is required.');
+const root='artifacts/private-provider-budgets',receipt=root+'/closure-authorization.json';
+if(fs.existsSync(receipt))throw Error('This authorization was already activated; no reset permitted.');
+const env=parse(fs.readFileSync('.env'));const parent=JSON.parse(fs.readFileSync(root+'/'+env.VB_PROVIDER_BUDGET_ID+'.json'));
+const id=randomUUID(),budget={id,parentId:parent.id,authorization:'Explicit user approval of final-closure 24-hour supplemental allowance, 6 December 2026',expiresAt:new Date(Date.now()+86400000).toISOString(),limits:{groq_chat:{calls:80,units:96000,perCall:1200},groq_transcription:{calls:64,units:1920,perCall:30},sarvam:{calls:200,units:80000,perCall:2500}},calls:[]};
+fs.writeFileSync(root+'/'+id+'.json',JSON.stringify(budget,null,2),{flag:'wx',mode:0o600});
+fs.writeFileSync(receipt,JSON.stringify({id,parentId:parent.id,expiresAt:budget.expiresAt,automatedCaps:{groq_chat:10,groq_transcription:12,sarvam:24},state:'active'},null,2),{flag:'wx',mode:0o600});
+let text=fs.readFileSync('.env','utf8');text=text.replace(/^VB_PROVIDER_BUDGET_ID=.*$/m,()=> 'VB_PROVIDER_BUDGET_ID='+id);fs.writeFileSync('.env',text,{mode:0o600});
+console.log('Activated the separately authorized supplemental allowance; the previous ledger and counters remain unchanged. Expires '+budget.expiresAt);

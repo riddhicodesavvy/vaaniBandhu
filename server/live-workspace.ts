@@ -6,7 +6,7 @@ import {transaction,type Principal} from './db.ts';
 import {authorizedSites} from './sites.ts';
 import * as domain from './domain.ts';
 import {activeTask,attentionTask,todayTask} from '../web/src/services/workspace-metrics.ts';
-const tables=['leave_requests','wage_allocations','tasks','task_assignments','task_requests','task_messages','clarification_requests','availability_periods','work_shifts','worker_profiles','outbox','incidents','hospital_handovers','completion_photos','attendance','wage_disputes','wages','materials','procurements','handover_transfers','incident_people'];
+const tables=['worker_wage_agreements','attendance_events','attendance_adjustments','leave_requests','wage_allocations','tasks','task_assignments','task_requests','task_messages','clarification_requests','availability_periods','work_shifts','worker_profiles','outbox','incidents','hospital_handovers','completion_photos','attendance','wage_disputes','wages','materials','procurements','handover_transfers','incident_people'];
 const orgScopedTables=['safety_clearances','safety_assessments'];
 const subscribers=new Set<()=>void>();let listener:pg.Client|null=null,connecting=false;
 async function listen(){

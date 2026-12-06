@@ -1,3 +1,7 @@
+import {vi} from 'vitest';
+import {reminderTick} from '../server/automation.ts';
+import {EventEmitter} from 'node:events';
+import {streamWorkspace} from '../server/live-workspace.ts';
 import {beforeAll,afterAll,it,expect} from 'vitest';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
@@ -76,7 +80,7 @@ it('voice turn binds exact attendance preview and confirmation using the existin
  const w=await person('worker','Voice turn fixture'),reply=await voiceTurn(w,{text:'Start work',locale:'en'},randomUUID());expect(reply.pendingAction?.action_type).toBe('clock_in_attendance');expect(reply.actionStatus).not.toBe('committed');
  const yes=await voiceTurn(w,{text:'yes',locale:'en',sessionId:reply.sessionId,reviewedAction:{id:reply.pendingAction.id,version:reply.pendingAction.version,payloadHash:reply.pendingAction.payload_hash}},randomUUID());expect(yes.actionStatus).toBe('committed');expect((await attendanceData(w)).statements[0].session_state).toBe('working');
  let sessionId=reply.sessionId;
- for(const text of ['Take a break','Resume work','Finish work']){const preview=await voiceTurn(w,{text,locale:'en',sessionId},randomUUID());expect(preview.pendingAction).toBeTruthy();const draft=preview.pendingAction;const result=await voiceTurn(w,{text:'yes',locale:'en',sessionId,reviewedAction:{id:draft.id,version:draft.version,payloadHash:draft.payload_hash}},randomUUID());expect(result.actionStatus).toBe('committed');}
+ for(const text of ['Take a break','Resume work','Finish work']){const preview=await voiceTurn(w,{text,locale:'en',sessionId},randomUUID());expect(preview.pendingAction).toBeTruthy();const draft=preview.pendingAction;const result=await voiceTurn(w,{text:'yes',locale:'en',sessionId,reviewedAction:{id:draft.id,version:draft.version,payloadHash:draft.payload_hash}},randomUUID());expect(result.actionStatus).toBe('committed');if(text==='Resume work'){const leave=await voiceTurn(w,{text:'Apply for one day of leave tomorrow at this site because of a family appointment.',locale:'en',sessionId},randomUUID());expect(leave.pendingAction.action_type).toBe('apply_leave');const d=leave.pendingAction;const saved=await voiceTurn(w,{text:'yes',locale:'en',sessionId,reviewedAction:{id:d.id,version:d.version,payloadHash:d.payload_hash}},randomUUID());expect(saved.actionStatus).toBe('committed');const question=await voiceTurn(w,{text:'What are my tasks today?',locale:'en',sessionId},randomUUID());expect(question.replyText).toContain('no scheduled work');}}
  const submitted=(await attendanceData(w)).statements[0];expect(submitted.session_state).toBe('submitted_for_verification');const review=await voiceTurn(c,{text:'Approve the recorded attendance without changes.',locale:'en',focus:{attendanceId:submitted.id}},randomUUID());expect(review.pendingAction.action_type).toBe('verify_attendance');const d=review.pendingAction;await voiceTurn(c,{text:'yes',locale:'en',sessionId:review.sessionId,reviewedAction:{id:d.id,version:d.version,payloadHash:d.payload_hash}},randomUUID());expect((await attendanceData(w)).statements[0].session_state).toBe('verified');
 },180000);
 
@@ -96,4 +100,26 @@ it('asks only for missing agreement policy then explicitly saves the requested e
  expect((await attendanceVoice(c,'1.5x',memory))?.text).toContain('paid');
  const result=await attendanceVoice(c,'unpaid breaks',memory);expect(result?.actionType).toBe('set_worker_wage_agreement');expect(result?.slots.ratePaise).toBe(10000);await act(c,'set_worker_wage_agreement',result!.slots);expect((await attendanceData(w)).agreements[0].rate_paise).toBe(10000);
  const redacted=await attendanceData({...w,authTime:0});expect(redacted.wageRecentAuthRequired).toBe(true);expect(redacted.agreements).toHaveLength(0);
+},60000);
+
+it('final closure: exact adjustment utterance previews INR200 and cross-account SSE invalidates agreement and wage statements',async()=>{
+ const w=await person('worker','Bijoy closure','bn'),row=await fixture(w),workerEvents:string[]=[],contractorEvents:string[]=[];
+ const response=(events:string[])=>{const r:any=new EventEmitter();r.destroyed=false;r.status=()=>r;r.set=()=>r;r.flushHeaders=()=>{};r.write=(text:string)=>events.push(text);r.end=()=>r.emit('close');return r;};
+ const wr=response(workerEvents),cr=response(contractorEvents);
+ try{await streamWorkspace({principal:w,query:{}} as any,wr);await streamWorkspace({principal:c,query:{}} as any,cr);
+ const beforeW=workerEvents.length,beforeC=contractorEvents.length;
+ await act(c,'set_worker_wage_agreement',{...policy(w.id,1),ratePaise:12000,effectiveDate:new Date(Date.parse(attendanceDay(c)+'T12:00:00Z')+86400000).toISOString().slice(0,10)});
+ await expect.poll(()=>workerEvents.slice(beforeW).some(e=>e.startsWith('event: invalidate')),{timeout:15000}).toBe(true);await expect.poll(()=>contractorEvents.slice(beforeC).some(e=>e.startsWith('event: invalidate')),{timeout:15000}).toBe(true);
+ const spoken="Bijoy closure was away for two hours and forgot to pause his attendance. Adjust his payable working time accordingly.";const proposed=await attendanceVoice(c,spoken,{});expect(proposed?.actionType).toBe('verify_attendance');expect(proposed?.slots.verifiedMinutes).toBe(360);expect(proposed?.records?.[0]).toMatchObject({kind:'attendance_adjustment_preview',proposed_adjustment_paise:20000,proposed_final_paise:60000});
+ const beforeReview=workerEvents.length;await act(c,'verify_attendance',proposed!.slots);await expect.poll(()=>workerEvents.slice(beforeReview).some(e=>e.startsWith('event: invalidate')),{timeout:15000}).toBe(true);
+ const saved=(await attendanceData(w)).statements.find((r:any)=>r.id===row.id);expect(saved.verified_minutes).toBe(360);expect(Number(saved.allocation.earned_paise)).toBe(60000);expect(Number(saved.allocation.paid_recorded_paise)).toBe(0);expect(saved.adjustments[0].original_text).toContain(spoken);expect(saved.agreement_snapshot.rate_paise).toBe(10000);
+ }finally{wr.emit('close');cr.emit('close');}
+},90000);
+
+it('final closure: fresh reminder inserts private notification and second enqueue is idempotent under existing RLS',async()=>{
+ const w=await person('worker','Fresh reminder fixture'),start=new Date(Date.now()+8*86400000),end=new Date(+start+3600000);
+ await act(c,'create_shift',{workerUserId:w.id,startsAt:start.toISOString(),endsAt:end.toISOString(),label:'Isolated reminder shift'});
+ const task=(await act(c,'create_task',{workerUserId:w.id,title:'Isolated fresh reminder',instructions:'Test only',location:'Isolated room',scheduledStart:start.toISOString(),scheduledEnd:end.toISOString(),clearanceRequired:false})).body.record;
+ await transaction(c,db=>db.query("UPDATE vb.task_assignments SET created_at=now()-interval '3 hours' WHERE task_id=$1",[task.id]));
+ vi.stubEnv('P1_AUTOMATION_ORGANIZATION_ID',org);try{const first=await reminderTick('assignments'),second=await reminderTick('assignments');expect(first.queued).toBeGreaterThan(0);expect(second.queued).toBe(0);const rows=await transaction(w,db=>db.query("SELECT id FROM vb.notifications WHERE record_ref=$1 AND user_id=$2 AND event_type='assignment.pending_reminder'",[task.id,w.id]));expect(rows.rowCount).toBe(1);}finally{vi.unstubAllEnvs();}
 },60000);

@@ -26,7 +26,14 @@ export async function automationTick(mode:'dispatch'|'probe',owner:'n8n'|'backen
 }
 export async function reminderTick(kind:'procurement'|'materials'|'assignments'|'wages'|'hospital'){
  const organizationId=env.P1_AUTOMATION_ORGANIZATION_ID||env.AUTOMATION_ORGANIZATION_ID;requireCondition(organizationId&&/^[a-f0-9-]{36}$/.test(organizationId),503,'AUTOMATION_SCOPE_REQUIRED','Configure the authorized automation organization.');
- return transaction(null,async db=>{const rows=(await db.query('SELECT * FROM vb.p1_reminder_candidates($1,$2)',[organizationId,kind])).rows;let inserted=0;for(const row of rows){const result=await db.query("INSERT INTO vb.outbox(organization_id,site_id,recipient_id,event_key,event_type,payload) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(event_key) DO NOTHING RETURNING id",[organizationId,row.site_id,row.recipient_id,row.event_key,row.event_type,JSON.stringify({recordId:row.record_id,eventType:row.event_type,internalOnly:true})]);if(result.rowCount){inserted++;await db.query('INSERT INTO vb.notifications(organization_id,site_id,user_id,record_ref,event_type) VALUES($1,$2,$3,$4,$5)',[organizationId,row.site_id,row.recipient_id,row.record_id,row.event_type]);}}return {kind,candidates:rows.length,queued:inserted,externalMessagesSent:0};},true);
+ return transaction(null,async db=>{const row=(await db.query(`WITH candidates AS MATERIALIZED (SELECT * FROM vb.p1_reminder_candidates($1,$2)), queued AS (
+ INSERT INTO vb.outbox(organization_id,site_id,recipient_id,event_key,event_type,payload)
+ SELECT $1,c.site_id,c.recipient_id,c.event_key,c.event_type,jsonb_build_object('recordId',c.record_id,'eventType',c.event_type,'internalOnly',true) FROM candidates c
+ ON CONFLICT(event_key) DO NOTHING RETURNING site_id,recipient_id,event_type,payload
+ ), notifications AS (
+ INSERT INTO vb.notifications(organization_id,site_id,user_id,record_ref,event_type)
+ SELECT $1,q.site_id,q.recipient_id,(q.payload->>'recordId')::uuid,q.event_type FROM queued q
+ ) SELECT (SELECT count(*)::int FROM candidates) candidates,(SELECT count(*)::int FROM queued) queued`,[organizationId,kind])).rows[0];return {kind,...row,externalMessagesSent:0};},true);
 }
 export async function internalNotificationTick(owner='n8n',onlyId:string|null=null){
  const organizationId=env.P1_AUTOMATION_ORGANIZATION_ID||env.AUTOMATION_ORGANIZATION_ID;requireCondition(organizationId&&/^[a-f0-9-]{36}$/.test(organizationId),503,'AUTOMATION_SCOPE_REQUIRED','Configure the authorized automation organization.');

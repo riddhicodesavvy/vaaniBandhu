@@ -1,3 +1,5 @@
+import {attendanceAmount} from './attendance-calculation.ts';
+import {businessTranslation} from './business-translation.ts';
 import {resolveWorkerCandidates} from './worker-resolution.ts';
 import type {Principal} from './db.ts';
 import {transaction} from './db.ts';
@@ -66,7 +68,8 @@ export async function attendanceVoice(p:Principal,text:string,memory:AttendanceM
   if(q.decision!=='approve'&&!q.slots.reason)return {text:say(p,'What is the reason for adjusting or rejecting these wages?','इन मजदूरी को बदलने या अस्वीकार करने का कारण क्या है?','এই মজুরি সংশোধন বা প্রত্যাখ্যান করার কারণ কী?','இந்த ஊதியத்தை மாற்றுவதற்கு அல்லது நிராகரிப்பதற்கு என்ன காரணம்?')};
   if(q.decision==='adjust'&&q.slots.verifiedMinutes===undefined)return {text:say(p,'How much unrecorded non-working time should be corrected? Monetary deductions need a supported time basis.','कितना बिना दर्ज गैर-कार्य समय ठीक करना है?','কতটা নথিভুক্ত না হওয়া অকার্য সময় সংশোধন করতে হবে?','பதிவாகாத வேலை செய்யாத நேரம் எவ்வளவு திருத்தப்பட வேண்டும்?')};
   if(!q.decision)return {text:'Approve, adjust or reject?'};
-  memory.attendancePending=undefined;return {actionType:'verify_attendance',slots:{attendanceId:selected.id,expectedVersion:selected.version,decision:q.decision,...q.slots,...(q.decision==='adjust'?{adjustmentCategory:'unrecorded_non_working_time'}:{}),originalText:q.originalText+'\n'+t},records:[selected]};
+  const calc=attendanceAmount(selected.agreement_snapshot,q.slots.verifiedMinutes??selected.reported_minutes);const reviewRecord=q.decision==='adjust'?{...selected,kind:'attendance_adjustment_preview',proposed_verified_minutes:q.slots.verifiedMinutes,proposed_final_paise:calc?.earnedPaise??null,proposed_adjustment_paise:calc&&selected.original_calculated_paise!=null?Number(selected.original_calculated_paise)-calc.earnedPaise:null,proposed_reason:q.slots.reason}:selected;
+  memory.attendancePending=undefined;return {actionType:'verify_attendance',slots:{attendanceId:selected.id,expectedVersion:selected.version,decision:q.decision,...q.slots,...(q.decision==='adjust'?{adjustmentCategory:'unrecorded_non_working_time'}:{}),originalText:q.originalText+'\n'+t},records:[reviewRecord]};
  }
  if(overview){const rows=data.overview.filter(r=>!matches.length||matches.some(w=>w.user_id===r.user_id));return {text:rows.map(r=>`${r.display_name} · ${r.trade}; ${r.agreement?formatPaise(r.agreement.rate_paise,p.locale)+' / '+r.agreement.basis:'No applicable agreement'}`).join('\n'),records:rows};}
  if(read){
@@ -76,6 +79,7 @@ export async function attendanceVoice(p:Principal,text:string,memory:AttendanceM
   if(/not finished/iu.test(t))rows=rows.filter(r=>['working','on_break'].includes(r.session_state));
   if(/pending wage/iu.test(t))rows=rows.filter(r=>r.session_state==='submitted_for_verification');
   if(/hourly rate/iu.test(t)){const agreements=data.agreements.filter(a=>!matches.length||a.worker_user_id===matches[0].user_id).filter(a=>String(a.effective_date)<=attendanceDay(p));const seen=new Set();const current=agreements.filter(a=>!seen.has(a.worker_user_id)&&seen.add(a.worker_user_id));return {text:current.map(a=>`${a.display_name}: ${formatPaise(a.rate_paise,p.locale)} / ${a.basis}; v${a.version}; ${a.effective_date}`).join('\n')||say(p,'No applicable saved agreement.','कोई लागू समझौता नहीं है।','প্রযোজ্য সংরক্ষিত চুক্তি নেই।','பொருந்தும் சேமித்த ஒப்பந்தம் இல்லை.'),records:current};}
+  for(const row of rows){if(p.locale!=='en'&&row.review_reason){const translated=await businessTranslation(p,'attendance',row.id,p.locale,row.version);row.review_reason=translated.fields.reason;row.reason_translation_status=translated.translationStatus;}}
   return {text:rows.map(r=>statementText(r,p)).join('\n')||say(p,'No attendance records match this request.','इस अनुरोध के लिए उपस्थिति रिकॉर्ड नहीं हैं।','এই অনুরোধের জন্য কোনো হাজিরা রেকর্ড নেই।','இந்த கோரிக்கைக்கு வருகைப் பதிவுகள் இல்லை.'),records:rows};
  }
  return null;
