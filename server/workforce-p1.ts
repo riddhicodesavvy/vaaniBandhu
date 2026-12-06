@@ -32,12 +32,17 @@ export async function workforceSummary(p:Principal,type:string,v:any){return tra
 export async function workforceData(p:Principal){
  requireCondition(p.role!=='hospital',403,'WORKFORCE_FORBIDDEN','Facility accounts cannot access workforce records.');
  return transaction(p,async db=>{
-  const availability=(await demoListQuery(db,p,'SELECT * FROM vb.availability_periods ORDER BY starts_at DESC LIMIT 100')).rows;
-  const attendance=(await demoListQuery(db,p,"SELECT *,CASE WHEN verification='supervisor_verified' AND session_state='submitted_for_verification' THEN 'verified' ELSE session_state END AS session_state FROM vb.attendance ORDER BY work_date DESC, created_at DESC LIMIT 100")).rows;
-  const activeSession=p.role==='worker'?(await db.query("SELECT a.*,s.name AS site_name FROM vb.attendance a JOIN vb.sites s ON s.id=a.site_id WHERE a.organization_id=$1 AND a.worker_user_id=$2 AND a.session_state IN ('working','on_break') LIMIT 1",[p.organizationId,p.id])).rows[0]||null:null;
-  const disputes=Date.now()/1000-p.authTime<600?(await demoListQuery(db,p,'SELECT * FROM vb.wage_disputes ORDER BY updated_at DESC LIMIT 100')).rows:[];
-  return {availability,attendance,activeSession,disputes,disputeRecentAuthRequired:Date.now()/1000-p.authTime>=600};
- }).then(async data=>{const view=visibleDemoData(p,data);return {...view,attendance:view.attendance.map(r=>privateRecord(p,r)),activeSession:view.activeSession?privateRecord(p,view.activeSession):null,...await attendanceData(p)};});
+  const recentAuth=Date.now()/1000-p.authTime<600;
+  const [availRes,attRes,activeRes,disputesRes,attExtras]=await Promise.all([
+   demoListQuery(db,p,'SELECT * FROM vb.availability_periods ORDER BY starts_at DESC LIMIT 100'),
+   demoListQuery(db,p,"SELECT *,CASE WHEN verification='supervisor_verified' AND session_state='submitted_for_verification' THEN 'verified' ELSE session_state END AS session_state FROM vb.attendance ORDER BY work_date DESC, created_at DESC LIMIT 100"),
+   p.role==='worker'?db.query("SELECT a.*,s.name AS site_name FROM vb.attendance a JOIN vb.sites s ON s.id=a.site_id WHERE a.organization_id=$1 AND a.worker_user_id=$2 AND a.session_state IN ('working','on_break') LIMIT 1",[p.organizationId,p.id]):Promise.resolve({rows:[] as any[]}),
+   recentAuth?demoListQuery(db,p,'SELECT * FROM vb.wage_disputes ORDER BY updated_at DESC LIMIT 100'):Promise.resolve({rows:[] as any[]}),
+   attendanceData(p,db)
+  ]);
+  const view=visibleDemoData(p,{availability:availRes.rows,attendance:attRes.rows,activeSession:activeRes.rows[0]||null,disputes:disputesRes.rows,disputeRecentAuthRequired:!recentAuth});
+  return {...view,attendance:view.attendance.map(r=>privateRecord(p,r)),activeSession:view.activeSession?privateRecord(p,view.activeSession):null,...attExtras};
+ });
 }
 
 async function supervisors(db:Db,p:Principal,event:string,id:string,version:number){const people=(await db.query("SELECT user_id FROM vb.site_memberships WHERE organization_id=$1 AND site_id=$2 AND role='contractor' AND status='active'",[p.organizationId,p.siteId])).rows;for(const person of people)await notify(db,p,person.user_id,event,id,event+':'+id+':'+version+':'+person.user_id);}

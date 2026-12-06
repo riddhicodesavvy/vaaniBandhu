@@ -10,6 +10,6 @@ export function useScopedResource<T>(api:Api,path:string,revision:number){
   finally{if(id===ticket.current)setLoading(false);}
  },[api,path]);
  useEffect(()=>{setData(null);return()=>{ticket.current++;request.current?.abort();};},[api,path]);
- useEffect(()=>{void refresh();const timer=setInterval(()=>{if(document.visibilityState==='visible')void refresh();},20000);return()=>{clearInterval(timer);ticket.current++;request.current?.abort();};},[refresh,revision]);
+ useEffect(()=>{if(revision<0){setLoading(false);return;}void refresh();const timer=setInterval(()=>{if(document.visibilityState==='visible')void refresh();},20000);return()=>{clearInterval(timer);ticket.current++;request.current?.abort();};},[refresh,revision]);
  return {data,error,loading,refresh};
 }

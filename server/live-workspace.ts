@@ -32,10 +32,15 @@ export function groupWorkers(rows:any[]){
 }
 export async function workspaceSnapshot(p:Principal,allSites:boolean){
  const sites=p.role==='hospital'?[]:await authorizedSites(p),selected=allSites?sites:sites.filter(s=>s.id===p.siteId);
- const taskLists=p.role==='hospital'?[]:await Promise.all(selected.map(async s=>(await domain.listTasks({...p,siteId:s.id,name:s.name,timezone:s.timezone})).map(t=>({...t,site_name:s.name,timezone:s.timezone}))));
- const tasks=dedupeById(taskLists.flat()).sort((a,b)=>+new Date(b.created_at)-+new Date(a.created_at));
  const scopedList=p.role==='hospital'?[p]:selected.map(s=>({...p,siteId:s.id,name:s.name,timezone:s.timezone}));
- const [workers,questionLists,reportLists,checklistLists]=await Promise.all([p.role==='contractor'?Promise.all(selected.map(async s=>(await domain.listWorkers({...p,siteId:s.id})).map(w=>({...w,site_name:s.name})))).then(rows=>rows.flat()):[],Promise.all(scopedList.map(sp=>domain.listClarifications(sp))),Promise.all(scopedList.map(sp=>domain.listIncidents(sp))),p.role==='hospital'?Promise.resolve([]):Promise.all(scopedList.map(sp=>domain.listChecklists(sp)))]);
+ const [taskLists,workers,questionLists,reportLists,checklistLists]=await Promise.all([
+  p.role==='hospital'?Promise.resolve([]):Promise.all(selected.map(async s=>(await domain.listTasks({...p,siteId:s.id,name:s.name,timezone:s.timezone})).map(t=>({...t,site_name:s.name,timezone:s.timezone})))),
+  p.role==='contractor'?Promise.all(selected.map(async s=>(await domain.listWorkers({...p,siteId:s.id})).map(w=>({...w,site_name:s.name})))).then(rows=>rows.flat()):Promise.resolve([]),
+  Promise.all(scopedList.map(sp=>domain.listClarifications(sp))),
+  Promise.all(scopedList.map(sp=>domain.listIncidents(sp))),
+  p.role==='hospital'?Promise.resolve([]):Promise.all(scopedList.map(sp=>domain.listChecklists(sp)))
+ ]);
+ const tasks=dedupeById(taskLists.flat()).sort((a,b)=>+new Date(b.created_at)-+new Date(a.created_at));
  const questions=dedupeById(questionLists.flat()).sort((a:any,b:any)=>+new Date(b.created_at)-+new Date(a.created_at));
  const incidentsAll=dedupeById(reportLists.flatMap(r=>r.incidents)).sort((a:any,b:any)=>+new Date(b.created_at)-+new Date(a.created_at));
  const handoversAll=dedupeById(reportLists.flatMap(r=>r.handovers)).sort((a:any,b:any)=>+new Date(b.created_at)-+new Date(a.created_at));

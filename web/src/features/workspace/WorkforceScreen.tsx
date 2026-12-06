@@ -1,4 +1,4 @@
-import {formatDurationText} from '../../services/duration.ts';
+import {formatDuration,formatDurationText} from '../../services/duration.ts';
 import {AttendancePanel} from './AttendancePanel.tsx';
 import {workspaceCopy as voiceWorkspaceCopy} from '../voice/workspace-copy.ts';
 import type {Voice} from '../voice/useVoice.ts';

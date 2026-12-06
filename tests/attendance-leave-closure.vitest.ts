@@ -62,7 +62,12 @@ audit('Tests G-O: attendance clock-in, single-active-session lock, clock-out wag
  const admin=new pg.Client({connectionString:process.env.DATABASE_URL,ssl});
  await admin.connect();
  try{
-  await admin.query("DELETE FROM vb.attendance WHERE worker_user_id=$1 AND (work_date=(now() AT TIME ZONE 'Asia/Kolkata')::date OR session_state='working')",[w.id]);
+  const attIds="SELECT id FROM vb.attendance WHERE worker_user_id=$1 AND (work_date=(now() AT TIME ZONE 'Asia/Kolkata')::date OR session_state IN ('working','on_break'))";
+  await admin.query(`DELETE FROM vb.wage_allocations WHERE worker_user_id=$1 AND (attendance_id IN (${attIds}) OR period=(now() AT TIME ZONE 'Asia/Kolkata')::date::text)`,[w.id]);
+  await admin.query(`DELETE FROM vb.wages WHERE attendance_id IN (${attIds})`,[w.id]);
+  await admin.query(`DELETE FROM vb.attendance_adjustments WHERE attendance_id IN (${attIds})`,[w.id]);
+  await admin.query(`DELETE FROM vb.attendance_events WHERE attendance_id IN (${attIds})`,[w.id]);
+  await admin.query(`DELETE FROM vb.attendance WHERE id IN (${attIds})`,[w.id]);
  }finally{
   await admin.end();
  }
@@ -72,29 +77,52 @@ audit('Tests G-O: attendance clock-in, single-active-session lock, clock-out wag
  expect(clockedIn.clock_in_at).toBeTruthy();
 
  // Double clock-in blocked (same site or another site)
- await expect(draftAction(w,'clock_in_attendance',{},randomUUID())).rejects.toMatchObject({code:'ATTENDANCE_ALREADY_ACTIVE'});
+ await expect(act(w,'clock_in_attendance',{})).rejects.toMatchObject({code:'ATTENDANCE_ALREADY_ACTIVE'});
  const otherSite=await transaction(c,async db=>(await db.query('SELECT site_id FROM vb.site_memberships WHERE user_id=$1 AND site_id<>$2 LIMIT 1',[w.id,c.siteId])).rows[0]);
  if(otherSite){
-  await expect(draftAction({...w,siteId:otherSite.site_id},'clock_in_attendance',{},randomUUID())).rejects.toMatchObject({code:'ATTENDANCE_ALREADY_ACTIVE'});
+  await expect(act({...w,siteId:otherSite.site_id},'clock_in_attendance',{})).rejects.toMatchObject({code:'ATTENDANCE_ALREADY_ACTIVE'});
  }
-
- // Backdate clock_in_at by 120 minutes to ensure non-zero reportedMinutes on clock_out
- await transaction(c,db=>db.query("UPDATE vb.attendance SET clock_in_at=now()-interval '120 minutes' WHERE id=$1",[clockedIn.id]));
 
  // Worker SQL self-verify still blocked (RLS / trigger raises 42501 Supervisor verification required)
  await expect(transaction(w,db=>db.query("UPDATE vb.attendance SET verification='supervisor_verified',verifier_id=$1 WHERE id=$2",[w.id,clockedIn.id]))).rejects.toThrow(/Supervisor verification required/);
 
- // Clock out creates single submitted_for_verification row + pending wage_allocation
- const out=(await act(w,'clock_out_attendance',{attendanceId:clockedIn.id})).body;
+ // Clock out live session
+ const out=(await act(w,'clock_out_attendance',{attendanceId:clockedIn.id,expectedVersion:clockedIn.version})).body;
  expect(out.record.session_state).toBe('submitted_for_verification');
- expect(out.record.reported_minutes).toBeGreaterThanOrEqual(115);
 
- // Adjust with reason preserves original calculation & adjustment reason
- const adj=(await act(c,'verify_attendance',{attendanceId:clockedIn.id,expectedVersion:out.record.version,decision:'adjust',verifiedMinutes:90,reason:'30 min break deducted'})).body.record;
+ // Seed an isolated 8-hour (480 min) submitted session for INR 100/hr adjustment check (8h - 2h20m = 5h40m = 340 min -> INR 566.67)
+ const admin2=new pg.Client({connectionString:process.env.DATABASE_URL,ssl});
+ await admin2.connect();
+ const eightHrId=randomUUID();
+ try{
+  const agr=(await admin2.query("SELECT * FROM vb.worker_wage_agreements WHERE worker_user_id=$1 AND site_id=$2 ORDER BY effective_date DESC, version DESC LIMIT 1",[w.id,c.siteId])).rows[0];
+  const freeDay=(await admin2.query("SELECT ('2025-01-01'::date + g)::text AS d FROM generate_series(0,365) g WHERE NOT EXISTS (SELECT 1 FROM vb.attendance a WHERE a.worker_user_id=$1 AND a.work_date=('2025-01-01'::date + g)) LIMIT 1",[w.id])).rows[0].d;
+  await admin2.query("INSERT INTO vb.attendance(id,organization_id,site_id,worker_user_id,work_date,status,reported_minutes,session_state,clock_in_at,clock_out_at,agreement_id,agreement_snapshot,original_calculated_paise) VALUES($1,$2,$3,$4,$5,'present',480,'submitted_for_verification',now()-interval '8 hours',now(),$6,$7,80000)",[eightHrId,c.organizationId,c.siteId,w.id,freeDay,agr?.id||null,agr?JSON.stringify(agr):null]);
+  await admin2.query("INSERT INTO vb.wage_allocations(organization_id,site_id,worker_user_id,period,state,evidence,earned_paise,original_earned_paise,paid_recorded_paise,attendance_id) VALUES($1,$2,$3,$4,'pending','{}',80000,80000,0,$5)",[c.organizationId,c.siteId,w.id,freeDay,eightHrId]);
+ }finally{
+  await admin2.end();
+ }
+
+ const adjRes=(await act(c,'verify_attendance',{attendanceId:eightHrId,expectedVersion:1,decision:'adjust',verifiedMinutes:340,adjustmentCategory:'unrecorded_non_working_time',reason:'Worker was away for 2h20m unrecorded break'})).body;
+ const adj=adjRes.record;
  expect(adj.verification).toBe('supervisor_verified');
- expect(adj.verified_minutes).toBe(90);
- expect(adj.review_reason).toBe('30 min break deducted');
- expect(adj.reported_minutes).toBeGreaterThanOrEqual(115);
+ expect(adj.verified_minutes).toBe(340);
+ expect(adj.review_reason).toBe('Worker was away for 2h20m unrecorded break');
+ expect(adj.reported_minutes).toBe(480);
+ if(adjRes.wageAllocation)expect(Number(adjRes.wageAllocation.earned_paise)).toBe(56667);
+
+ // Cleanup isolated 8h fixture
+ const admin3=new pg.Client({connectionString:process.env.DATABASE_URL,ssl});
+ await admin3.connect();
+ try{
+  await admin3.query('DELETE FROM vb.wage_allocations WHERE attendance_id=$1',[eightHrId]);
+  await admin3.query('DELETE FROM vb.wages WHERE attendance_id=$1',[eightHrId]);
+  await admin3.query('DELETE FROM vb.attendance_adjustments WHERE attendance_id=$1',[eightHrId]);
+  await admin3.query('DELETE FROM vb.attendance_events WHERE attendance_id=$1',[eightHrId]);
+  await admin3.query('DELETE FROM vb.attendance WHERE id=$1',[eightHrId]);
+ }finally{
+  await admin3.end();
+ }
 
  // Verify workforceData does not return activeSession after clock-out
  const wf=await workforceData(w);

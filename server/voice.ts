@@ -95,7 +95,7 @@ export async function verifiedRead(p: Principal, kind: typeof readNames[number],
   if (kind === 'contractor') return { text: 'Contractor profile/contact details are not exposed to this worker account. Ask your site supervisor through a linked task question.', records: null };
   if (kind === 'help') return { text: phrase.en.help, records: null };
   if (kind === 'wages') {
-    const rows = await domain.listWages(p); return { text: rows.map(w => `Fictional wage policy ${w.policy_label}. Period ${w.period}. Regular ${formatDuration(w.regular_minutes,p.locale)}; overtime ${formatDuration(w.overtime_minutes,p.locale)}; earned INR ${(w.earned_paise / 100).toFixed(2)}; recorded paid INR ${(w.paid_recorded_paise / 100).toFixed(2)}; balance INR ${(w.balance_paise / 100).toFixed(2)}.`).join('\n'), records: rows };
+    const rows = await domain.listWages(p); return { text: rows.map(w => `Wage policy ${w.policy_label}. Period ${w.period}. Regular ${formatDuration(w.regular_minutes,p.locale)}; overtime ${formatDuration(w.overtime_minutes,p.locale)}; earned INR ${(w.earned_paise / 100).toFixed(2)}; recorded paid INR ${(w.paid_recorded_paise / 100).toFixed(2)}; balance INR ${(w.balance_paise / 100).toFixed(2)}.`).join('\n'), records: rows };
   }
   if (kind === 'workers') { const rows = await domain.listWorkers(p); return { text: rows.map(w => `${w.display_name}, ${w.trade}, ${w.available ? 'available' : 'unavailable'}.`).join('\n'), records: rows }; }
   if (kind === 'questions') { const rows = await domain.listClarifications(p); return { text: rows.map(q => `${q.question} Response: ${q.response || 'awaiting authorized response'}.`).join('\n'), records: rows }; }

@@ -1,6 +1,6 @@
 import {SiteSelector} from './components/SiteSelector.tsx';
 import {lazy,Suspense,useEffect,useState} from 'react';
-import {AudioLines,LockKeyhole,Menu,RefreshCw,X} from 'lucide-react';
+import {AudioLines,Menu,RefreshCw,X} from 'lucide-react';
 import {useWorkspace} from './hooks/useWorkspace.ts';
 import {useNavigation} from './hooks/useNavigation.ts';
 import {useVoice} from './features/voice/useVoice.ts';
@@ -18,7 +18,7 @@ export function App(){
  const [join,setJoin]=useState(false),[menu,setMenu]=useState(false),[autoSpeak,setAutoSpeak]=useState(()=>{try{return localStorage.getItem('vb.voice.v2')!=='off';}catch{return true;}});
  const p=w.identity?.principal,scopePrefix=(w.scope?.siteId||'all')+':'+(w.user?.uid||'');
  const controller=useVoice({browserFallbackEnabled:w.config?.ttsBrowserFallbackEnabled===true,api:w.api,locale:w.locale,contextSiteId:w.scope?.siteId||undefined,scopeKey:p?scopePrefix+':'+[p.organizationId,p.siteId||'',p.facilityId||''].join(':'):'pending:'+scopePrefix,onCommit:()=>w.load(true),onDraft:w.setDraft,autoSpeak});
- const go=(target:string,id?:string)=>{setMenu(false);navigate(target,id);};
+ const go=(target:string,id?:string)=>{setMenu(false);if((target==='procurement')!==(screen==='procurement'))controller.clearContext();navigate(target,id);};
  // One controller survives supporting-page navigation and viewport changes.
  const voice={...controller,launch:async(...args:Parameters<typeof controller.launch>)=>{go('home');await controller.launch(...args);},read:async(...args:Parameters<typeof controller.read>)=>{go('home');await controller.read(...args);}};
  const speak=()=>{const focus=screen==='tasks'&&recordId?{taskId:recordId}:screen==='handovers'&&recordId?{handoverId:recordId}:{};const matching=w.draft&&(!recordId||w.draft.payload?.taskId===recordId||w.draft.payload?.handoverId===recordId)?w.draft:null;go('home');if(recordId||matching)void controller.launch(focus,matching);};
@@ -29,7 +29,7 @@ export function App(){
  if(!w.user||join)return <Authentication auth={w.auth} c={c} locale={w.locale} onLocale={w.setLocale} join={join} onCancel={()=>setJoin(false)} onJoin={()=>setJoin(true)} notice={w.notice}/>;
  const central=['home','voice','procurement'].includes(screen);
  const links=p?.role==='hospital'?[['home',c.voice],['handovers',c.incoming],['safety',c.reports],['account',c.account]]:[['home',c.voice],['tasks',c.tasks],...(p?.role==='contractor'?[['workers',c.team],['procurement',({en:'Procurement',hi:'खरीद',bn:'সামগ্রী ক্রয়',ta:'பொருள் கொள்முதல்'} as const)[w.locale]]]:[]),['wages',c.wagesTitle],['workforce',({en:'Attendance and leave',hi:'उपस्थिति और छुट्टी',bn:'হাজিরা ও ছুটি',ta:'வருகை மற்றும் விடுப்பு'} as const)[w.locale]],['questions',c.questions],['operations',c.details],['safety',c.reports],['account',c.account]];
- return <div className="app-shell voice-first-shell"><a className="skip-link" href="#main-content">{c.skip}</a><header className="topbar"><button className="brand" onClick={()=>go('home')} aria-label={'VaaniBandhu · '+c.home}><span className="brand-mark"><AudioLines aria-hidden="true" size={24}/></span><span translate="no">VaaniBandhu</span></button><div className="header-controls"><span className="locked-language" title={c.preferredLanguage}><LockKeyhole size={13} aria-hidden="true"/>{t.locked}</span><button className="account-shortcut" onClick={()=>go('account')} aria-label={c.account}>{p?.displayName.slice(0,1)||'V'}</button><button className="icon-button" aria-label={t.menu} aria-expanded={menu} onClick={()=>setMenu(v=>!v)}><Menu aria-hidden="true"/></button></div></header>
+ return <div className="app-shell voice-first-shell"><a className="skip-link" href="#main-content">{c.skip}</a><header className="topbar"><button className="brand" onClick={()=>go('home')} aria-label={'VaaniBandhu · '+c.home}><span className="brand-mark"><AudioLines aria-hidden="true" size={24}/></span><span translate="no">VaaniBandhu</span></button><div className="header-controls"><button className="account-shortcut" onClick={()=>go('account')} aria-label={c.account}>{p?.displayName.slice(0,1)||'V'}</button><button className="icon-button" aria-label={t.menu} aria-expanded={menu} onClick={()=>setMenu(v=>!v)}><Menu aria-hidden="true"/></button></div></header>
  {menu&&<nav className="compact-navigation" aria-label={t.menu}>{links.map(([target,label])=><button key={target} aria-current={screen===target?'page':undefined} onClick={()=>go(target)}>{label}</button>)}</nav>}
  {!w.online&&<p className="offline-banner" role="status">{c.offlineNotice}</p>}
  {w.error&&<div className="error" role="alert"><p>{w.error==='RECENT_AUTH_REQUIRED'?c.recentAuth:c.genericError}</p><button className="secondary" onClick={()=>{w.setError('');void w.load(true);}}><RefreshCw aria-hidden="true"/>{c.retry}</button><button className="icon-button" onClick={()=>w.setError('')} aria-label={c.close}><X aria-hidden="true"/></button></div>}

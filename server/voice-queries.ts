@@ -10,7 +10,7 @@ import {resolveSchedule} from './voice-schedule.ts';
 
 // High-confidence reads run against authorized services, never conversation
 // history. Unrecognized paraphrases still use the constrained read tools.
-export function operationalQuestion(text:string){if(/\b(?:worker\s+directory|list\s+(?:the\s+)?workers|show\s+(?:the\s+)?workers)\b/iu.test(text))return false;return /^(?:what|which|who|when|has|have|show|list)\b|क्या|कौन|कब|दिखाओ|दिखाएँ|बताओ|কী|কি |কোন|কখন|দেখাও|দেখান|என்ன|எந்த|எப்போது|காட்டு|காண்பி/iu.test(text)&&/free|available|work|task|assign|completed|finished|finish|left|remaining|pending|outstanding|acknowledg|deadline|attendance|wage|contractor|material|extension|shifts?|उपलब्ध|উপলব্ধ|கிடைக்கும்|काम|कार्य|सौंप|काज|কাজ|পনি|பணி|வேலை|வருகை|ஊதிய/iu.test(text);}
+export function operationalQuestion(text:string){if(/\b(?:worker\s+directory|list\s+(?:the\s+)?workers|show\s+(?:the\s+)?workers)\b/iu.test(text))return false;return /^(?:what|which|who|when|has|have|show|list|how many)\b|क्या|कौन|कितने|कब|दिखाओ|दिखाएँ|बताओ|কী|কি |কোন|কতজন|কখন|দেখাও|দেখান|என்ன|எந்த|எத்தனை|எப்போது|காட்டு|காண்பி/iu.test(text)&&/free|available|present|working\s+(?:right\s+)?now|clocked\s+in|on\s+break|at\s+work|on\s+site|work|task|assign|completed|finished|finish|left|remaining|pending|outstanding|acknowledg|deadline|attendance|wage|contractor|material|extension|shifts?|उपलब्ध|उपस्थित|हाजिरी|काम|कार्य|सौंप|काज|কাজ|উপস্থিত|হাজিরা|পনি|பணி|வேலை|வருகை|வந்திருக்க|ஊதிய/iu.test(text);}
 export function taskQueryFilter(tasks:any[],text:string,zone:string,now=new Date()){
  const deadlineQuestion=/deadline|when.*(?:due|finish|complete)|कब.*(?:पूरा|खत्म)|কখন.*শেষ|শেষ.*(?:হবে|করতে)|எப்போது.*முடி/iu.test(text);const includeCancelled=/cancelled|canceled|रद्द|বাতিল|ரத்து/iu.test(text);let rows=tasks.filter(r=>includeCancelled?r.cancelled:!r.cancelled);const t=text.toLowerCase(),active=(a:any)=>!['completed','cancelled'].includes(a.state);
  if(/remaining|pending|outstanding|\bleft(?:\s+to\s+(?:do|finish|complete))?\b|बाकी|लंबित|বাকি|মুলতুবি|மீத|நிலுவை/iu.test(t))rows=rows.filter(r=>!r.cancelled&&r.assignments.some(active));
@@ -22,7 +22,29 @@ export function taskQueryFilter(tasks:any[],text:string,zone:string,now=new Date
 }
 export async function operationalRead(p:Principal,text:string,selectedTaskId?:string,allSites=false){
  const sites=p.role!=='hospital'?await authorizedSites(p):[];const explicit=matchSites(text,sites);if(explicit.length===1)p=await principalAtSite(p,explicit[0].id);
- if(/attendance|उपस्थिति|हाजिरी|হাজিরা|வருகை/iu.test(text)){const data=await scopedData(p,allSites&&explicit.length!==1,workforceData);return {records:data.attendance,text:data.attendance.map(a=>`${a.work_date}: ${a.status}, ${a.verification}`).join('\n')||'No attendance recorded.'};}
+ if(/(?:attendance|present|working\s+(?:right\s+)?now|clocked\s+in|on\s+break|who\s+(?:is|are)\s+(?:at\s+work|on\s+site)|उपस्थिति|हाजिरी|उपस्थित|काम\s*कर\s*रहे|আছেন|উপস্থিত|হাজিরা|কাজ\s*করছে|வருகை|வந்திருக்க|வேலை\s*செய்க)/iu.test(text)&&!/tomorrow|कल|আগামীকাল|நாளை/iu.test(text)){
+  const useAll=allSites&&explicit.length!==1;
+  const data=await scopedData(p,useAll,workforceData);
+  const zone=p.timezone||'Asia/Kolkata';
+  const today=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const todayRows=(data.statements||data.attendance||[]).filter((a:any)=>String(a.work_date).slice(0,10)===today);
+  const working=todayRows.filter((a:any)=>a.session_state==='working');
+  const onBreak=todayRows.filter((a:any)=>a.session_state==='on_break');
+  const submitted=todayRows.filter((a:any)=>a.session_state==='submitted_for_verification');
+  const verified=todayRows.filter((a:any)=>a.session_state==='verified');
+  const rejected=todayRows.filter((a:any)=>['rejected','needs_correction'].includes(a.session_state));
+  const summaryParts:string[]=[];
+  if(!todayRows.length){summaryParts.push('No workers have recorded attendance today yet.');}
+  else{
+   summaryParts.push(`${todayRows.length} worker${todayRows.length===1?' has':'s have'} recorded attendance today.`);
+   if(working.length)summaryParts.push(`${working.length} currently working (${working.map((a:any)=>a.display_name||'Worker').join(', ')}).`);
+   if(onBreak.length)summaryParts.push(`${onBreak.length} on a break (${onBreak.map((a:any)=>a.display_name||'Worker').join(', ')}).`);
+   if(submitted.length)summaryParts.push(`${submitted.length} finished work and awaiting verification (${submitted.map((a:any)=>a.display_name||'Worker').join(', ')}).`);
+   if(verified.length)summaryParts.push(`${verified.length} verified (${verified.map((a:any)=>a.display_name||'Worker').join(', ')}).`);
+   if(rejected.length)summaryParts.push(`${rejected.length} needing correction (${rejected.map((a:any)=>a.display_name||'Worker').join(', ')}).`);
+  }
+  return {records:todayRows,text:summaryParts.join(' ')};
+ }
  if(/extension|समय.*बढ़|মেয়াদ|கால.*நீட்ட/iu.test(text)){const data=await scopedData(p,allSites&&explicit.length!==1,p1Data),rows=('requests' in data?data.requests:[]).filter((r:any)=>r.kind==='deadline_extension'&&r.state==='open');return {records:rows,text:rows.map((r:any)=>`${r.reason}: awaiting review`).join('\n')||'No deadline extensions awaiting approval.'};}
  if(/material.*short|shortage|सामग्री.*कमी|সামগ্রী.*অভাব|பொருள்.*பற்றா/iu.test(text)){const tasks=await scopedRows(p,allSites&&explicit.length!==1,domain.listTasks),data=await scopedData(p,allSites&&explicit.length!==1,p1Data),rows=('materials' in data?data.materials||[]:[]).filter((r:any)=>r.low_stock);const blocked=tasks.filter(t=>t.assignments.some((a:any)=>a.state==='blocked'));return {records:{materials:rows,tasks:blocked},text:[...rows.map((r:any)=>`${r.item}: low stock (${Number(r.quantity_milli)/1000} ${r.unit})`),...blocked.map(t=>`${t.title}: blocked; review task reports for the reported cause.`)].join('\n')||'No recorded shortages or blocked tasks.'};}
  if(/\b(?:work\s+)?shifts?\b/iu.test(text)&&p.role!=='hospital'){const data=await scopedData(p,allSites&&explicit.length!==1,p1Data),rows=('shifts' in data?data.shifts||[]:[]).filter((s:any)=>!s.cancelled);return {records:rows,text:rows.slice(0,8).map((s:any)=>`${s.display_name||s.worker_user_id}: ${s.label||'Shift'} ${new Date(s.starts_at).toLocaleString('en-IN',{timeZone:p.timezone||'Asia/Kolkata'})} to ${new Date(s.ends_at).toLocaleString('en-IN',{timeZone:p.timezone||'Asia/Kolkata'})}`).join('\n')||'No planned work shifts recorded in Operations -> Work shifts.'};}
