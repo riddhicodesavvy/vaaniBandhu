@@ -1,0 +1,38 @@
+import {z} from 'zod';
+import {transaction,type Principal} from './db.ts';
+import {requireCondition} from './errors.ts';
+import {confirmAction} from './domain.ts';
+
+export const focusSchema=z.object({leaveId:z.uuid().optional(),allocationId:z.uuid().optional(),workerUserId:z.uuid().optional(),siteId:z.uuid().optional(),taskId:z.uuid().optional(),taskRevisionId:z.uuid().optional(),handoverId:z.uuid().optional(),mode:z.enum(['normal','teachback','message']).optional()}).strict();
+export type Focus=z.infer<typeof focusSchema>;
+// Anchored, explicit consent only. Questions, qualifications and embedded yes
+// tokens never authorize an action. Authority still comes from confirmSpoken.
+export const explicitYes=(text:string)=>/^(yes|yes please|yes(?:[.,!\s]+yes){1,4}|yes[.,!\s]+(?:confirm|assign|save|do|send|submit|approve)(?: it| this| that)?|sure[.,!\s]+(?:go ahead|confirm|assign|do)(?: it| this)?|confirm|confirm it|go ahead|okay[ ,]+(?:do it|confirm(?: it| this)?)|ok[ ,]+(?:do it|confirm(?: it| this)?)|हाँ|हां|जी हाँ|हाँ[ ,]+(?:ठीक है|कर दो|कर दें|सौंप दो|सौंप दें|इसे सौंप दो|इसे सौंप दें|पुष्टि करें)|हां[ ,]+(?:ठीक है|कर दो|कर दें|सौंप दो|सौंप दें|पुष्टि करें)|पुष्टि करें|হ্যাঁ|হ্যাঁ[ ,]+(?:করে দাও|দিন|দাও|বরাদ্দ করুন|নিশ্চিত করুন)|ঠিক আছে|নিশ্চিত করুন|ஆம்|ஆம்[ ,]+(?:செய்யுங்கள்|ஒதுக்குங்கள்|உறுதிப்படுத்துங்கள்)|சரி(?:[ ,]+(?:ஒதுக்குங்கள்|உறுதிப்படுத்துங்கள்))?|உறுதிப்படுத்து)[.!।\s]*$/iu.test(text.trim());
+export const explicitCancel=(text:string)=>/^(cancel|cancel that|cancel it|never mind(?:[.,!\s]+cancel(?: it)?)?|forget it|discard(?: it| that| this)?|no|no cancel|wait[ ,]+don['’]?t assign it|wait[ ,]+do not assign it|नहीं|नहीं करना|मत करो|रद्द|रद्द करें|रहने दो|छोड़ो|না|বাতিল|বাতিল করুন|বাদ দিন|থাক|இல்லை|ரத்து|ரத்து செய்|வேண்டாம்)[.!।\s]*$/iu.test(text.trim());
+export function localDay(value:string|Date,timezone:string){return new Intl.DateTimeFormat('en-CA',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));}
+export function scheduledToday<T extends {scheduled_start:string}>(tasks:T[],timezone:string,now=new Date()){const today=localDay(now,timezone);return tasks.filter(t=>localDay(t.scheduled_start,timezone)===today);}
+
+export async function getConversation(p:Principal){return transaction(p,async db=>{
+ const row=(await db.query('SELECT id,context FROM vb.conversation_sessions WHERE actor_id=$1 AND organization_id=$2 AND site_id IS NOT DISTINCT FROM $3 AND facility_id IS NOT DISTINCT FROM $4 AND channel=$5 AND expires_at>now() ORDER BY updated_at DESC LIMIT 1',[p.id,p.organizationId,p.siteId,p.facilityId,'pwa'])).rows[0];
+ if(!row)return {sessionId:null,pendingAction:null};
+ const id=row.context.pendingActionId;
+ const draft=id?(await db.query('SELECT * FROM vb.pending_actions WHERE id=$1 AND actor_id=$2 AND consumed_at IS NULL AND cancelled_at IS NULL AND expires_at>now()',[id,p.id])).rows[0]:null;
+ return {sessionId:row.id,pendingAction:draft||null};
+});}
+export async function startConversation(p:Principal,fresh=false){if(!fresh){const current=await getConversation(p);if(current.sessionId)return current;}return transaction(p,async db=>{const row=(await db.query("INSERT INTO vb.conversation_sessions(organization_id,site_id,facility_id,actor_id,channel,locale) VALUES($1,$2,$3,$4,'pwa',$5) RETURNING id",[p.organizationId,p.siteId,p.facilityId,p.id,p.locale])).rows[0];return {sessionId:row.id,pendingAction:null};});}
+export async function bindDraft(p:Principal,sessionId:string,draftId:string){return transaction(p,async db=>{
+ const session=(await db.query('SELECT * FROM vb.conversation_sessions WHERE id=$1 AND actor_id=$2 AND organization_id=$3 AND site_id IS NOT DISTINCT FROM $4 AND facility_id IS NOT DISTINCT FROM $5 AND expires_at>now() FOR UPDATE',[sessionId,p.id,p.organizationId,p.siteId,p.facilityId])).rows[0];
+ requireCondition(session,404,'SESSION_NOT_FOUND','This conversation is unavailable.');
+ const draft=(await db.query('SELECT * FROM vb.pending_actions WHERE id=$1 AND actor_id=$2 AND site_id IS NOT DISTINCT FROM $3 AND facility_id IS NOT DISTINCT FROM $4 AND consumed_at IS NULL AND cancelled_at IS NULL AND expires_at>now()',[draftId,p.id,p.siteId,p.facilityId])).rows[0];
+ requireCondition(draft,409,'STALE_CONFIRMATION','Review a current action first.');
+ const context={...session.context,turnGeneration:(session.context?.turnGeneration||0)+1,proposal:undefined,pendingActionId:draft.id,pendingBinding:{id:draft.id,version:draft.version,payloadHash:draft.payload_hash},eligibleActionIds:[draft.id]};
+ await db.query('UPDATE vb.conversation_sessions SET context=$1,updated_at=now() WHERE id=$2',[JSON.stringify(context),sessionId]);return draft;
+});}
+export async function confirmSpoken(p:Principal,sessionId:string,memory:{originSiteId?:string|null;turnGeneration?:number;pendingActionId?:string;pendingBinding?:{id:string;version:number;payloadHash:string};eligibleActionIds?:string[]},requestId:string){
+ const binding=memory.pendingBinding;
+ requireCondition(binding&&memory.pendingActionId===binding.id,409,'NO_SPOKEN_PREVIEW','Review the action before saying yes.');
+ requireCondition(new Set(memory.eligibleActionIds||[binding.id]).size===1,409,'AMBIGUOUS_CONFIRMATION','Choose the action to confirm.');
+ return confirmAction(p,binding!.id,binding!.version,binding!.payloadHash,`voice:${sessionId}:${binding!.id}:${binding!.version}`,requestId,{sessionId,generation:memory.turnGeneration,originSiteId:memory.originSiteId});
+}
+
+export function hospitalReceiptIntent(text:string){return !/do not|don't|नहीं|না|வேண்டாம்/iu.test(text)&&/acknowledge(?:.*(?:receipt|handover))?|confirm receipt|प्राप्ति.*पुष्टि|प्राप्ति.*दर्ज|हस्तांतरण.*स्वीकार|প্রাপ্তি.*স্বীকার|প্রাপ্তি.*নিশ্চিত|பெற்றதை.*உறுதிப்படுத்து|பெற்றதை.*ஒப்புக்கொள்|பெற்றதைப்.*பதிவு/iu.test(text);}

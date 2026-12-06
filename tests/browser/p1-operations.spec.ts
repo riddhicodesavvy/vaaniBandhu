@@ -1,0 +1,27 @@
+import fs from 'node:fs';
+import {test,expect} from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import type {Page} from '@playwright/test';
+import {operationsCopy} from '../../web/src/features/workspace/operations-copy.ts';
+import {copy} from '../../web/src/i18n-v2.ts';
+const accounts=JSON.parse(fs.readFileSync('.secrets/p0-audit/demo-v2-accounts.json','utf8')).accounts;
+async function language(page:Page,locale:string){if(await page.locator('.topbar select').inputValue()===locale)return;const response=page.waitForResponse(r=>r.url().endsWith('/api/me/preferences')&&r.request().method()==='PATCH'&&r.request().postDataJSON().locale===locale,{timeout:35000});await page.locator('.topbar select').selectOption(locale);expect((await response).status()).toBe(200);}
+test('P1 site operations preserve four-language mobile layout and role boundaries',async({browser})=>{
+ test.setTimeout(300000);const measurements:any[]=[];
+ for(const key of ['contractor','rahul-painter','hospital']){const context=await browser.newContext({viewport:{width:320,height:700}}),page=await context.newPage(),account=accounts.find((a:any)=>a.key===key),errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));try{
+ await page.goto('/');await page.getByLabel('Email',{exact:true}).fill(account.email);await page.getByLabel('Password',{exact:true}).fill(account.password);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('.worker-home,.role-home')).toBeVisible();
+ await language(page,'en');await page.locator('.bottom-nav').getByRole('button',{name:copy('en').account,exact:true}).click();await page.getByRole('button',{name:operationsCopy('en').title,exact:true}).click();await expect(page.getByRole('heading',{name:operationsCopy('en').title,exact:true})).toBeVisible();await expect(page.getByRole('status',{name:''})).toHaveCount(0);
+ for(const locale of ['en','hi','bn','ta'] as const){await language(page,locale);const c=operationsCopy(locale);await expect(page.getByRole('heading',{name:c.title,exact:true})).toBeVisible();await page.evaluate(()=>{document.querySelectorAll<HTMLDetailsElement>('details.record-card').forEach(d=>d.open=true);});
+ if(key==='contractor')await expect(page.getByText(c.inventory,{exact:true})).toBeVisible();else await expect(page.getByText(c.inventory,{exact:true})).toHaveCount(0);
+ if(key==='hospital'){await expect(page.getByText(c.photos,{exact:true})).toHaveCount(0);await expect(page.getByText(c.wages,{exact:true})).toHaveCount(0);}else await expect(page.getByText(c.photos,{exact:true})).toBeVisible();
+ for(const width of [320,390,768]){await page.setViewportSize({width,height:800});const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);expect(overflow).toBe(false);const targets=await page.locator('summary').evaluateAll(elements=>elements.map(e=>e.getBoundingClientRect().height));expect(targets.every(height=>height>=48)).toBe(true);measurements.push({role:key,locale,width,overflow,minSummaryHeight:Math.min(...targets)});}
+ await page.setViewportSize({width:320,height:800});const axe=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();expect(axe.violations).toEqual([]);
+ }
+ expect(errors).toEqual([]);
+ }finally{await context.close();}}
+ fs.writeFileSync('artifacts/p1/operations-ui-evidence.json',JSON.stringify({measurements,realSponsorCalls:0,rolesChecked:3,languages:4},null,2));
+});
+test('P1 inventory form produces an exact reviewed draft and persists only after confirmation',async({page})=>{
+ const account=accounts.find((a:any)=>a.key==='contractor');await page.goto('/');await page.getByLabel('Email',{exact:true}).fill(account.email);await page.getByLabel('Password',{exact:true}).fill(account.password);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('.role-home')).toBeVisible();await page.locator('.topbar select').selectOption('en');await page.locator('.bottom-nav').getByRole('button',{name:copy('en').account,exact:true}).click();await page.getByRole('button',{name:operationsCopy('en').title,exact:true}).click();
+ const c=operationsCopy('en'),panel=page.locator('details.record-card').filter({has:page.locator('summary').filter({hasText:c.inventory})});await panel.locator('summary').click();const form=panel.locator('form').first(),item='Fictional UI stock '+Date.now();await form.getByLabel(c.item,{exact:true}).fill(item);await form.getByLabel(c.unit,{exact:true}).fill('bags');await form.getByLabel(c.quantity,{exact:true}).fill('2');await form.getByLabel(c.reorder,{exact:true}).fill('1');await form.getByLabel(c.reason,{exact:true}).fill('Fictional browser acceptance only.');await form.getByRole('button',{name:c.newMaterial,exact:true}).click();const dialog=page.getByRole('dialog');await expect(dialog).toBeVisible();await expect(dialog).toContainText(item);await expect(dialog).toContainText('2 bags');await expect(panel.getByRole('heading',{name:item+' · 2 bags',exact:true})).toHaveCount(0);await dialog.getByRole('button',{name:copy('en').confirm,exact:true}).click();await expect(dialog).toHaveCount(0);await expect(panel.getByRole('heading',{name:item+' · 2 bags',exact:true})).toBeVisible();fs.writeFileSync('artifacts/p1/operations-ui-mutation.json',JSON.stringify({mode:'Real scoped API and fictional database mutation through browser',exactPreview:true,recordBeforeConfirmation:false,recordAfterConfirmation:true,externalOrders:0},null,2));
+});

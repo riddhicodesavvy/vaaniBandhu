@@ -1,0 +1,38 @@
+path: artifacts/p1/docker/recordings
+command: docker compose -f infra/keploy/compose.capture.yaml up app
+cmdType: docker-compose
+containerName: vaanibandhu-keploy-app
+networkName: vaanibandhu-keploy-bridge
+port: 3131
+proxyPort: 16789
+incomingProxyPort: 36789
+disableTele: true
+generateGithubActions: false
+cloud:
+  enabled: false
+record:
+  disableAutoReplay: true
+  upstreamTls:
+    verify: true
+test:
+  delay: 5
+  apiTimeout: 30
+  skipCoverage: true
+  disableMockUpload: true
+  disableReportUpload: true
+  fallBackOnMiss: false
+  strictFailure: true
+  globalNoise:
+    global:
+      body:
+        id: []
+        createdAt: []
+        requestId: []
+        'suppliers.*.evidence.*.retrievedAt': []
+      header:
+        X-Request-Id: []
+        X-Commit-Observed-At: []
+        Date: []
+        Ratelimit: []
+        Ratelimit-Policy: []
+    test-sets: {}

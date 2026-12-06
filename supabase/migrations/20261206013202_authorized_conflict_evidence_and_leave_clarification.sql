@@ -1,0 +1,20 @@
+-- Keep table RLS unchanged; disclose cross-site conflict details only through the active authorized workspace directory.
+create or replace function vb.worker_allocation_conflicts(org uuid, target_site uuid, person uuid, starts timestamptz, ends timestamptz, excluded uuid default null)
+returns table(task_id uuid,site_id uuid,site_name text,title text,starts_at timestamptz,ends_at timestamptz,cross_site boolean)
+language plpgsql stable security definer set search_path=pg_catalog as $$begin
+ if org is distinct from vb.scope_org() or not (vb.site_role(org,target_site,'contractor') or (person=vb.actor() and vb.site_role(org,target_site,'worker'))) then raise exception 'Scope unavailable' using errcode='42501';end if;
+ return query select case when (vb.can_task(org,t.id) or exists(select 1 from vb.authorized_workspace_directory() d where d.organization_id=org and d.site_id=t.site_id and (d.role='contractor' or person=vb.actor() and d.role='worker'))) then t.id end,case when (vb.can_task(org,t.id) or exists(select 1 from vb.authorized_workspace_directory() d where d.organization_id=org and d.site_id=t.site_id and (d.role='contractor' or person=vb.actor() and d.role='worker'))) then t.site_id end,
+ case when (vb.can_task(org,t.id) or exists(select 1 from vb.authorized_workspace_directory() d where d.organization_id=org and d.site_id=t.site_id and (d.role='contractor' or person=vb.actor() and d.role='worker'))) then s.name end,case when (vb.can_task(org,t.id) or exists(select 1 from vb.authorized_workspace_directory() d where d.organization_id=org and d.site_id=t.site_id and (d.role='contractor' or person=vb.actor() and d.role='worker'))) then t.title end,
+ case when (vb.can_task(org,t.id) or exists(select 1 from vb.authorized_workspace_directory() d where d.organization_id=org and d.site_id=t.site_id and (d.role='contractor' or person=vb.actor() and d.role='worker'))) then t.scheduled_start end,case when (vb.can_task(org,t.id) or exists(select 1 from vb.authorized_workspace_directory() d where d.organization_id=org and d.site_id=t.site_id and (d.role='contractor' or person=vb.actor() and d.role='worker'))) then t.scheduled_end end,t.site_id<>target_site
+ from vb.task_assignments a join vb.tasks t on t.id=a.task_id join vb.sites s on s.id=t.site_id
+ where a.organization_id=org and a.worker_user_id=person and not t.cancelled and t.operational and a.state not in ('completed','cancelled') and (excluded is null or t.id<>excluded) and t.scheduled_start<ends and t.scheduled_end>starts;
+end$$;
+create or replace function vb.guard_leave_review() returns trigger language plpgsql security definer set search_path=pg_catalog as $$begin
+ perform pg_advisory_xact_lock(hashtextextended(new.organization_id::text||':'||new.worker_user_id::text,0));
+ if TG_OP='UPDATE' then
+ if (new.organization_id,new.site_id,new.worker_user_id,new.scope,new.duration_kind,new.starts_at,new.ends_at,new.reason,new.original_text,new.locale,new.created_at) is distinct from (old.organization_id,old.site_id,old.worker_user_id,old.scope,old.duration_kind,old.starts_at,old.ends_at,old.reason,old.original_text,old.locale,old.created_at) then raise exception 'LEAVE_APPLICATION_IMMUTABLE' using errcode='42501';end if;
+ if not vb.site_role(new.organization_id,new.site_id,'contractor') and not (new.worker_user_id=vb.actor() and (old.state in ('pending','clarification_requested') and new.state='cancelled' or old.state='clarification_requested' and new.state='pending' and length(new.response)>0 and new.reviewer_id is null)) then raise exception 'LEAVE_REVIEW_FORBIDDEN' using errcode='42501';end if;
+ end if;
+ if new.state in ('pending','approved','clarification_requested') and exists(select 1 from vb.leave_requests r where r.organization_id=new.organization_id and r.worker_user_id=new.worker_user_id and r.id<>new.id and r.state in ('pending','approved','clarification_requested') and (r.scope='organization' or new.scope='organization' or r.site_id=new.site_id) and r.starts_at<new.ends_at and r.ends_at>new.starts_at) then raise exception 'LEAVE_ALREADY_REQUESTED' using errcode='23514';end if;
+ return new;end$$;
+

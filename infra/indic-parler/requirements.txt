@@ -1,0 +1,14 @@
+# Compatibility candidate from the official Parler setup.py; not installed/validated here.
+torch==2.5.1
+torchaudio==2.5.1
+torchvision==0.20.1
+fastapi==0.115.6
+uvicorn==0.34.0
+pydantic==2.10.6
+numpy==1.26.4
+soundfile==0.13.1
+transformers==4.46.1
+sentencepiece==0.2.0
+protobuf==5.29.3
+huggingface-hub==0.26.5
+parler-tts @ git+https://github.com/huggingface/parler-tts.git@d108732cd57788ec86bc857d99a6cabd66663d68

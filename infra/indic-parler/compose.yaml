@@ -1,0 +1,59 @@
+name: vaanibandhu-tts-private
+services:
+  indic-parler:
+    profiles: [tts]
+    build:
+      context: .
+    image: vaanibandhu-indic-parler:cpu
+    ports: ["127.0.0.1:8200:8200"]
+    networks: [tts_private]
+    environment:
+      TTS_LIVE_CALLS_ENABLED: ${TTS_LIVE_CALLS_ENABLED:-false}
+      SARVAM_SYNTHESIS_ENABLED: ${SARVAM_SYNTHESIS_ENABLED:-false}
+      INDIC_PARLER_ENABLED: ${INDIC_PARLER_ENABLED:-false}
+      INDIC_PARLER_MODEL: ${INDIC_PARLER_MODEL:-ai4bharat/indic-parler-tts}
+      INDIC_PARLER_DEVICE: ${INDIC_PARLER_DEVICE:-cpu}
+      INDIC_PARLER_CPU_THREADS: ${INDIC_PARLER_CPU_THREADS:-4}
+      INDIC_PARLER_QUEUE_SIZE: ${INDIC_PARLER_QUEUE_SIZE:-2}
+      INDIC_PARLER_REQUEST_TIMEOUT_SECONDS: ${INDIC_PARLER_REQUEST_TIMEOUT_SECONDS:-35}
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+    volumes: ["model_cache:/cache:ro"]
+    secrets: [tts_auth]
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=64m,mode=1777"]
+    mem_limit: 16g
+    cpus: 4
+    pids_limit: 128
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+  download:
+    profiles: [download]
+    build:
+      context: .
+    image: vaanibandhu-indic-parler:cpu
+    command: [python, download.py]
+    environment:
+      INDIC_PARLER_DOWNLOAD_AUTHORIZED: ${INDIC_PARLER_DOWNLOAD_AUTHORIZED:-false}
+      INDIC_PARLER_MODEL: ${INDIC_PARLER_MODEL:-ai4bharat/indic-parler-tts}
+      INDIC_PARLER_REVISION: ${INDIC_PARLER_REVISION:-main}
+    volumes: ["model_cache:/cache"]
+    secrets: [hf_read_token]
+    networks: [download_egress]
+    mem_limit: 2g
+    pids_limit: 64
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+networks:
+  tts_private:
+    internal: true
+  download_egress: {}
+volumes:
+  model_cache: {}
+secrets:
+  tts_auth:
+    file: ../../.secrets/indic-parler/service-token
+  hf_read_token:
+    file: ../../.secrets/indic-parler/hf-token

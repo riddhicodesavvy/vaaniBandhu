@@ -1,0 +1,7 @@
+import {ClipboardList,Wallet,MessageCircle,Siren,MapPin,Info} from 'lucide-react';
+import {VoiceOrb} from '../../components/VoiceOrb.tsx';
+import type {Principal,Task} from '../../types/index.ts';
+import type {Copy} from '../../i18n-v2.ts';
+export function WorkerHome({p,todayCount:count,c,navigate,speak}:{p:Principal;todayCount:number;c:Copy;navigate:(screen:string)=>void;speak:()=>void}){
+ return <div className="worker-home"><section className="worker-panel"><div className="worker-greeting"><span className="profile-avatar worker-avatar" aria-hidden="true">{p.displayName.split(' ').map(s=>s[0]).slice(0,2).join('')}</span><div><h1>{c.hello} {p.displayName}</h1><strong>{new Intl.NumberFormat(p.locale).format(count)} {c.todayCount}</strong><p><MapPin size={18} aria-hidden="true"/>{p.name}</p></div></div><div className="worker-mic"><VoiceOrb onClick={speak} label={c.tap}/><h2>{c.tap}</h2><p>{c.voiceHint}</p></div><div className="worker-quick">{[[ClipboardList,c.myWork,'tasks'],[Wallet,c.myEarnings,'wages'],[MessageCircle,c.askQuestion,'questions']].map(([Icon,label,screen])=>{const Symbol=Icon as typeof ClipboardList;return <button key={String(screen)} onClick={()=>navigate(String(screen))}><Symbol aria-hidden="true" size={32}/><strong>{String(label)}</strong></button>;})}</div><button className="sos-button" onClick={()=>navigate('safety')}><Siren aria-hidden="true" size={30}/><span>{c.sos}</span></button></section></div>;
+}

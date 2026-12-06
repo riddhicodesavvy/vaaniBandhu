@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {parse} from 'dotenv';
+const env=parse(fs.readFileSync('.env')),root=path.resolve('artifacts/telegram-remediation'),input=path.join(root,'synthetic-tone.wav'),output=path.join(root,'synthetic-tone.ogg');
+const sampleRate=24000,samples=sampleRate,bytes=Buffer.alloc(44+samples*2);bytes.write('RIFF');bytes.writeUInt32LE(bytes.length-8,4);bytes.write('WAVE',8);bytes.write('fmt ',12);bytes.writeUInt32LE(16,16);bytes.writeUInt16LE(1,20);bytes.writeUInt16LE(1,22);bytes.writeUInt32LE(sampleRate,24);bytes.writeUInt32LE(sampleRate*2,28);bytes.writeUInt16LE(2,32);bytes.writeUInt16LE(16,34);bytes.write('data',36);bytes.writeUInt32LE(samples*2,40);for(let i=0;i<samples;i++)bytes.writeInt16LE(Math.round(2000*Math.sin(i*2*Math.PI*440/sampleRate)),44+i*2);fs.writeFileSync(input,bytes,{mode:0o600});
+execFileSync(env.TTS_FFMPEG_PATH,['-nostdin','-y','-v','error','-i',input,'-map_metadata','-1','-vn','-ac','1','-ar','48000','-c:a','libopus','-b:a','64k',output],{windowsHide:true,timeout:10000,stdio:['ignore','pipe','pipe']});
+const metadata=JSON.parse(execFileSync(env.TTS_FFPROBE_PATH,['-v','error','-show_entries','stream=codec_name,sample_rate,channels:format=format_name,duration','-of','json',output],{encoding:'utf8',windowsHide:true,timeout:10000}));
+if(metadata.streams[0].codec_name!=='opus'||!metadata.format.format_name.includes('ogg')||metadata.streams[0].channels!==1)throw Error('Expected mono Ogg Opus');
+execFileSync(env.TTS_FFMPEG_PATH,['-nostdin','-v','error','-i',output,'-f','null','-'],{windowsHide:true,timeout:10000,stdio:['ignore','pipe','pipe']});
+const result={verifiedAt:new Date().toISOString(),fixture:'Locally generated one-second 440 Hz tone, no speech/person data',metadata,fullDecodePassed:true,bytes:fs.statSync(output).size,externalCalls:0};fs.writeFileSync(path.join(root,'opus-verification.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result));

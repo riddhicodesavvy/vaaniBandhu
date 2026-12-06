@@ -1,0 +1,34 @@
+name: vaanibandhu-keploy-capture
+services:
+  app:
+    image: vaanibandhu-keploy-app:local
+    container_name: vaanibandhu-keploy-app
+    environment:
+      VB_DOCKER_FIXTURE: "true"
+      FIREBASE_PROJECT_ID: demo-vaanibandhu-keploy
+      FIREBASE_AUTH_EMULATOR_HOST: mock:9099
+      APP_DATABASE_URL: postgresql://vb_runtime@db:5432/vaani_fixture
+      SARVAM_API_KEY: ""
+      SARVAM_SYNTHESIS_ENABLED: "false"
+      WHATSAPP_OUTBOUND_ENABLED: "false"
+      SPONSOR_CACHE_TTL_SECONDS: "0"
+      CRUSTDATA_DAILY_REQUEST_LIMIT: "50"
+      OLOSTEP_DAILY_REQUEST_LIMIT: "50"
+      SPONSOR_TIMEOUT_MS: "10000"
+    volumes:
+      - fixture_ca:/fixture-ca:ro
+      - fixture_private:/fixtures:ro
+    tmpfs: ["/tmp/vaani-trust:uid=1000,gid=1000,mode=0700"]
+    ports: ["127.0.0.1:3131:3131"]
+    networks: [keploy]
+networks:
+  keploy:
+    external: true
+    name: vaanibandhu-keploy-bridge
+volumes:
+  fixture_ca:
+    external: true
+    name: vaanibandhu-keploy-isolated_fixture_ca
+  fixture_private:
+    external: true
+    name: vaanibandhu-keploy-isolated_fixture_private

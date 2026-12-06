@@ -1,0 +1,5 @@
+import fs from 'node:fs';
+import {chromium,expect} from '@playwright/test';
+const account=JSON.parse(fs.readFileSync('.secrets/manual-demo-accounts.json','utf8')).accounts.find(a=>a.key==='contractor');
+const browser=await chromium.launch();
+try{const page=await browser.newPage({viewport:{width:1366,height:900}});await page.goto('http://127.0.0.1:5180');await page.getByLabel('Email',{exact:true}).fill(account.email);await page.getByLabel('Password',{exact:true}).fill(account.password);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.getByRole('button',{name:'Total workers',exact:true})).toContainText('5',{timeout:30000});await expect(page.locator('.operational-cards').getByRole('button',{name:'Wages',exact:true})).toContainText('₹3,709.38',{timeout:30000});await page.screenshot({path:'artifacts/data-audit/screenshots/after-home.png',fullPage:true});console.log('Captured the corrected contractor dashboard from the running app.');}finally{await browser.close();}

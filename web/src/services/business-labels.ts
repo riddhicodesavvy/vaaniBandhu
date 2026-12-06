@@ -1,0 +1,4 @@
+import type {Locale} from '../types/index.ts';
+const trades:Record<Locale,Record<string,string>>={en:{painter:'Painter',electrician:'Electrician',mason:'Mason',carpenter:'Carpenter'},hi:{painter:'पेंटर',electrician:'इलेक्ट्रीशियन',mason:'राजमिस्त्री',carpenter:'बढ़ई'},bn:{painter:'রংমিস্ত্রি',electrician:'ইলেকট্রিশিয়ান',mason:'রাজমিস্ত্রি',carpenter:'কাঠমিস্ত্রি'},ta:{painter:'வண்ணப் பணியாளர்',electrician:'மின்பணியாளர்',mason:'கொத்தனார்',carpenter:'தச்சர்'}};
+export const tradeLabel=(trade:string,locale:Locale)=>trades[locale][trade.trim().toLowerCase()]||trade;
+export const wageLabels={en:{rate:'Saved rate',hourly:'Per hour',daily:'Per day',task:'Agreed task rate'},hi:{rate:'दर्ज दर',hourly:'प्रति घंटा',daily:'प्रति दिन',task:'सहमत कार्य दर'},bn:{rate:'সংরক্ষিত হার',hourly:'প্রতি ঘণ্টা',daily:'প্রতি দিন',task:'সম্মত কাজের হার'},ta:{rate:'சேமித்த விகிதம்',hourly:'ஒரு மணி நேரத்திற்கு',daily:'ஒரு நாளுக்கு',task:'ஒப்புக்கொண்ட பணி விகிதம்'}};

@@ -1,0 +1,18 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import {chromium} from '@playwright/test';
+const accounts=JSON.parse(fs.readFileSync('.secrets/manual-demo-accounts.json','utf8')).accounts;
+const fixtures=JSON.parse(fs.readFileSync('artifacts/manual-demo/fixtures.json','utf8'));
+const browser=await chromium.launch({headless:true}),results=[];
+try{for(const a of accounts){const context=await browser.newContext({viewport:{width:390,height:844}}),page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.name));
+ try{
+  await page.goto('http://127.0.0.1:5173');const presets=page.locator('.demo-choice');await presets.first().waitFor({state:'attached'});assert.equal(await presets.count(),8);await page.locator('.login-card details summary').click();await presets.nth(['contractor','rahul-painter','rahul-electrician','bijoy','kavya','lotus','riverside','eastgate'].indexOf(a.key)).click();assert.equal(await page.locator('input[name=email]').inputValue(),a.email);await page.locator('input[name=email]').fill(a.email);await page.locator('input[name=password]').fill(a.password);const identityRead=page.waitForResponse(r=>r.url().endsWith('/api/me')&&r.status()===200);await page.locator('form button[type=submit],form button.primary').first().click();const identity=await (await identityRead).json();assert.equal(identity.principal.role,a.role);assert.equal(identity.principal.id,a.userId);
+  await page.locator('.worker-home,.role-home').waitFor({timeout:45000});assert.equal(await page.locator(a.role==='worker'?'.worker-home':a.role==='hospital'?'.hospital-avatar':'.construction-art').count(),1);await page.waitForFunction(locale=>document.querySelector('.topbar select')?.value===locale,identity.principal.locale);
+  const reads=process.argv.includes('--dashboards-only')?['account']:a.role==='hospital'?['handovers','operations','account']:a.role==='contractor'?['tasks','workers','workforce','operations','wages','questions','safety','procurement','account']:['tasks','workforce','operations','wages','questions','safety','account'];
+  for(const screen of reads){await page.goto('http://127.0.0.1:5173/#'+screen);await page.locator('#main-content').waitFor();await page.locator('#main-content h1,#main-content h2').first().waitFor({timeout:30000});assert.equal(await page.locator('.error[role=alert]').count(),0,screen);}
+  if(a.role==='contractor'&&!process.argv.includes('--dashboards-only')){await page.goto('http://127.0.0.1:5173/#tasks/'+fixtures.tasks.group);const select=page.locator('#main-content select');await select.waitFor();assert.equal(await select.locator('option').count(),2);const options=await select.locator('option').evaluateAll(els=>els.map(e=>e.value));await select.selectOption(options[1]);assert.equal(await select.inputValue(),options[1]);}
+  for(const width of [320,390,768]){await page.setViewportSize({width,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'horizontal overflow');}
+  assert.equal(errors.length,0);results.push({account:a.key,locale:identity.principal.locale,passwordLogin:'passed',expectedRole:a.role,roleDashboard:'passed',loginPreset:'passed',screens:reads,widths:[320,390,768],groupSelector:a.role==='contractor'&&!process.argv.includes('--dashboards-only')?'passed':undefined,consoleErrors:0});console.log(a.key+': browser login and connected screens passed.');
+ }finally{await context.close();}}
+ fs.writeFileSync('artifacts/manual-demo/browser-results.json',JSON.stringify({verifiedAt:new Date().toISOString(),results,humanMicrophoneAcceptance:'pending'},null,2));
+}finally{await browser.close();}

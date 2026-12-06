@@ -1,0 +1,3 @@
+import {House,AudioLines,UserRound} from 'lucide-react';
+import type {Copy} from '../i18n-v2.ts';
+export function BottomNavigation({screen,navigate,openVoice,c}:{screen:string;navigate:(screen:string)=>void;openVoice:()=>void;c:Copy}){return <nav className="bottom-nav" aria-label={c.overview}><button aria-current={screen==='home'?'page':undefined} onClick={()=>navigate('home')}><House aria-hidden="true"/><span>{c.home}</span></button><button className="nav-voice" onClick={openVoice}><AudioLines size={32} aria-hidden="true"/><span>{c.voice}</span></button><button aria-current={screen==='account'?'page':undefined} onClick={()=>navigate('account')}><UserRound aria-hidden="true"/><span>{c.account}</span></button></nav>;}

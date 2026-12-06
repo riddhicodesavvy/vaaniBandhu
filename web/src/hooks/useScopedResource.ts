@@ -1,0 +1,15 @@
+import {useCallback,useEffect,useRef,useState} from 'react';
+import type {Api} from '../types/index.ts';
+import {ApiError} from './useWorkspace.ts';
+export function useScopedResource<T>(api:Api,path:string,revision:number){
+ const [data,setData]=useState<T|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
+ const ticket=useRef(0),request=useRef<AbortController|null>(null);
+ const refresh=useCallback(async()=>{const id=++ticket.current;request.current?.abort();const controller=new AbortController();request.current=controller;setLoading(true);setError('');
+  try{const value=await api<T>(path,{signal:controller.signal});if(id===ticket.current)setData(value);}
+  catch(e){if(id===ticket.current&&!controller.signal.aborted)setError(e instanceof ApiError?e.code:'REQUEST_FAILED');}
+  finally{if(id===ticket.current)setLoading(false);}
+ },[api,path]);
+ useEffect(()=>{setData(null);return()=>{ticket.current++;request.current?.abort();};},[api,path]);
+ useEffect(()=>{void refresh();const timer=setInterval(()=>{if(document.visibilityState==='visible')void refresh();},20000);return()=>{clearInterval(timer);ticket.current++;request.current?.abort();};},[refresh,revision]);
+ return {data,error,loading,refresh};
+}

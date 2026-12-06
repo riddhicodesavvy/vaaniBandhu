@@ -1,0 +1,10 @@
+{
+ "id":"vbNotificationDispatchP0","name":"VaaniBandhu P0 — leased notification dispatcher","active":false,
+ "nodes":[
+  {"id":"tick","name":"Every minute","type":"n8n-nodes-base.scheduleTrigger","typeVersion":1.3,"position":[0,0],"parameters":{"rule":{"interval":[{"field":"minutes","minutesInterval":1}]}}},
+  {"id":"manual","name":"Manual verification","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,200],"parameters":{}},
+  {"id":"dispatch","name":"Shared authorized claim and dispatch","type":"n8n-nodes-base.httpRequest","typeVersion":4.3,"position":[320,0],"parameters":{"method":"POST","url":"http://host.docker.internal:3100/api/internal/dispatch","authentication":"genericCredentialType","genericAuthType":"httpHeaderAuth","sendBody":true,"specifyBody":"json","jsonBody":"{\"mode\":\"dispatch\"}","options":{"timeout":20000}},"credentials":{"httpHeaderAuth":{"id":"vbAutomationCredentialP0","name":"VaaniBandhu local scoped automation"}}},
+  {"id":"probe","name":"Isolated lease probe — no external send","type":"n8n-nodes-base.httpRequest","typeVersion":4.3,"position":[320,200],"parameters":{"method":"POST","url":"http://host.docker.internal:3100/api/internal/dispatch","authentication":"genericCredentialType","genericAuthType":"httpHeaderAuth","sendBody":true,"specifyBody":"json","jsonBody":"{\"mode\":\"probe\"}","options":{"timeout":20000}},"credentials":{"httpHeaderAuth":{"id":"vbAutomationCredentialP0","name":"VaaniBandhu local scoped automation"}}}
+ ],"connections":{"Every minute":{"main":[[{"node":"Shared authorized claim and dispatch","type":"main","index":0}]]},"Manual verification":{"main":[[{"node":"Isolated lease probe — no external send","type":"main","index":0}]]}},
+ "settings":{"executionOrder":"v1","saveDataSuccessExecution":"none","saveDataErrorExecution":"all","saveManualExecutions":true},"pinData":{},"tags":[]
+}
