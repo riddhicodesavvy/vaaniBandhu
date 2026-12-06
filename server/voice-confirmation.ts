@@ -8,6 +8,12 @@ export function committedConfirmation(p:Principal,result:any){
   return `${task.title} ${verbs[result.actionType]||'saved'} as revision ${task.version}${workers?' for '+workers:''} at ${task.site_name||p.name}. ${task.cancelled?'This assignment is cancelled.':`Schedule: ${format(task.scheduled_start)} to ${format(task.scheduled_end)}.`} The worker can view the committed task in their account. ${result.wageAllocation?'Wage allocation '+result.wageAllocation.id+' is '+result.wageAllocation.state.replaceAll('_',' ')+'. Approval is separate from payment. ':''}Notification delivery is tracked separately${result.notificationStatus==='queued'?'; notifications are queued':''}.`;
  }
  if(result?.recordType==='leave')return `Leave application ${task.id} is ${task.state.replaceAll('_',' ')}. Existing assignments remain recorded. ${task.state==='approved'?'New overlapping work is blocked.':'Pending or rejected leave does not block availability.'} Notification delivery is tracked separately.`;
+ if(result?.recordType==='attendance'&&task){
+  const format=(date:string)=>new Intl.DateTimeFormat('en-IN',{timeZone:p.timezone||'Asia/Kolkata',timeStyle:'short',dateStyle:'medium'}).format(new Date(date));
+  if(result.actionType==='clock_in_attendance')return `Clocked in at ${task.site_name||p.name}${task.clock_in_at?' at '+format(task.clock_in_at):''}.${task.late_minutes>0?` Recorded ${task.late_minutes} minutes after shift start.`:''}`;
+  if(result.actionType==='clock_out_attendance')return `Submitted attendance for verification at ${task.site_name||p.name} (${task.reported_minutes} minutes worked).${result.wageAllocation?` Provisional wage calculation ${result.wageAllocation.id} is pending verification.`:''}`;
+  if(result.actionType==='verify_attendance')return `Attendance for ${task.work_date} is ${task.verification} (${task.verified_minutes??task.reported_minutes} minutes).${task.review_reason?' Reason: '+task.review_reason+'.':''}`;
+ }
  if(result?.recordType==='wage_allocation')return `Wage statement ${task.id} for ${task.period} is ${task.state.replaceAll('_',' ')}. This action did not record a payment.`;
  return 'Your confirmed action is recorded. Notification delivery is tracked separately.';
 }
