@@ -23,7 +23,7 @@ Started: 6 December 2026. Scope: the attached final voice-first product reset, G
 - [x] Removed all authenticated language dropdowns and ordinary profile-correction UI; /me/preferences now rejects every role and Telegram /language is read-only. STT now uses automatic detection metadata and separate registered response locale; unsupported/uncertain language handling implemented; tests pending.
 - [x] Added validated task/wage/attendance/site/worker/supplier/handover result registry under responses, native task counts/deadlines and separate overdue items. One contextual microphone and one audio warning; bounded visible turn history persists across navigation. Supporting forms collapsed behind manual entry.
 - [x] Targeted verification, actual audio playback, inspected candidate catalogue and main app restart completed. See final results below.
-- [ ] Save the final secret-free Git checkpoint.
+- [x] Save the final secret-free Git checkpoint.
 
 ## Authorization boundaries
 
@@ -61,3 +61,5 @@ The earlier acceptance ledger used 7 Groq calls and all 4 Sarvam calls. The sepa
 Final catalogue review: 66 existing application screenshots inventoried, including loaded private history. Corrected the account locked-language label wrapping onto Sign out; the corrected account capture passed, and server/web TypeScript and the production build passed again. Operator approval remains pending.
 
 Final local health: API 3100 and web 5173 both returned HTTP 200 after restarting the API with the final source. Temporary audit servers were stopped. Provider balances were rechecked without extra live calls and remain as recorded above.
+
+Completed local implementation checkpoint: `8b18a31` on `codex/voice-first-workflow`. Exact staged scan: 44 files, zero credential findings. No push or deployment. This completion entry is saved in a following documentation-only checkpoint. All externally blocked and human acceptance items above remain open.
