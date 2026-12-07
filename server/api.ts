@@ -27,7 +27,7 @@ import {draftInput,confirmationInput,incidentInput} from './contracts.ts';
 import * as domain from './domain.ts';
 import * as enrollment from './enrollment.ts';
 import {readInput,turnInput,readAloud,voiceTurn,verifiedRead,translate,previewDraft} from './voice.ts';
-import {bindDraft,getConversation,startConversation,scheduledToday} from './voice-actions.ts';
+import {bindDraft,getConversation,startConversation,replaceConversation,recoverableConversations,recoverConversation,scheduledToday} from './voice-actions.ts';
 import {transaction,type Principal} from './db.ts';
 import {transcribe,transcribeDetected,readAudio} from './media.ts';
 import {automationAuth,automationTick,reminderTick,internalNotificationTick} from './automation.ts';
@@ -67,6 +67,9 @@ export function createApi(dependencies:{authenticate?:express.RequestHandler;spo
  app.get('/api/workspace',async(req,res)=>res.json({identity:{principal:req.principal,scopes:req.scopes},...await workspaceSnapshot(req.principal,req.query.allSites==='true')}));
  app.get('/api/live/workspace',streamWorkspace);
  app.get('/api/voice/session',async(req,res)=>res.json(await getConversation(req.principal)));
+ app.post('/api/voice/session/reset',async(req,res)=>{const v=z.object({previousSessionId:z.uuid().nullable(),disposition:z.enum(['preserve','discard']).optional()}).strict().parse(req.body);res.json(await replaceConversation(req.principal,v.previousSessionId,v.disposition));});
+ app.get('/api/voice/drafts',async(req,res)=>res.json(await recoverableConversations(req.principal)));
+ app.post('/api/voice/drafts/recover',async(req,res)=>{const v=z.object({sourceSessionId:z.uuid(),operation:z.string().max(40).optional()}).strict().parse(req.body);res.json(await recoverConversation(req.principal,v.sourceSessionId,v.operation));});
  app.post('/api/voice/session',async(req,res)=>{const input=z.object({fresh:z.boolean().default(false),taskId:z.uuid().optional()}).strict().parse(req.body||{});res.json(await startConversation(req.principal,input.fresh));});
  app.post('/api/voice/bind',async(req,res)=>{const v=z.object({sessionId:z.uuid(),draftId:z.uuid(),skipAudio:z.boolean().optional()}).strict().parse(req.body);const draft=await bindDraft(req.principal,v.sessionId,v.draftId);const preview=v.skipAudio?{replyText:draft.payload?.summary?String(draft.payload.summary):'',audioBindings:[],audioRef:null}:await previewDraft(req.principal,draft,req.principal.locale);res.json(await withBrowserSpeech(req.principal,{sessionId:v.sessionId,pendingAction:draft,transcript:'',actionStatus:'awaiting_confirmation',...preview},req.principal.locale));});
  app.post('/api/voice/content',contentLimit,async(req,res)=>{const v=readInput.parse({...req.body,locale:req.principal.locale});const result=await verifiedRead(req.principal,v.kind,v.id,v.allSites);const text=await translate(result.text,v.locale,Array.isArray(result.records)?result.records.flatMap((r:any)=>[r.location,r.display_name,r.summary?.patient,r.summary?.site,...(r.assignments||[]).map((a:any)=>a.display_name)].filter((v:unknown):v is string=>typeof v==='string')):[]);res.json({text,sourceText:result.text,translationStatus:v.locale==='en'?'source':text!==result.text?'machine_unreviewed':'unavailable_source_fallback'});});

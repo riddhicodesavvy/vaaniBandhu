@@ -1,3 +1,4 @@
+import {principalAtSite} from './sites.ts';
 import {z} from 'zod';
 import {transaction,type Principal} from './db.ts';
 import {requireCondition} from './errors.ts';
@@ -20,10 +21,49 @@ export async function getConversation(p:Principal){return transaction(p,async db
  return {sessionId:row.id,pendingAction:draft||null};
 });}
 export async function startConversation(p:Principal,fresh=false){if(!fresh){const current=await getConversation(p);if(current.sessionId)return current;}return transaction(p,async db=>{const row=(await db.query("INSERT INTO vb.conversation_sessions(organization_id,site_id,facility_id,actor_id,channel,locale) VALUES($1,$2,$3,$4,'pwa',$5) RETURNING id",[p.organizationId,p.siteId,p.facilityId,p.id,p.locale])).rows[0];return {sessionId:row.id,pendingAction:null};});}
+export async function replaceConversation(p:Principal,previousSessionId:string|null,disposition?:'preserve'|'discard'){
+ return transaction(p,async db=>{
+  if(previousSessionId){
+   const old=(await db.query('SELECT id,context FROM vb.conversation_sessions WHERE id=$1 AND actor_id=$2 AND organization_id=$3 AND site_id IS NOT DISTINCT FROM $4 AND facility_id IS NOT DISTINCT FROM $5 FOR UPDATE',[previousSessionId,p.id,p.organizationId,p.siteId,p.facilityId])).rows[0];
+   requireCondition(old,404,'SESSION_NOT_FOUND','This conversation is unavailable.');
+   const context=old.context||{};
+   const suspendedAction=Object.values(context.operationContexts||{}).some((v:any)=>v.pendingActionId);
+   requireCondition(!context.pendingActionId&&!context.proposal&&!context.supplier&&!context.attendancePending&&!suspendedAction||disposition,409,'RESET_DISPOSITION_REQUIRED','Preserve the unfinished request as a draft, or discard it.');
+   if(disposition==='discard'){
+    const ids=[context.pendingActionId,...Object.values(context.operationContexts||{}).map((v:any)=>v.pendingActionId)].filter(Boolean);
+    if(ids.length)await db.query('UPDATE vb.pending_actions SET cancelled_at=now() WHERE id=ANY($1::uuid[]) AND actor_id=$2 AND consumed_at IS NULL AND cancelled_at IS NULL',[ids,p.id]);
+   }
+   const archived={...context,archivedAt:new Date().toISOString(),draftDisposition:disposition||'preserve',turnGeneration:(context.turnGeneration||0)+1,recoverableActionId:disposition==='preserve'?context.pendingActionId:undefined,pendingActionId:undefined,pendingBinding:undefined,eligibleActionIds:[]};
+   await db.query('UPDATE vb.conversation_sessions SET context=$1,expires_at=now(),updated_at=now() WHERE id=$2',[JSON.stringify(archived),old.id]);
+  }
+  const row=(await db.query("INSERT INTO vb.conversation_sessions(organization_id,site_id,facility_id,actor_id,channel,locale) VALUES($1,$2,$3,$4,'pwa',$5) RETURNING id",[p.organizationId,p.siteId,p.facilityId,p.id,p.locale])).rows[0];
+  return {sessionId:row.id,pendingAction:null};
+ });
+}
+export async function recoverableConversations(p:Principal){return transaction(p,async db=>{
+ const rows=(await db.query("SELECT id,context,updated_at FROM vb.conversation_sessions WHERE actor_id=$1 AND organization_id=$2 AND site_id IS NOT DISTINCT FROM $3 AND facility_id IS NOT DISTINCT FROM $4 AND context->>'draftDisposition' IS DISTINCT FROM 'discard' AND (context->>'draftDisposition'='preserve' OR context ? 'operationContexts') ORDER BY updated_at DESC LIMIT 20",[p.id,p.organizationId,p.siteId,p.facilityId])).rows;
+ return rows.flatMap(row=>[
+  ...(row.context.draftDisposition==='preserve'&&(row.context.supplier||row.context.proposal||row.context.recoverableActionId||row.context.attendancePending)?[{id:row.id,operation:row.context.activeOperation||'request',updatedAt:row.updated_at}]:[]),
+  ...Object.keys(row.context.operationContexts||{}).map(operation=>({id:row.id,operation,updatedAt:row.updated_at}))
+ ]);
+});}
+export async function recoverConversation(p:Principal,sourceId:string,operation?:string){return transaction(p,async db=>{
+ const source=(await db.query('SELECT context FROM vb.conversation_sessions WHERE id=$1 AND actor_id=$2 AND organization_id=$3 AND site_id IS NOT DISTINCT FROM $4 AND facility_id IS NOT DISTINCT FROM $5 FOR UPDATE',[sourceId,p.id,p.organizationId,p.siteId,p.facilityId])).rows[0];
+ requireCondition(source&&source.context.draftDisposition!=='discard',404,'DRAFT_NOT_FOUND','This saved request is unavailable.');
+ const saved=operation&&source.context.operationContexts?.[operation]||source.context.draftDisposition==='preserve'&&source.context;
+ requireCondition(saved,404,'DRAFT_NOT_FOUND','This saved request is unavailable.');
+ const {pendingActionId,pendingBinding,eligibleActionIds,archivedAt,draftDisposition,recoverableActionId,operationContexts,...fields}=saved;
+ const context={...fields,activeOperation:operation||fields.activeOperation,originSiteId:p.siteId,turnGeneration:0,messages:[]};
+ const row=(await db.query("INSERT INTO vb.conversation_sessions(organization_id,site_id,facility_id,actor_id,channel,locale,context) VALUES($1,$2,$3,$4,'pwa',$5,$6) RETURNING id",[p.organizationId,p.siteId,p.facilityId,p.id,p.locale,JSON.stringify(context)])).rows[0];
+ const actionId=recoverableActionId||pendingActionId;
+ const draft=actionId?(await db.query('SELECT * FROM vb.pending_actions WHERE id=$1 AND actor_id=$2 AND consumed_at IS NULL AND cancelled_at IS NULL AND expires_at>now()',[actionId,p.id])).rows[0]:null;
+ return {sessionId:row.id,pendingAction:draft||null};
+});}
 export async function bindDraft(p:Principal,sessionId:string,draftId:string){return transaction(p,async db=>{
  const session=(await db.query('SELECT * FROM vb.conversation_sessions WHERE id=$1 AND actor_id=$2 AND organization_id=$3 AND site_id IS NOT DISTINCT FROM $4 AND facility_id IS NOT DISTINCT FROM $5 AND expires_at>now() FOR UPDATE',[sessionId,p.id,p.organizationId,p.siteId,p.facilityId])).rows[0];
  requireCondition(session,404,'SESSION_NOT_FOUND','This conversation is unavailable.');
- const draft=(await db.query('SELECT * FROM vb.pending_actions WHERE id=$1 AND actor_id=$2 AND site_id IS NOT DISTINCT FROM $3 AND facility_id IS NOT DISTINCT FROM $4 AND consumed_at IS NULL AND cancelled_at IS NULL AND expires_at>now()',[draftId,p.id,p.siteId,p.facilityId])).rows[0];
+ const targetSite=session.context?.assignmentSiteId||p.siteId;if(targetSite)await principalAtSite(p,targetSite,db);
+ const draft=(await db.query('SELECT * FROM vb.pending_actions WHERE id=$1 AND actor_id=$2 AND site_id IS NOT DISTINCT FROM $3 AND facility_id IS NOT DISTINCT FROM $4 AND consumed_at IS NULL AND cancelled_at IS NULL AND expires_at>now()',[draftId,p.id,targetSite,p.facilityId])).rows[0];
  requireCondition(draft,409,'STALE_CONFIRMATION','Review a current action first.');
  const context={...session.context,turnGeneration:(session.context?.turnGeneration||0)+1,proposal:undefined,pendingActionId:draft.id,pendingBinding:{id:draft.id,version:draft.version,payloadHash:draft.payload_hash},eligibleActionIds:[draft.id]};
  await db.query('UPDATE vb.conversation_sessions SET context=$1,updated_at=now() WHERE id=$2',[JSON.stringify(context),sessionId]);return draft;

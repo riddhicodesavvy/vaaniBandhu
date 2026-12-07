@@ -178,4 +178,10 @@ describe('Held-out conversation generalization dataset (Workstream 5)',()=>{
    message:expect.stringMatching(/rate-limited/i)
   });
  });
+ it('an uncertain short question can semantically leave an incomplete task without merging its fields',async()=>{
+  fx.session.context={messages:[],activeOperation:'tasks',proposal:{kind:'draft',actionType:'create_task',slots:{instructions:'Keep this original task scope.'}}};
+  fx.queue.push(['read_records',{read:'workers'}]);
+  const result=await turn('Anyone around?');
+  expect(result.pendingAction).toBeNull();expect(Array.isArray(result.records)).toBe(true);expect(fx.session.context.proposal).toBeUndefined();expect(fx.session.context.operationContexts.tasks.proposal.slots.instructions).toBe('Keep this original task scope.');
+ });
 });

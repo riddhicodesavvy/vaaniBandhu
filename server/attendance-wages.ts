@@ -85,6 +85,13 @@ export async function executeAttendance(db:Db,p:Principal,type:string,v:any,requ
    const original=row.reported_minutes,revised=v.decision==='adjust'?v.verifiedMinutes:original;
    if(v.decision==='adjust')requireCondition(v.adjustmentCategory==='unrecorded_non_working_time'&&Number.isInteger(revised)&&revised>=0&&revised<original,422,'UNSUPPORTED_ADJUSTMENT','Invalid or unsupported time correction.');
    const snap=row.agreement_snapshot||await agreement(db,row.worker_user_id,String(row.work_date).slice(0,10),row.created_at);
+   // Older manual claims have no clock evidence or captured agreement. Resolve
+   // only an agreement that already existed when the claim was made, then pin
+   // that same previewed basis before the wage INSERT policy validates it.
+   if(!row.agreement_snapshot&&snap&&!row.clock_in_at&&!row.clock_out_at){
+    await db.query('UPDATE vb.attendance SET agreement_id=$1,agreement_snapshot=$2,original_calculated_paise=$3 WHERE id=$4 AND agreement_snapshot IS NULL',[snap.id,JSON.stringify(snap),attendanceAmount(snap,row.reported_minutes)?.earnedPaise??null,row.id]);
+    await audit(db,p,'attendance.manual_agreement_resolved',row.id,requestId,{agreementId:snap.id,agreementVersion:snap.version});
+   }
    const origPaise=row.original_calculated_paise??attendanceAmount(snap,original)?.earnedPaise??null;
    const calc=attendanceAmount(snap,revised),approved=['approve','adjust'].includes(v.decision),state=approved?'verified':v.decision==='reject'?'rejected':'needs_correction';
    if(row.clock_in_at&&row.clock_out_at&&+new Date(row.clock_out_at)-+new Date(row.clock_in_at)>86400000&&v.decision==='approve')requireCondition(false,422,'LONG_SESSION_REVIEW_REQUIRED','A session over 24 hours requires an explicit time correction.');
