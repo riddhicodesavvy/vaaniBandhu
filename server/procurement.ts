@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {transaction,type Db,type Principal} from './db.ts';
 import {requireCondition,AppError} from './errors.ts';
-import {idempotent} from './idempotency.ts';
+import {idempotent,hash} from './idempotency.ts';
 import {audit,notify} from './domain.ts';
 import {requirementsSchema,CrustdataAdapter,OlostepAdapter,deduplicate,websiteEvidence,type Requirements,type Supplier} from './sponsors/providers.ts';
 import {SponsorTransport,PostgresSponsorStore,setting} from './sponsors/transport.ts';
@@ -13,11 +13,28 @@ const contractor=(p:Principal)=>requireCondition(p.role==='contractor'&&p.siteId
 export function procurementSummary(record:any){const r=record.requirements,s=record.supplier_snapshot;return `Internal procurement decision only. ${r.quantity} ${r.unit} of ${r.material} for ${r.location}, ${r.country}. Supplier: ${s.name}. Website: ${s.website||'Not available.'} Published price: ${s.publishedPrice||'Not available.'} Contact: ${s.contact||'Not available.'} Evidence retrieved: ${s.evidence.map((e:Supplier['evidence'][number])=>e.retrievedAt).join(', ')}. Limitations: ${s.warnings.join(' ')} No purchase order, payment or supplier contact will be made.`;}
 export type ResearchResult={id:string;requirements:Requirements;suppliers:Supplier[];providerErrors:{provider:string;code:string}[];createdAt:string;notice:string};
 export function sponsors(p:Principal){const transport=new SponsorTransport(new PostgresSponsorStore(p));return {crust:new CrustdataAdapter(transport),olo:new OlostepAdapter(transport)};}
-export function discoveryScore(s:Supplier,r:Requirements){const text=[s.name,s.description].filter(Boolean).join(' ');return Number(!!s.website)*3+Number(new RegExp('\\b'+r.material+'\\b','i').test(text))*4+Number(/dealer|distributor|retailer|stockist|supplier|building.materials?/i.test(text))*2+Number(s.locationMatch);}
+export function discoveryScore(s:Supplier,r:Requirements){const text=[s.name,s.description].filter(Boolean).join(' ');const aggregate=!!s.website&&/\/nct-|\/city\//i.test(new URL(s.website).pathname);return (aggregate?-10:0)+Number(!!s.website)*3+Number(new RegExp('\\b'+r.material+'\\b','i').test(text))*4+Number(/dealer|distributor|retailer|stockist|supplier|building.materials?/i.test(text))*2+Number(s.locationMatch);}
+export async function executeSupplierResearch(p:Principal,input:Requirements,operationKey:string,requestId:string,adapters?:ReturnType<typeof sponsors>){
+ const requirements=requirementsSchema.parse(input),digest=hash({siteId:p.siteId,requirements});
+ const existing=await transaction(p,async db=>{
+  const inserted=(await db.query("INSERT INTO vb.idempotency_records(organization_id,actor_id,operation,idempotency_key,payload_hash,processing_status) VALUES($1,$2,'supplier.research',$3,$4,'processing') ON CONFLICT(organization_id,actor_id,operation,idempotency_key) DO NOTHING RETURNING id",[p.organizationId,p.id,operationKey,digest])).rows[0];
+  if(inserted)return null;
+  const row=(await db.query("SELECT * FROM vb.idempotency_records WHERE organization_id=$1 AND actor_id=$2 AND operation='supplier.research' AND idempotency_key=$3",[p.organizationId,p.id,operationKey])).rows[0];
+  requireCondition(row?.payload_hash===digest,409,'RESEARCH_CHANGED','The supplier requirements changed. Review the current request.');return row;
+ });
+ if(existing)return existing.response_body?{state:'complete' as const,result:existing.response_body as ResearchResult}:{state:'SEARCHING' as const,result:null};
+ try{
+  const result=await researchSuppliers(p,requirements,requestId,adapters);
+  await transaction(p,db=>db.query("UPDATE vb.idempotency_records SET processing_status='completed',http_response_status=200,response_body=$1 WHERE organization_id=$2 AND actor_id=$3 AND operation='supplier.research' AND idempotency_key=$4",[JSON.stringify(result),p.organizationId,p.id,operationKey]));
+  return {state:'complete' as const,result};
+ }catch(error){
+  await transaction(p,db=>db.query("UPDATE vb.idempotency_records SET processing_status='rejected',http_response_status=503,response_body=$1 WHERE organization_id=$2 AND actor_id=$3 AND operation='supplier.research' AND idempotency_key=$4",[JSON.stringify({id:'',requirements,suppliers:[],providerErrors:[{provider:'research',code:error instanceof AppError?error.code:'RESEARCH_FAILED'}],createdAt:new Date().toISOString(),notice:'Research did not complete. Retry explicitly.'}),p.organizationId,p.id,operationKey]));throw error;
+ }
+}
 export async function researchSuppliers(p:Principal,input:unknown,requestId:string,adapters=sponsors(p)):Promise<ResearchResult>{
  contractor(p);const requirements=requirementsSchema.parse(input),errors:{provider:string;code:string}[]=[];let suppliers:Supplier[]=[];
  try{suppliers=await adapters.crust.discover(requirements,3);}catch(error){errors.push({provider:'crustdata',code:error instanceof AppError?error.code:'SPONSOR_UNAVAILABLE'});}
- if(suppliers.filter(s=>s.website&&discoveryScore(s,requirements)>=7).length<2){try{const search=await adapters.olo.search(requirements.material+' suppliers dealers distributors retailers in '+(requirements.searchArea||requirements.location)+' India delivering to '+requirements.location+' official website',3);suppliers.push(...search.links.map((link,index)=>({id:'web:'+index+':'+new URL(link.url).hostname,name:link.title,website:link.url,location:null,material:requirements.material,description:link.description,productInformation:null,publishedPrice:null,contact:null,evidence:[{sourceUrl:link.url,retrievedAt:search.retrievedAt,provider:'olostep' as const,kind:'index_claim' as const,excerpt:link.description||'Web search result; location and material need review.'}],warnings:['Search result, not a verified supplier.'],completeness:'discovery_only' as const,locationMatch:false,cached:search.cached})));}catch(error){errors.push({provider:'olostep',code:error instanceof AppError?error.code:'SPONSOR_UNAVAILABLE'});}}
+ try{const search=await adapters.olo.search(requirements.material+' dealers distributors building material suppliers retailers in '+(requirements.searchArea||requirements.location)+(requirements.region?' '+requirements.region:'')+' India serving '+requirements.location+' public business phone website',5);suppliers.push(...search.links.map((link,index)=>({id:'web:'+index+':'+new URL(link.url).hostname,name:link.title,website:link.url,location:null,material:requirements.material,description:link.description,productInformation:null,publishedPrice:null,contact:null,evidence:[{sourceUrl:link.url,retrievedAt:search.retrievedAt,provider:'olostep' as const,kind:'index_claim' as const,excerpt:link.description||'Web search result; location and material need review.'}],warnings:['Search result, not a verified supplier.'],completeness:'discovery_only' as const,locationMatch:false,cached:search.cached})));}catch(error){errors.push({provider:'olostep',code:error instanceof AppError?error.code:'SPONSOR_UNAVAILABLE'});}
  suppliers=deduplicate(suppliers).sort((a,b)=>discoveryScore(b,requirements)-discoveryScore(a,requirements)).slice(0,3);
  // Bounded sequential website research shares one request budget across adapters.
  for(let i=0;i<Math.min(suppliers.length,setting('SPONSOR_MAX_WEBSITES_PER_RESEARCH',2,3));i++){const supplier=suppliers[i];if(!supplier.website)continue;try{suppliers[i]=websiteEvidence(supplier,await adapters.olo.scrape(supplier.website),requirements);}catch(error){supplier.warnings.push('Website evidence unavailable; indexed information is not verification.');errors.push({provider:'olostep',code:error instanceof AppError?error.code:'WEBSITE_UNAVAILABLE'});}}

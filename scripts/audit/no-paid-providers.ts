@@ -2,6 +2,7 @@
 process.env.SARVAM_SYNTHESIS_ENABLED='false';
 process.env.TTS_LIVE_CALLS_ENABLED='false';
 process.env.VB_PROVIDER_BUDGET_ID='';
+process.env.VB_SUPPLIER_BUDGET_ID='';
 // Preserve real Firebase and database access while failing closed on live paid
 // providers. Tests may install their own deterministic fetch mocks afterward.
 const originalFetch=globalThis.fetch;

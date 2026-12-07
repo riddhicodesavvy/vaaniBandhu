@@ -18,7 +18,9 @@ export function App(){
  const [join,setJoin]=useState(false),[menu,setMenu]=useState(false),[autoSpeak,setAutoSpeak]=useState(()=>{try{return localStorage.getItem('vb.voice.v2')!=='off';}catch{return true;}});
  const p=w.identity?.principal,scopePrefix=(w.scope?.siteId||'all')+':'+(w.user?.uid||'');
  const controller=useVoice({browserFallbackEnabled:w.config?.ttsBrowserFallbackEnabled===true,api:w.api,locale:w.locale,contextSiteId:w.scope?.siteId||undefined,scopeKey:p?scopePrefix+':'+[p.organizationId,p.siteId||'',p.facilityId||''].join(':'):'pending:'+scopePrefix,onCommit:()=>w.load(true),onDraft:w.setDraft,autoSpeak});
- const go=(target:string,id?:string)=>{setMenu(false);if((target==='procurement')!==(screen==='procurement'))controller.clearContext();navigate(target,id);};
+ const [lastScreen,setLastScreen]=useState(screen);
+ useEffect(()=>{if(lastScreen!==screen){const hasProc=!!(controller.record as {suppliers?:unknown}|null)?.suppliers;if(lastScreen==='procurement'||screen==='procurement'||(hasProc&&['workforce','wages','tasks','workers','operations'].includes(screen)))controller.clearContext();setLastScreen(screen);}},[screen,lastScreen]);
+ const go=(target:string,id?:string)=>{setMenu(false);navigate(target,id);};
  // One controller survives supporting-page navigation and viewport changes.
  const voice={...controller,launch:async(...args:Parameters<typeof controller.launch>)=>{go('home');await controller.launch(...args);},read:async(...args:Parameters<typeof controller.read>)=>{go('home');await controller.read(...args);}};
  const speak=()=>{const focus=screen==='tasks'&&recordId?{taskId:recordId}:screen==='handovers'&&recordId?{handoverId:recordId}:{};const matching=w.draft&&(!recordId||w.draft.payload?.taskId===recordId||w.draft.payload?.handoverId===recordId)?w.draft:null;go('home');if(recordId||matching)void controller.launch(focus,matching);};

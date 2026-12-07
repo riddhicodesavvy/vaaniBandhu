@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {AppError,requireCondition} from './errors.ts';
-export type BudgetProvider='groq_chat'|'groq_transcription'|'sarvam'|'bazaarlink';
+export type BudgetProvider='groq_chat'|'groq_transcription'|'sarvam'|'bazaarlink'|'crustdata_search'|'olostep_search'|'olostep_scrape';
 type Limit={calls:number;units:number;perCall:number};
 export type ProviderBudget={id:string;expiresAt:string;limits:Partial<Record<BudgetProvider,Limit>>;calls:{provider:BudgetProvider;units:number;reservedAt:string}[]};
 export class ProviderBudgetLedger{
@@ -19,5 +19,10 @@ export class ProviderBudgetLedger{
 export async function reserveProvider(provider:BudgetProvider,units:number){
  const id=process.env.VB_PROVIDER_BUDGET_ID;if(!id)return;
  requireCondition(/^[a-f0-9-]{36}$/.test(id),503,'PROVIDER_BUDGET_UNAVAILABLE','The provider budget configuration is invalid.');
+ return new ProviderBudgetLedger(path.resolve('artifacts/private-provider-budgets',id+'.json')).reserve(provider,units);
+}
+export async function reserveSupplierProvider(provider:BudgetProvider,units:number){
+ const id=process.env.VB_SUPPLIER_BUDGET_ID;if(!id)return;
+ requireCondition(/^[a-f0-9-]{36}$/.test(id),503,'PROVIDER_BUDGET_UNAVAILABLE','The supplier budget configuration is invalid.');
  return new ProviderBudgetLedger(path.resolve('artifacts/private-provider-budgets',id+'.json')).reserve(provider,units);
 }

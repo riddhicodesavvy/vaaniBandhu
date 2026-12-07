@@ -10,6 +10,7 @@ export function classifySupplier(s:Supplier,r:Requirements):Supplier{
  const inappropriateProduct=r.material==='cement'&&/cement (?:tiles?|flooring|adhesive)/i.test(evidence)&&!/portland cement|cement bags|(?:supply|sell|stock|dealer of)\s+(?:\w+\s+){0,2}cement\b/i.test(evidence);
  const negated=new RegExp('(?:do not|does not|not a|no longer|never)\\s+(?:sell|supply|stock|manufacture)?[^.\\n]{0,30}\\b'+r.material+'\\b','i').test(evidence);
  const unrelated=website.length>0&&!product&&/\b(?:tiles?|construction services|contracting services)\b/i.test(evidence);
- const relevance=negated||unrelated||inappropriateProduct?'irrelevant':product&&supply&&s.locationMatch&&geographic?'confirmed':product?'potential':'insufficient';
+ const aggregate=!!s.website&&(/(?:justdial|indiamart|tradeindia|sulekha|seemore|goodreturn)\.(?:com|in)$/i.test(new URL(s.website).hostname.replace(/^www\./,''))||/(?:linkedin|facebook|instagram|youtube)\.com$/i.test(new URL(s.website).hostname.replace(/^www\./,'')))&&(/\/nct-|\/city\/|\/company\/|building-material-suppliers/i.test(new URL(s.website).pathname)||/^(?:top|best)\s+\d*/i.test(s.name)||/(?:linkedin|facebook|seemore)\./i.test(new URL(s.website).hostname));
+ const relevance=aggregate?'insufficient':negated||unrelated||inappropriateProduct?'irrelevant':product&&supply&&s.locationMatch&&geographic?'confirmed':product?'potential':'insufficient';
  return {...s,relevance,contactSource:s.contact&&website.length?{url:website[website.length-1].sourceUrl,retrievedAt:website[website.length-1].retrievedAt}:undefined};
 }

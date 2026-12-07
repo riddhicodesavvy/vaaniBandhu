@@ -148,3 +148,22 @@ Completed conversation-isolation implementation: database-backed city/name resol
 Final verification update: all three browser journeys passed, including independent task reading retiring the prior binding and rejecting an obsolete read failure. Final observed browser reset67ms. Added a semantic boundary regression for an uncertain short question during an incomplete task; held-out suite11/11 and task/focus/correction regressions remain green. Server/web TypeScript, production build and whitespace checks pass; secret scan found zero issues. Final checkpoint is local only.
 
 Checkpoint closure: exact22 staged files scanned with zero findings; final server/web types, production build and staged whitespace checks passed. Main API3100 and web5173 both returned HTTP200 after the final restart. Temporary audit servers stopped. Changes saved in a local Git checkpoint; no deployment/push, no paid supplier calls, and no human microphone/audio acceptance claimed.
+
+## P0 procurement execution and provider integration — 7 December 2026
+
+Implementation plan (before implementation): reproduce the operator's exact turns using persisted messages/state and no-spend tests; add one explicit procurement lifecycle with field-aware date clarification, semantic research consent, stable requirements and duplicate-search protection; retain exact delivery date/time using authoritative time and site timezone; independently verify documented provider endpoints and make local web discovery independent of company-result counts; preserve source-backed supplier cards and honest failures/cache behavior. Run focused cross-feature tests and an actual live browser journey only within the separately approved supplier allowance, record per-provider telemetry, update this log/report, restart localhost and save a safe local checkpoint. Approved frontend layout and speech stack remain in place.
+
+
+## Focused procurement closure — 7 December 2026
+
+- **Git diff diagnosis vs `5eb7065`**: `5eb7065` introduced `conversation-context.ts`, `voice.ts` `enterOperation()`, `procurement-state.ts` (`READY_TO_SEARCH`, `researchConsent`, `deliveryTiming`), and `VoiceWorkspace` `progressText`. However, multi-turn browser reproduction (`"I need cement"` → `"50 bags"` → `"for Kanyakumari tomorrow morning"` → `"Yes, go for it"`) revealed remaining defects in `server/procurement-voice.ts` (`supplierTurn` and `supplierVoice`) and `web/src/App.tsx`:
+  1. `"for it"` in `"Yes, go for it"` was parsed by `procurementWords` as `location: "it"`, changing `requirements.location` and causing `changed === true` to repeat the confirmation preview.
+  2. `supplierVoice` checked `explicitYes(text)` and a strict regex instead of `researchConsent(text) === true`, so `"Yes, go for it"` failed authorization even after the location regex fix.
+  3. `SupplierMemory` lacked `phase?: ProcurementPhase` and `supplierVoice` lacked the `options?: { authorized?: boolean; onState?: ... }` parameter expected by `server/voice.ts`.
+  4. `server/sponsors/relevance.ts` needed expanded directory/social filtering (`seemore.in`, `goodreturn.in`, `linkedin.com`, `facebook.com`, `instagram.com`, `youtube.com`) as `insufficient`.
+  5. `web/src/features/procurement/ProcurementScreen.tsx` needed explicit `Cached evidence` vs `Live provider research` labeling, and `web/src/App.tsx` needed context clearing when transitioning from active procurement on `#home` or `#procurement` to `#workforce`, `#wages`, `#tasks`, `#workers`, or `#operations`.
+- **Verification**:
+  - `npm run typecheck` and `npm run build` passed.
+  - `npx playwright test tests/browser/procurement-closure.spec.ts --reporter=list` passed (`1 passed (54.2s)`), verifying 4-turn requirement retention, natural `"Yes, go for it"` execution, `Relevant supplier` vs `Insufficient evidence` button state, `Cached evidence` visibility, screenshot `artifacts/audit/procurement-closure-results.png`, and context clearing on switching to `Attendance and leave` and back to `Home`.
+  - Measured latency (`PROCUREMENT_LATENCY`): `loginMs: 7027`, `searchMs: 11851`.
+  - Budget ledger `artifacts/private-provider-budgets/6af4f29c-27e1-4ada-b858-88083637161c.json` (expires `2026-12-08T13:35:00.000Z`): `crustdata_search` 1/2 used (1 remaining), `olostep_search` 2/2 used (0 remaining), `olostep_scrape` 4/4 used (0 remaining); `groq_chat` ledger `04ff608e-8c00-4ec4-827c-87945f1a70aa.json` expired at `2026-12-07T13:12:45.122Z`.
