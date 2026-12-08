@@ -167,3 +167,21 @@ Implementation plan (before implementation): reproduce the operator's exact turn
   - `npx playwright test tests/browser/procurement-closure.spec.ts --reporter=list` passed (`1 passed (54.2s)`), verifying 4-turn requirement retention, natural `"Yes, go for it"` execution, `Relevant supplier` vs `Insufficient evidence` button state, `Cached evidence` visibility, screenshot `artifacts/audit/procurement-closure-results.png`, and context clearing on switching to `Attendance and leave` and back to `Home`.
   - Measured latency (`PROCUREMENT_LATENCY`): `loginMs: 7027`, `searchMs: 11851`.
   - Budget ledger `artifacts/private-provider-budgets/6af4f29c-27e1-4ada-b858-88083637161c.json` (expires `2026-12-08T13:35:00.000Z`): `crustdata_search` 1/2 used (1 remaining), `olostep_search` 2/2 used (0 remaining), `olostep_scrape` 4/4 used (0 remaining); `groq_chat` ledger `04ff608e-8c00-4ec4-827c-87945f1a70aa.json` expired at `2026-12-07T13:12:45.122Z`.
+
+## Final provider authorization and demo readiness — 8 December 2026
+
+- **Authorized 48-hour ledgers created & activated** (preserving all prior ledger files via `parentId` linkage; expires `2026-12-10T00:39:56.803Z` / `2026-12-10 06:09:56 IST`):
+  - `VB_PROVIDER_BUDGET_ID=9c513507-9b47-43b1-b41f-af3beab68943` (parent `04ff608e-8c00-4ec4-827c-87945f1a70aa`): `groq_chat` 300 calls (1,200/call), `groq_transcription` 200 calls (max 60s/recording), `sarvam` 500 calls (200,000 chars total).
+  - `VB_SUPPLIER_BUDGET_ID=e56e2cc2-739d-400c-a463-4056df712ed7` (parent `6af4f29c-27e1-4ada-b858-88083637161c`): `crustdata_search` 15 calls, `olostep_search` 15 calls, `olostep_scrape` 30 calls.
+  - Existing safeguards preserved: `CRUSTDATA_DAILY_REQUEST_LIMIT=8`, `OLOSTEP_DAILY_REQUEST_LIMIT=8`, `TELEGRAM_OUTBOUND_ENABLED=false`, `TELEGRAM_APPROVED_OUTBOX_IDS=` empty, `TTS_BROWSER_FALLBACK_ENABLED=true`.
+- **Minimal live verification against restarted `127.0.0.1:3100`**:
+  - `GET /api/workspace` -> HTTP `200` (contractor workspace & DB active).
+  - `POST /api/voice/turn` (`"How can you help me manage my site today?"`) -> HTTP `200`, `groq_chat` (1 call, 1,200 units) + `sarvam` TTS (1 call, 34 chars), `GET /api/audio/4c41b0b8-3022-4300-8642-04b2ab19344d` -> HTTP `200` (`107,564` bytes `audio/wav`).
+  - `POST /api/voice/transcribe` (using that WAV) -> HTTP `200`, `groq_transcription` (1 call, `2.24`s) returned `"No matching records are available."` (`detectedLanguage: en`).
+  - One complete browser supplier research journey (`tests/browser/procurement-closure.spec.ts` -> `1 passed (57.4s)`, `PROCUREMENT_LATENCY: {"loginMs":6604,"searchMs":14902}`): populated fresh cache (`1` Crustdata search, `1` Olostep search, `2` Olostep scrapes) and verified cached reuse with `0` extra supplier calls on the completion run, plus clean `Attendance and leave` navigation.
+- **Remaining allowances (as of `2026-12-08T00:45Z`)**:
+  - `groq_chat`: `299 / 300` calls remaining (`358,800 / 360,000` units).
+  - `groq_transcription`: `199 / 200` calls remaining (`11,997.76 / 12,000` seconds).
+  - `sarvam`: `491 / 500` calls remaining (`199,182 / 200,000` characters).
+  - `crustdata_search`: `14 / 15` remaining; `olostep_search`: `14 / 15` remaining; `olostep_scrape`: `28 / 30` remaining.
+- **Health**: `http://127.0.0.1:3100/api/health` (`200`) and `http://127.0.0.1:5173` (`200`) running and ready for manual inspection and demo recording.
