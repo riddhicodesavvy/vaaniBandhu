@@ -204,3 +204,15 @@ Implementation plan (before implementation): reproduce the operator's exact turn
 - **Additional hardening & CI:** Added `NODE_ENV === 'production' && LOCAL_FICTIONAL_DEMO_ENABLED === 'true'` startup fail-safe in `server/main.ts`, `.env.production.example`, `Dockerfile` `HEALTHCHECK`, and `.github/workflows/security.yml`.
 - **Verification:** Live `vb_runtime` RLS (`0` rows leaked on 7 empty-context tables; `42501` on unauthorized `wages` `INSERT` and `attendance_events` `DELETE`), `tests/browser/security-access-control.spec.ts` (`1 passed`), Vitest 11-suite run (`8 passed / 72 tests passed`, `1 skipped / 4 tests`, `2 failed / 4 pre-existing procurement/offline-groq tests`), `npm run typecheck`, `npm run build`, `npm run security:scan`.
 - **Deliverables:** `docs/FINAL_SECURITY_CLOSURE.md`, `docs/SECURITY_REGRESSION_MATRIX.md`, `docs/PRODUCTION_DEPLOYMENT_CHECKLIST.md`. Verdict: **YELLOW**.
+
+## Final regression closure and demo readiness — 8 December 2026
+
+- **Fixed all 4 failed regression tests & restored 4 skipped tests:**
+  - `server/procurement-voice.ts`: normalized `o'clock` in `procurementDateAnswer`, removed overly broad `deliveryTiming` fallback from `supplierTurn`, added negative lookahead on `in (the) (morning|afternoon|evening|night)` in `procurementWords`, switched `supplierVoice` to `deliveryTiming`, and preserved `operationKey`/`lastResult`/`lastReplyText` across `RESULTS`/`FAILED` replays.
+  - `server/conversation-context.ts`: added `কোন`, `எந்த`, and `வந்திருக்கிற` to `latestTurn` so Hindi/Bengali/Tamil attendance queries stay deterministic offline.
+  - `server/procurement-state.ts`: preserved `deliveryWindow` before `am/pm` replacement in `deliveryTiming`.
+  - `Dockerfile`: switched to `npm ci --omit=dev --ignore-scripts --no-audit --no-fund` (`infra/indic-parler` already excluded by `.dockerignore`).
+- **Verification:**
+  - 12-suite Vitest run (`VB_AUDIT_ISOLATED=true`): **12/12 files passed, 82/82 tests passed, 0 failed, 0 skipped**.
+  - Production strict-CSP browser check (`tests/browser/production-csp-latency.spec.ts` on `127.0.0.1:4173`): **1 passed (28.2s)**, `0` CSP violations; latencies `loginMs: 7796`, `attendanceNavMs: 517`, `wagesNavMs: 453`, `homeNavMs: 65`, `voiceQueryMs: 13332`, `newConvMs: 4970`.
+  - Deliverable: `docs/FINAL_DEMO_READINESS.md`.

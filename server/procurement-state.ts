@@ -12,12 +12,12 @@ export function researchConsent(text:string):boolean|undefined{
  return undefined;
 }
 export function deliveryTiming(text:string,zone='Asia/Kolkata',now=new Date()):Partial<Requirements>{
- let canonical=procurementLanguage(text).toLowerCase();
+ let canonical=procurementLanguage(text).toLowerCase();const originalCanonical=canonical;
  if(!/tomorrow|today|next|this|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{4}-\d{2}-\d{2}|\bnoon\b|\d.*(?:january|february|march|april|may|june|july|august|september|october|november|december)/iu.test(canonical))return {};
  canonical=canonical.replace(/\b(\d{1,2})(?::(\d{2}))?\s*(?:o['’]?clock\s*)?(?:in\s+(?:the\s+)?)?(morning|afternoon|evening|night)\b/giu,(_all,h,m,period)=>`${h}:${m||'00'} ${period==='morning'?'am':'pm'}`);
  const time=resolveSchedule(canonical,false,zone,now);if(!time)return {};
  const explicit=/\bnoon\b|\d\s*(?:am|pm)\b|\d:\d{2}|morning|afternoon|evening/iu.test(canonical);
  const requiredDate=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(time));
  const requiredTime=new Intl.DateTimeFormat('en-GB',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(time));
- return {requiredDate,...(explicit?{requiredAt:time,requiredTime}:{}),deliveryWindow:/morning/iu.test(canonical)?'morning':/afternoon/iu.test(canonical)?'afternoon':/evening/iu.test(canonical)?'evening':''};
+ return {requiredDate,...(explicit?{requiredAt:time,requiredTime}:{}),deliveryWindow:/morning/iu.test(originalCanonical)?'morning':/afternoon/iu.test(originalCanonical)?'afternoon':/evening/iu.test(originalCanonical)?'evening':''};
 }

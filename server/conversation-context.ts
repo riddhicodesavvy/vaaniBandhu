@@ -14,13 +14,13 @@ export function latestTurn(text:string){
  /wage|salary|earn|payable|वेतन|मजदूरी|कमाई|মজুরি|উপার্জন|ஊதிய|சம்பளம்/iu.test(text)?'wages':
  /leave|छुट्टी|ছুটি|விடுப்பு/iu.test(text)&&!/\bleave\s+(?:the|it|that|this|those|these)\b/iu.test(text)?'leave':
  delegated?'tasks':
- /attendance|present|clock (?:in|out)|start.*work|finish.*work|उपस्थित|हाजिर|काम शुरू|হাজির|উপস্থিত|কাজ শুরু|வருகை|வந்துள்ள|வேலையைத் தொடங்கு/iu.test(normalized)?'attendance':
+ /attendance|present|clock (?:in|out)|start.*work|finish.*work|उपस्थित|हाजिर|काम शुरू|হাজির|উপস্থিত|কাজ শুরু|வருகை|வந்துள்ள|வந்திருக்கிற|வேலையைத் தொடங்கு/iu.test(normalized)?'attendance':
  /available|availability|उपलब्ध|পাওয়া|கிடைக்க/iu.test(text)?'availability':
  /hospital|handover|patient|अस्पताल|হাসপাতাল|மருத்துவமனை/iu.test(text)?'hospital':
  /safety|injur|accident|चोट|दुर्घटना|আহত|காயம்/iu.test(text)?'safety':
  /task|assign|work|काम|कर्मचारी|কাজ|কর্মী|பணி|வேலை/iu.test(text)?'tasks':undefined;
  const completeQuestion=/^(?:what|which|who|how|can you tell|could you tell)\b/iu.test(text)&&text.trim().split(/\s+/u).length>=4&&!/^(?:what|how) about\b/iu.test(text);
- const read=completeQuestion||financialQuestion(normalized)||operationalQuestion(normalized)||/^(?:which|what|who|how|show|list|read)\b|कौन|क्या|कितन|কারা|কত|কী|யார்|எவ்வளவு/iu.test(text)&&!!operation;
+ const read=completeQuestion||financialQuestion(normalized)||operationalQuestion(normalized)||/^(?:which|what|who|how|show|list|read)\b|कौन|क्या|कितन|কোন|কারা|কত|কী|எந்த|யார்|எவ்வளவு/iu.test(text)&&!!operation;
  const resume=/^(?:resume|continue|return to)|जारी|চালিয়ে|தொடர/iu.test(text)&&!!operation;
  return {mode:resume?'resume' as const:read?'read' as const:operation?'operation' as const:'followup' as const,operation};
 }
