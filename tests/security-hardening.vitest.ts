@@ -1,7 +1,11 @@
 import http from 'node:http';
+import {randomUUID} from 'node:crypto';
+import pg from 'pg';
 import {afterAll,describe,expect,it} from 'vitest';
 import {createApi} from '../server/api.ts';
-import type {Principal} from '../server/db.ts';
+import {resolvePrincipal} from '../server/auth.ts';
+import {env,ssl} from '../server/config.ts';
+import {closePool,type Principal} from '../server/db.ts';
 import {publicUrl} from '../server/sponsors/security.ts';
 import {sanitizePhoto} from '../server/completion-photos.ts';
 
@@ -12,7 +16,7 @@ async function listen(app:ReturnType<typeof createApi>){
  const addr=server.address() as {port:number};
  return 'http://127.0.0.1:'+addr.port;
 }
-afterAll(async()=>{for(const s of servers)await new Promise<void>(r=>s.close(()=>r()));});
+afterAll(async()=>{for(const s of servers)await new Promise<void>(r=>s.close(()=>r()));await closePool();});
 
 function fakeApp(principal:Principal){
  const scopes=[
@@ -65,5 +69,27 @@ describe('Production security hardening',()=>{
   expect(()=>publicUrl('https://169.254.169.254/latest/meta-data')).toThrow();
   expect(()=>publicUrl('https://localhost/secret')).toThrow();
   expect(()=>sanitizePhoto(Buffer.from('<svg onload=alert(1)>'))).toThrow();
+ });
+
+ it('enforces immediate membership revocation, role changes, and account disabling in resolvePrincipal',async()=>{
+  const admin=new pg.Client({connectionString:env.DATABASE_URL,ssl});
+  await admin.connect();
+  const org=randomUUID(),site=randomUUID(),uid=randomUUID(),fb='sec-revoke-'+uid;
+  try{
+   await admin.query('INSERT INTO vb.organizations(id,name) VALUES($1,$2)',[org,'ISOLATED Revoke Org']);
+   await admin.query('INSERT INTO vb.sites(id,organization_id,name) VALUES($1,$2,$3)',[site,org,'ISOLATED Revoke Site']);
+   await admin.query('INSERT INTO vb.users(id,firebase_uid,locale,status) VALUES($1,$2,$3,$4)',[uid,fb,'en','active']);
+   await admin.query("INSERT INTO vb.organization_memberships(organization_id,user_id,role,status) VALUES($1,$2,'worker','active')",[org,uid]);
+   await admin.query("INSERT INTO vb.site_memberships(organization_id,site_id,user_id,role,status) VALUES($1,$2,$3,'worker','active')",[org,site,uid]);
+   const first=await resolvePrincipal(fb,Math.floor(Date.now()/1000));
+   expect(first.principal.role).toBe('worker');
+   await admin.query("UPDATE vb.site_memberships SET status='revoked' WHERE user_id=$1",[uid]);
+   await expect(resolvePrincipal(fb,Math.floor(Date.now()/1000))).rejects.toMatchObject({code:'SCOPE_FORBIDDEN'});
+   await admin.query("UPDATE vb.site_memberships SET status='active' WHERE user_id=$1",[uid]);
+   await admin.query("UPDATE vb.users SET status='disabled' WHERE id=$1",[uid]);
+   await expect(resolvePrincipal(fb,Math.floor(Date.now()/1000))).rejects.toMatchObject({code:'ENROLLMENT_REQUIRED'});
+  }finally{
+   await admin.end();
+  }
  });
 });

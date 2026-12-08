@@ -228,3 +228,10 @@ Implementation plan (before implementation): reproduce the operator's exact turn
 - **Audited all 8 accounts** (`contractor`, `rahul-painter`, `rahul-electrician`, `bijoy`, `kavya`, `lotus`, `riverside`, `eastgate`) across accessible routes and `1440×900` / `1366×768` / `390×844` viewports via `tests/browser/polish-audit.spec.ts` (`1 passed`, `0` horizontal overflows, `0` raw status codes).
 - **Polished user-facing copy** in `web/index.html`, `web/src/i18n.ts`, `web/src/i18n-v2.ts`, and `web/src/features/workspace/AllocationPanel.tsx` across EN/HI/BN/TA, replacing prototype/fictional/demo phrasing while preserving truthful simulation, non-payment, and Telegram boundaries and leaving historical DB records untouched.
 - **Deliverable:** `docs/FINAL_PRODUCT_POLISH_AUDIT.md`.
+
+## Remaining polish & security gap closure — 8 December 2026
+
+- **Nila Rao & Rahul Kumar:** Confirmed `vb-manual-sunrise-nila` exists as a DB worker profile across all 3 Sunrise sites (`locale: en`, not a login account in `.secrets/manual-demo-accounts.json`); confirmed Rahul Kumar (`rahul-electrician`, `rahul2@demo.com`) is registered as Hindi (`hi`) in `vb.users`, `vb.worker_profiles`, `manual-demo-accounts.json`, and `Authentication.tsx`.
+- **Cache & revocation hardening:** Removed `10s` `principalCache` in `server/auth.ts` (keeping `Promise.all` directory/membership queries) so membership revocation, role change, and account disabling enforce immediately (`tests/security-hardening.vitest.ts` verified `SCOPE_FORBIDDEN` and `ENROLLMENT_REQUIRED`).
+- **Full viewport & site verification:** `tests/browser/polish-audit.spec.ts` (`1 passed (3.4m)`) inspected all 8 accounts, all 3 Sunrise sites + `All authorized sites`, and `1440×900` / `1366×768` / `390×844` viewports (`0` overflows, `0` raw status codes).
+- **Latest-code Vitest run (`--no-file-parallelism`, `VB_AUDIT_ISOLATED=true`):** **12/12 files passed, 83/83 tests passed, 0 failed, 0 skipped**.

@@ -63,3 +63,17 @@ Every existing account in `.secrets/manual-demo-accounts.json` was logged into s
 - `tests/browser/security-access-control.spec.ts`: `1 passed`.
 - `npm run typecheck`, `npm run build`, and `npm run security:scan`: passed (`0` findings).
 - `12` mandatory Vitest suites (`VB_AUDIT_ISOLATED=true`): `12/12 files passed, 82/82 tests passed`.
+
+---
+
+## 6. Remaining Gap Closures — 8 December 2026
+
+1. **Nila Rao (`vb-manual-sunrise-nila`):** Verified in Postgres (`vb.users.locale = 'en'`, `vb.worker_profiles.trade = 'Painter'`, active across all 3 Sunrise sites). She exists as a peer worker profile in the database for assignment/disambiguation, and is intentionally not listed as a separate login account in `.secrets/manual-demo-accounts.json` or `Authentication.tsx`.
+2. **Rahul Kumar (`rahul-electrician`, `rahul2@demo.com`):** Verified authoritative database `vb.users.locale = 'hi'` and `vb.worker_profiles.locale = 'hi'`, matching `.secrets/manual-demo-accounts.json` (`locale: "hi"`) and `Authentication.tsx` (`'हिन्दी'`, `'hi'`). No registered locale was altered.
+3. **Full Laptop (`1366×768`) & Mobile (`390×844`) Coverage:** Updated [tests/browser/polish-audit.spec.ts](file:///c:/Users/riddh/Downloads/College/vaaniBandhu/tests/browser/polish-audit.spec.ts) to inspect **every accessible route** at `1440×900`, `1366×768`, and `390×844` for `contractor`, `rahul-painter`, `rahul-electrician`, `bijoy`, `kavya`, and `lotus`, plus `riverside` and `eastgate` (`1 passed (3.4m)`, `0` horizontal overflows, `0` raw machine status codes).
+4. **All 3 Construction Sites + All-Sites View:** Inspected `All authorized sites`, `Sunrise Courtyard Residential Project`, `Sunrise Business Park`, and `Sunrise Green Villas` in Playwright (`0` overflows, `0` prototype strings).
+5. **Authorization Cache Hardening (`server/auth.ts`):** Removed the 10-second TTL `principalCache` so membership revocation, account disabling, and role changes take effect immediately on the very next request, while keeping `Promise.all` for `site_memberships`, `facility_memberships`, and `authorized_workspace_directory()` and eliminating a redundant pre-`COMMIT` `set_config`. Added regression test in [tests/security-hardening.vitest.ts](file:///c:/Users/riddh/Downloads/College/vaaniBandhu/tests/security-hardening.vitest.ts) verifying immediate `SCOPE_FORBIDDEN` on membership revocation and `ENROLLMENT_REQUIRED` on account disabling.
+6. **Latest-Commit Verification:**
+   - `12` mandatory Vitest suites (`--no-file-parallelism`, `VB_AUDIT_ISOLATED=true`): **`12/12 files passed, 83/83 tests passed, 0 failed, 0 skipped`**.
+   - `tests/browser/polish-audit.spec.ts`: **`1 passed (3.4m)`**.
+   - `tests/browser/security-access-control.spec.ts`: **`1 passed`**.

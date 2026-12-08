@@ -60,16 +60,29 @@ test('Audit all accounts, accessible screens, and responsive viewports',async({b
    }
   }
 
-  // Laptop 1366x768 & Mobile 390x844 spot check for contractor, rahul-painter, lotus
-  if(['contractor','rahul-painter','lotus'].includes(a.key)){
+  // Laptop 1366x768 & Mobile 390x844 check for contractor, rahul-painter, rahul-electrician, bijoy, kavya, lotus
+  if(['contractor','rahul-painter','rahul-electrician','bijoy','kavya','lotus'].includes(a.key)){
    for(const [vw,vh] of [[1366,768],[390,844]] as const){
     await page.setViewportSize({width:vw,height:vh});
-    for(const route of ['home',a.role==='hospital'?'handovers':'workforce']){
+    for(const route of routes){
      await page.goto('http://127.0.0.1:5173/#'+route);
-     await page.waitForTimeout(700);
+     await page.waitForTimeout(450);
      await reportPage(page,`${a.key}#${route}@${vw}`);
-     if(vw===390)await page.screenshot({path:`artifacts/polish/${a.key}-${route}-390.png`,fullPage:true});
+     if(vw===390&&['home','workforce','wages','handovers'].includes(route)){
+      await page.screenshot({path:`artifacts/polish/${a.key}-${route}-390.png`,fullPage:true});
+     }
     }
+   }
+  }
+  // All 3 construction sites + All authorized sites view for contractor
+  if(a.key==='contractor'){
+   await page.setViewportSize({width:1440,height:900});
+   await page.goto('http://127.0.0.1:5173/#home');
+   await page.locator('details.scope-picker summary').click();
+   for(const siteLabel of ['All authorized sites','Sunrise Courtyard Residential Project','Sunrise Business Park','Sunrise Green Villas']){
+    await page.locator('details.scope-picker select').selectOption({label:siteLabel});
+    await page.waitForTimeout(600);
+    await reportPage(page,`contractor-site:${siteLabel}@1440`);
    }
   }
   await ctx.close();
