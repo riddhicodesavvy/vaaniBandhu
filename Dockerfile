@@ -11,4 +11,5 @@ COPY tests/docker ./tests/docker
 RUN mkdir -p /app/artifacts/private-audio && chown -R node:node /app/artifacts
 USER node
 EXPOSE 3131
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 CMD node -e "fetch('http://127.0.0.1:3131/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["/bin/sh", "/app/tests/docker/start-app.sh"]

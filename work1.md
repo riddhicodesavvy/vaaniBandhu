@@ -196,3 +196,11 @@ Implementation plan (before implementation): reproduce the operator's exact turn
   4. Added explicit `403 WAGES_FORBIDDEN` for hospital role in `listAllocations` (`server/leave-wages.ts`).
   5. Added defense-in-depth `p?.role === 'contractor'` / `c.roleDenied` guards for `#procurement` (`web/src/App.tsx`) and `#workers` (`web/src/features/workspace/WorkspaceScreens.tsx`).
 - **Verification:** `npm run typecheck`, `npm run build`, `npm run security:scan`, `tests/security-hardening.vitest.ts` + 5 core security suites (`6 files, 32 tests passed`), `tests/browser/security-access-control.spec.ts` (`1 passed`), and `pentest_api.ts` (`SUMMARY_FINDINGS: 0`) all passed. Report: `docs/PRODUCTION_SECURITY_AUDIT.md`.
+
+## Final production security closure — 8 December 2026
+
+- **Dependency resolution:** Moved `@modelcontextprotocol/sdk` to `devDependencies`, added `"overrides": { "websocket-driver": "^0.8.3" }`, and ran safe `npm audit fix`. `npm audit --omit=dev` now reports **0 vulnerabilities** (`14` dev-only advisories remain in `firebase-tools`).
+- **Scanners executed (canary-verified):** `gitleaks 8.30.1` (`14` commits, `0` leaks), `semgrep 1.188.0` (`258` rules, `166` files, `0` findings), `trivy 0.77.0` (`0` prod npm vulns; `Dockerfile` `HEALTHCHECK` added; `31` unused `infra/indic-parler/requirements.txt` Python advisories documented), `osv-scanner 2.7.1` (`804` lockfile pkgs, `0` prod vulns), `OWASP ZAP 2.17.1` (fixed missing CSP/anti-clickjacking/`nosniff` on Vite `vite.config.ts`).
+- **Additional hardening & CI:** Added `NODE_ENV === 'production' && LOCAL_FICTIONAL_DEMO_ENABLED === 'true'` startup fail-safe in `server/main.ts`, `.env.production.example`, `Dockerfile` `HEALTHCHECK`, and `.github/workflows/security.yml`.
+- **Verification:** Live `vb_runtime` RLS (`0` rows leaked on 7 empty-context tables; `42501` on unauthorized `wages` `INSERT` and `attendance_events` `DELETE`), `tests/browser/security-access-control.spec.ts` (`1 passed`), Vitest 11-suite run (`8 passed / 72 tests passed`, `1 skipped / 4 tests`, `2 failed / 4 pre-existing procurement/offline-groq tests`), `npm run typecheck`, `npm run build`, `npm run security:scan`.
+- **Deliverables:** `docs/FINAL_SECURITY_CLOSURE.md`, `docs/SECURITY_REGRESSION_MATRIX.md`, `docs/PRODUCTION_DEPLOYMENT_CHECKLIST.md`. Verdict: **YELLOW**.

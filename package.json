@@ -50,7 +50,6 @@
   "dependencies": {
     "@firebase/app": "0.16.7",
     "@firebase/auth": "1.13.11",
-    "@modelcontextprotocol/sdk": "1.32.2",
     "@supabase/supabase-js": "2.119.2",
     "cors": "2.8.6",
     "dotenv": "18.0.10",
@@ -71,6 +70,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@playwright/test": "1.65.1",
     "@tailwindcss/vite": "4.3.5",
     "@types/cors": "2.8.19",
@@ -89,5 +89,8 @@
     "typescript": "7.0.2",
     "vite": "8.4.0",
     "vitest": "5.1.2"
+  },
+  "overrides": {
+    "websocket-driver": "^0.8.3"
   }
 }

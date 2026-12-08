@@ -2,6 +2,7 @@ import {expireSourceFiles} from './source-recordings.ts';
 import {createApi} from './api.ts';
 import {closePool} from './db.ts';
 import {env} from './config.ts';
+if(env.NODE_ENV==='production'&&env.LOCAL_FICTIONAL_DEMO_ENABLED==='true')throw new Error('LOCAL_FICTIONAL_DEMO_ENABLED cannot be true in production.');
 const port=Number(env.API_PORT||3100);
 const server=createApi().listen(port,'127.0.0.1',()=>console.log(`VaaniBandhu API ready at http://127.0.0.1:${port}; simulated hospital coordination only.`));
 server.requestTimeout=60000;server.headersTimeout=10000;
