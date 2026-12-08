@@ -222,3 +222,9 @@ Implementation plan (before implementation): reproduce the operator's exact turn
 - **Optimizations:** Added `10s` TTL `principalCache` (bypassed in `VITEST`, invalidated on enrollment/approval) and `Promise.all` membership queries in `server/auth.ts`/`server/enrollment.ts`; deduplicated org-wide `listChecklists` in `server/live-workspace.ts`; set `DB_POOL_MAX=8` in `.env`; parallelized `remember`, `synthesize`, and `appendConversation` in `server/voice.ts`; made `newConversation` reset UI immediately (`< 60 ms`) while awaiting `resetPending` before next `send()` in `web/src/features/voice/useVoice.ts`.
 - **Measured improvements:** `resolvePrincipal` warm `1,108 ms -> 0 ms`; `GET /api/workspace?allSites=true` warm p50 `4,441 ms -> 2,604 ms`; `GET /api/voice/session` warm p50 `1,778 ms -> 756 ms`; `POST /api/voice/session/reset` warm p50 `1,750 ms -> 729 ms`; browser `newConvMs` `4,970 ms -> 37 ms`; browser `voiceQueryMs` `13,332 ms -> 7,687 ms`.
 - **Report:** `docs/FINAL_PERFORMANCE_CLOSURE.md`.
+
+## Complete website professional polish and content audit — 8 December 2026
+
+- **Audited all 8 accounts** (`contractor`, `rahul-painter`, `rahul-electrician`, `bijoy`, `kavya`, `lotus`, `riverside`, `eastgate`) across accessible routes and `1440×900` / `1366×768` / `390×844` viewports via `tests/browser/polish-audit.spec.ts` (`1 passed`, `0` horizontal overflows, `0` raw status codes).
+- **Polished user-facing copy** in `web/index.html`, `web/src/i18n.ts`, `web/src/i18n-v2.ts`, and `web/src/features/workspace/AllocationPanel.tsx` across EN/HI/BN/TA, replacing prototype/fictional/demo phrasing while preserving truthful simulation, non-payment, and Telegram boundaries and leaving historical DB records untouched.
+- **Deliverable:** `docs/FINAL_PRODUCT_POLISH_AUDIT.md`.
