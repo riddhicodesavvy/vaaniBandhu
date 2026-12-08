@@ -37,13 +37,14 @@ export function App(){
  {w.error&&<div className="error" role="alert"><p>{w.error==='RECENT_AUTH_REQUIRED'?c.recentAuth:c.genericError}</p><button className="secondary" onClick={()=>{w.setError('');void w.load(true);}}><RefreshCw aria-hidden="true"/>{c.retry}</button><button className="icon-button" onClick={()=>w.setError('')} aria-label={c.close}><X aria-hidden="true"/></button></div>}
  <details className="scope-picker"><summary>{w.allSites?c.allSites:p?.name||c.site}</summary><SiteSelector w={w}/></details>
  <main id="main-content" className="app-content" tabIndex={-1}>{!w.ready||!p?<div className="boot"><p>{c.loading}</p></div>:<>
- <div className="conversation-surface" hidden={!central}><VoiceWorkspace voice={voice} w={w} c={c} navigate={go} procurement={screen==='procurement'}/></div>
+ <div className="conversation-surface" hidden={!central}><VoiceWorkspace voice={voice} w={w} c={c} navigate={go} procurement={screen==='procurement'&&p?.role==='contractor'}/></div>
  {!central&&<button className="text-button return-conversation" onClick={()=>go('home')}>← {t.back}</button>}
  <Suspense fallback={<p role="status">{c.loading}</p>}>
  {screen==='account'&&<AccountScreen navigate={go} w={w} c={c} autoSpeak={autoSpeak} setAutoSpeak={changeAutoSpeak} speak={speak}/>}
  {screen==='operations'&&<OperationsScreen w={w} navigate={go} speak={speak}/>}
  {screen==='workforce'&&<WorkforceScreen voice={voice} w={w} navigate={go} speak={speak}/>}
- {screen==='procurement'&&<details className="supporting-records"><summary>{c.details} · {t.manual}</summary><ProcurementScreen w={w} navigate={go} speak={speak}/></details>}
+ {screen==='procurement'&&p?.role==='contractor'&&<details className="supporting-records"><summary>{c.details} · {t.manual}</summary><ProcurementScreen w={w} navigate={go} speak={speak}/></details>}
+ {screen==='procurement'&&p?.role!=='contractor'&&<p role="alert">{c.roleDenied}</p>}
  {!['home','voice','account','procurement','workforce','operations'].includes(screen)&&<WorkspaceScreens screen={screen} recordId={recordId} w={w} voice={voice} c={c} navigate={go}/>}
  </Suspense></>}</main></div>;
 }

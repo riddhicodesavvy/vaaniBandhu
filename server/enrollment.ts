@@ -4,8 +4,7 @@ import {hash,idempotent} from './idempotency.ts';
 import {AppError,requireCondition} from './errors.ts';
 import {audit} from './domain.ts';
 import {assertLocalDemoEnvironment} from './local-demo-guard.ts';
-export async function createEnrollment(p:Principal,key:string|undefined,requestId:string){return transaction(p,db=>idempotent(db,p,'enrollment.create',key,{},async()=>{
- requireCondition(p.role==='contractor'&&p.siteId,403,'CONTRACTOR_REQUIRED','Only the site supervisor may invite workers.');
+export async function createEnrollment(p:Principal,key:string|undefined,requestId:string){requireCondition(p.role==='contractor'&&p.siteId,403,'CONTRACTOR_REQUIRED','Only the site supervisor may invite workers.');return transaction(p,db=>idempotent(db,p,'enrollment.create',key,{},async()=>{
  const code=randomBytes(16).toString('hex');
  const row=(await db.query('INSERT INTO vb.enrollment_codes(organization_id,site_id,code_hash,created_by) VALUES($1,$2,$3,$4) RETURNING id,expires_at',[p.organizationId,p.siteId,hash(code),p.id])).rows[0];
  await audit(db,p,'enrollment.created',row.id,requestId);return {status:201,body:{...row,code,assignedRole:'worker',status:'pending_approval_on_redemption'}};

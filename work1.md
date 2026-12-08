@@ -185,3 +185,14 @@ Implementation plan (before implementation): reproduce the operator's exact turn
   - `sarvam`: `491 / 500` calls remaining (`199,182 / 200,000` characters).
   - `crustdata_search`: `14 / 15` remaining; `olostep_search`: `14 / 15` remaining; `olostep_scrape`: `28 / 30` remaining.
 - **Health**: `http://127.0.0.1:3100/api/health` (`200`) and `http://127.0.0.1:5173` (`200`) running and ready for manual inspection and demo recording.
+
+## Comprehensive production security hardening — 8 December 2026
+
+- **Methodologies & tools:** Applied `cdmx-in/security-review` and `RedHatProductSecurity/prodsec-skills` guidance; ran `npm run security:scan` (542 files, 0 findings), git-history secret scan (0 findings), `npm audit`, live `vb_runtime` Postgres RLS introspection (68/68 application tables forced RLS, 26/26 `SECURITY DEFINER` functions `search_path=pg_catalog`), live multi-role HTTP pentest (`pentest_api.ts`), Vitest security suites, and Playwright direct-URL access-control checks. Docker/OWASP ZAP, Semgrep, Gitleaks, and Trivy were unavailable on the host and are recorded in `docs/PRODUCTION_SECURITY_AUDIT.md`.
+- **Hardening fixes applied:**
+  1. Enabled strict API `Content-Security-Policy` (`default-src 'none'; frame-ancestors 'none'`) in `server/api.ts`.
+  2. Added `enrollmentRedeemLimit` (`10/min`) on `POST /api/enrollment/redeem` in `server/api.ts`.
+  3. Enforced `403 CONTRACTOR_REQUIRED` before multi-site `400 SITE_REQUIRED` / `IDEMPOTENCY_KEY_REQUIRED` on `POST /api/enrollment`, `POST /api/supplier-research`, `POST /api/procurements`, and `POST /api/actions` (`server/api.ts`, `server/enrollment.ts`).
+  4. Added explicit `403 WAGES_FORBIDDEN` for hospital role in `listAllocations` (`server/leave-wages.ts`).
+  5. Added defense-in-depth `p?.role === 'contractor'` / `c.roleDenied` guards for `#procurement` (`web/src/App.tsx`) and `#workers` (`web/src/features/workspace/WorkspaceScreens.tsx`).
+- **Verification:** `npm run typecheck`, `npm run build`, `npm run security:scan`, `tests/security-hardening.vitest.ts` + 5 core security suites (`6 files, 32 tests passed`), `tests/browser/security-access-control.spec.ts` (`1 passed`), and `pentest_api.ts` (`SUMMARY_FINDINGS: 0`) all passed. Report: `docs/PRODUCTION_SECURITY_AUDIT.md`.

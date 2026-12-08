@@ -38,7 +38,7 @@ import {uploadCompletionPhoto,readCompletionPhoto} from './completion-photos.ts'
 
 export function createApi(dependencies:{authenticate?:express.RequestHandler;sponsorAdapters?:(p:Principal)=>ReturnType<typeof procurement.sponsors>}={}){
  const app=express();app.disable('x-powered-by');
- app.use(helmet({contentSecurityPolicy:false}));
+ app.use(helmet({contentSecurityPolicy:{directives:{defaultSrc:["'none'"],frameAncestors:["'none'"],baseUri:["'none'"],formAction:["'none'"]}}}));
  const origins=new Set(['http://localhost:5173','http://127.0.0.1:5173',env.APP_ORIGIN].filter(Boolean));
  app.use(cors({origin:(origin,cb)=>cb(null,!origin||origins.has(origin)),allowedHeaders:['Content-Type','Authorization','Idempotency-Key','X-Organization-Id','X-Site-Id','X-Facility-Id'],exposedHeaders:['X-Request-Id','Idempotency-Replayed']}));
  app.use((req,res,next)=>{const requestId=randomUUID(),start=performance.now();Object.assign(req,{requestId});res.set('X-Request-Id',requestId);res.set('Cache-Control','no-store');const origEnd=res.end.bind(res);res.end=((...args:any[])=>{if(!res.headersSent)res.set('Server-Timing',`total;dur=${(performance.now()-start).toFixed(1)}`);return origEnd(...args);}) as any;next();});
@@ -46,7 +46,8 @@ export function createApi(dependencies:{authenticate?:express.RequestHandler;spo
  app.use(express.json({limit:'1mb'}));
  app.get('/api/health',(_req,res)=>res.json({service:'vaanibandhu-api',status:'ok',simulationOnly:true}));
  app.get('/api/config',(_req,res)=>res.json({firebase:publicFirebaseConfig(),ttsBrowserFallbackEnabled:browserFallbackEnabled(),languages:['en','hi','bn','ta'],simulationOnly:true,telegramBotUsername:env.TELEGRAM_BOT_USERNAME}));
- app.post('/api/enrollment/redeem',async(req,res)=>{
+ const enrollmentRedeemLimit=rateLimit({windowMs:60000,limit:10,standardHeaders:'draft-8',legacyHeaders:false,message:{code:'RATE_LIMITED',message:'Please wait before retrying invitation redemption.',retryable:true}});
+ app.post('/api/enrollment/redeem',enrollmentRedeemLimit,async(req,res)=>{
   const input=z.object({code:z.string().regex(/^[a-f0-9]{32}$/),displayName:z.string().trim().min(1).max(120),trade:z.string().trim().min(1).max(80),locale:z.enum(['en','hi','bn','ta'])}).strict().parse(req.body);
   const bearer=req.header('authorization');if(!bearer?.startsWith('Bearer ')||bearer.length>10000)throw new AppError(401,'AUTH_REQUIRED','Authenticate before redeeming an invitation.');
   let decoded;try{decoded=await verifyFirebaseIdToken(bearer.slice(7));}catch{throw new AppError(401,'INVALID_TOKEN','Sign in again.');}
@@ -57,7 +58,7 @@ export function createApi(dependencies:{authenticate?:express.RequestHandler;spo
  app.post('/api/internal/reminders',automationAuth,async(req,res)=>{const input=z.object({kind:z.enum(['procurement','materials','assignments','wages','hospital'])}).strict().parse(req.body);res.json(await reminderTick(input.kind));});
  app.post('/api/internal/notifications',automationAuth,async(_req,res)=>res.json(await internalNotificationTick()));
  app.use('/api',dependencies.authenticate||authenticate);
- app.use('/api',(req,_res,next)=>{if(req.method!=='GET'&&['/incidents','/enrollment','/supplier-research','/procurements'].includes(req.path)&&!req.header('x-site-id')&&req.principal.role!=='hospital'&&req.scopes.filter(s=>s.organizationId===req.principal.organizationId&&s.role===req.principal.role&&s.siteId).length>1){next(new AppError(400,'SITE_REQUIRED','Choose a construction site using the site selector before creating this record.'));return;}next();});
+ app.use('/api',(req,_res,next)=>{if(req.method!=='GET'&&['/incidents','/enrollment','/supplier-research','/procurements'].includes(req.path)&&!req.header('x-site-id')&&req.principal.role!=='hospital'&&req.scopes.filter(s=>s.organizationId===req.principal.organizationId&&s.role===req.principal.role&&s.siteId).length>1){if(['/enrollment','/supplier-research','/procurements'].includes(req.path)&&req.principal.role!=='contractor'){next();return;}next(new AppError(400,'SITE_REQUIRED','Choose a construction site using the site selector before creating this record.'));return;}next();});
  const voiceLimit=rateLimit({windowMs:60000,limit:12,standardHeaders:'draft-8',legacyHeaders:false,message:{code:'VOICE_RATE_LIMITED',message:'Please wait before another voice request.',retryable:true}});
  const transcriptionLimit=rateLimit({windowMs:60000,limit:12,keyGenerator:req=>req.principal.id,standardHeaders:'draft-8',legacyHeaders:false,message:{code:'VOICE_RATE_LIMITED',message:'Please wait before another recording.',retryable:true}});
  const contentLimit=rateLimit({windowMs:60000,limit:24,keyGenerator:req=>req.principal.id,standardHeaders:'draft-8',legacyHeaders:false,message:{code:'VOICE_RATE_LIMITED',message:'Please wait before another translation.',retryable:true}});
@@ -113,7 +114,7 @@ export function createApi(dependencies:{authenticate?:express.RequestHandler;spo
  app.get('/api/incidents',async(req,res)=>res.json(await scopedData(req.principal,req.query.allSites==='true',domain.listIncidents)));
  app.get('/api/notifications',async(req,res)=>res.json(await scopedData(req.principal,req.query.allSites==='true',domain.listNotifications)));
  const requireAssignmentSite=(req:express.Request)=>{if(!req.header('x-site-id')&&req.scopes.filter(s=>s.organizationId===req.principal.organizationId&&s.role==='contractor'&&s.siteId).length>1)throw new AppError(400,'SITE_REQUIRED','Choose which construction site this assignment is for.');};
- app.post('/api/actions',async(req,res)=>{const r=req as AuthenticatedRequest;const input=draftInput.parse(req.body);let p=r.principal;
+ app.post('/api/actions',async(req,res)=>{const r=req as AuthenticatedRequest;const input=draftInput.parse(req.body);let p=r.principal;domain.roleGate(p,input.actionType);
   if(!req.header('x-site-id')&&p.role!=='hospital'&&req.scopes.filter(s=>s.organizationId===p.organizationId&&s.role===p.role&&s.siteId).length>1){
    const references:Record<string,string>={leaveId:'leave_requests',allocationId:'wage_allocations',taskId:'tasks',wageId:'wages',disputeId:'wage_disputes',materialId:'materials',shiftId:'work_shifts',availabilityId:'availability_periods',attendanceId:'attendance',requestId:'task_requests',procurementId:'procurements',clarificationId:'clarification_requests',incidentId:'incidents'};
    const payload=z.record(z.string(),z.unknown()).parse(input.payload);
