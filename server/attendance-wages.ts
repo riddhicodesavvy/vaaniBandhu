@@ -93,7 +93,7 @@ export async function executeAttendance(db:Db,p:Principal,type:string,v:any,requ
     await audit(db,p,'attendance.manual_agreement_resolved',row.id,requestId,{agreementId:snap.id,agreementVersion:snap.version});
    }
    const origPaise=row.original_calculated_paise??attendanceAmount(snap,original)?.earnedPaise??null;
-   const calc=attendanceAmount(snap,revised),approved=['approve','adjust'].includes(v.decision),state=approved?'verified':v.decision==='reject'?'rejected':'needs_correction';
+   const calc=revised>0?attendanceAmount(snap,revised):null,approved=['approve','adjust'].includes(v.decision),state=approved?'verified':v.decision==='reject'?'rejected':'needs_correction';
    if(row.clock_in_at&&row.clock_out_at&&+new Date(row.clock_out_at)-+new Date(row.clock_in_at)>86400000&&v.decision==='approve')requireCondition(false,422,'LONG_SESSION_REVIEW_REQUIRED','A session over 24 hours requires an explicit time correction.');
    if(approved&&v.decision==='adjust')await db.query('INSERT INTO vb.attendance_adjustments(organization_id,site_id,worker_user_id,attendance_id,reviewer_id,original_minutes,revised_minutes,original_paise,final_paise,adjustment_paise,category,reason,original_text,agreement_snapshot,review_status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)',[p.organizationId,p.siteId,row.worker_user_id,row.id,p.id,original,revised,origPaise,calc?.earnedPaise??null,calc&&origPaise!=null?Number(origPaise)-calc.earnedPaise:null,v.adjustmentCategory,v.reason,v.originalText||v.reason,JSON.stringify(snap),state]);
    let wage:any=null;
@@ -109,9 +109,10 @@ export async function executeAttendance(db:Db,p:Principal,type:string,v:any,requ
    if(type==='clock_out_attendance'){
     const now=(await db.query('SELECT now() AS time')).rows[0].time,ds=recordedDuration(row.clock_in_at,now,(await events(db,row.id)).filter(e=>['pause','resume'].includes(e.kind)),row.agreement_snapshot?.paid_breaks===true);
     requireCondition(ds.workingMinutes<=525600,422,'LONG_SESSION_CORRECTION_REQUIRED','Session exceeds 24 hours. Ask your supervisor for an attendance correction; recorded events remain intact.');
-    const calc=ds.elapsedMinutes>1440?null:attendanceAmount(row.agreement_snapshot,ds.workingMinutes);
+    const calc=ds.elapsedMinutes>1440||ds.workingMinutes===0?null:attendanceAmount(row.agreement_snapshot,ds.workingMinutes);
+    const reason=ds.workingMinutes===0?'Sub-minute session (under 1 minute); requires supervisor review.':calc?null:'Saved wage agreement required; task basis uses verified task completion.';
     row=(await db.query("UPDATE vb.attendance SET session_state='submitted_for_verification',clock_out_at=now(),reported_minutes=$1,break_minutes=$2,original_calculated_paise=$3,version=version+1 WHERE id=$4 RETURNING *",[ds.workingMinutes,ds.breakMinutes,calc?.earnedPaise??null,row.id])).rows[0];
-    await db.query("INSERT INTO vb.wage_allocations(organization_id,site_id,worker_user_id,period,state,evidence,earned_paise,original_earned_paise,paid_recorded_paise,attendance_id) VALUES($1,$2,$3,$4,$5,$6,$7,$7,0,$8)",[p.organizationId,p.siteId,p.id,String(row.work_date).slice(0,10),calc?'pending':'needs_review',JSON.stringify({attendanceId:row.id,agreement:row.agreement_snapshot,workDate:row.work_date,reason:calc?null:'Saved wage agreement required; task basis uses verified task completion.'}),calc?.earnedPaise??null,row.id]);await signal(db,p,row,'finish');
+    await db.query("INSERT INTO vb.wage_allocations(organization_id,site_id,worker_user_id,period,state,evidence,earned_paise,original_earned_paise,paid_recorded_paise,attendance_id) VALUES($1,$2,$3,$4,$5,$6,$7,$7,0,$8)",[p.organizationId,p.siteId,p.id,String(row.work_date).slice(0,10),calc?'pending':'needs_review',JSON.stringify({attendanceId:row.id,agreement:row.agreement_snapshot,workDate:row.work_date,reason}),calc?.earnedPaise??null,row.id]);await signal(db,p,row,'finish');
    }else{row=(await db.query('UPDATE vb.attendance SET session_state=$1,version=version+1 WHERE id=$2 RETURNING *',[type==='pause_attendance'?'on_break':'working',row.id])).rows[0];await signal(db,p,row,type==='pause_attendance'?'pause':'resume');}
   }
  }
