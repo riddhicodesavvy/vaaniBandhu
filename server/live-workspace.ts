@@ -38,13 +38,13 @@ export async function workspaceSnapshot(p:Principal,allSites:boolean){
   p.role==='contractor'?Promise.all(selected.map(async s=>(await domain.listWorkers({...p,siteId:s.id})).map(w=>({...w,site_name:s.name})))).then(rows=>rows.flat()):Promise.resolve([]),
   Promise.all(scopedList.map(sp=>domain.listClarifications(sp))),
   Promise.all(scopedList.map(sp=>domain.listIncidents(sp))),
-  p.role==='hospital'?Promise.resolve([]):Promise.all(scopedList.map(sp=>domain.listChecklists(sp)))
+  p.role==='hospital'||!scopedList.length?Promise.resolve([]):domain.listChecklists(scopedList[0])
  ]);
  const tasks=dedupeById(taskLists.flat()).sort((a,b)=>+new Date(b.created_at)-+new Date(a.created_at));
  const questions=dedupeById(questionLists.flat()).sort((a:any,b:any)=>+new Date(b.created_at)-+new Date(a.created_at));
  const incidentsAll=dedupeById(reportLists.flatMap(r=>r.incidents)).sort((a:any,b:any)=>+new Date(b.created_at)-+new Date(a.created_at));
  const handoversAll=dedupeById(reportLists.flatMap(r=>r.handovers)).sort((a:any,b:any)=>+new Date(b.created_at)-+new Date(a.created_at));
- const checklists=dedupeById(checklistLists.flat());
+ const checklists=dedupeById(checklistLists);
  const visible=(rows:any[])=>allSites||p.role==='hospital'?rows:rows.filter(r=>r.site_id===p.siteId);
  const q=visible(questions),incidents=visible(incidentsAll),handovers=visible(handoversAll),today=new Intl.DateTimeFormat('en-CA',{timeZone:p.timezone||'Asia/Kolkata'}).format(new Date());
  const directory=groupWorkers(workers),zone=p.timezone||'Asia/Kolkata';

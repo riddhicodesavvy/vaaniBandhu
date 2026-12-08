@@ -216,3 +216,9 @@ Implementation plan (before implementation): reproduce the operator's exact turn
   - 12-suite Vitest run (`VB_AUDIT_ISOLATED=true`): **12/12 files passed, 82/82 tests passed, 0 failed, 0 skipped**.
   - Production strict-CSP browser check (`tests/browser/production-csp-latency.spec.ts` on `127.0.0.1:4173`): **1 passed (28.2s)**, `0` CSP violations; latencies `loginMs: 7796`, `attendanceNavMs: 517`, `wagesNavMs: 453`, `homeNavMs: 65`, `voiceQueryMs: 13332`, `newConvMs: 4970`.
   - Deliverable: `docs/FINAL_DEMO_READINESS.md`.
+
+## Final performance optimization — 8 December 2026
+
+- **Optimizations:** Added `10s` TTL `principalCache` (bypassed in `VITEST`, invalidated on enrollment/approval) and `Promise.all` membership queries in `server/auth.ts`/`server/enrollment.ts`; deduplicated org-wide `listChecklists` in `server/live-workspace.ts`; set `DB_POOL_MAX=8` in `.env`; parallelized `remember`, `synthesize`, and `appendConversation` in `server/voice.ts`; made `newConversation` reset UI immediately (`< 60 ms`) while awaiting `resetPending` before next `send()` in `web/src/features/voice/useVoice.ts`.
+- **Measured improvements:** `resolvePrincipal` warm `1,108 ms -> 0 ms`; `GET /api/workspace?allSites=true` warm p50 `4,441 ms -> 2,604 ms`; `GET /api/voice/session` warm p50 `1,778 ms -> 756 ms`; `POST /api/voice/session/reset` warm p50 `1,750 ms -> 729 ms`; browser `newConvMs` `4,970 ms -> 37 ms`; browser `voiceQueryMs` `13,332 ms -> 7,687 ms`.
+- **Report:** `docs/FINAL_PERFORMANCE_CLOSURE.md`.
