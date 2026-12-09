@@ -26,7 +26,7 @@ async function main(){
   const principals:any={};for(const a of accounts)principals[a.key]=(await resolvePrincipal(a.firebaseUid,Date.now()/1000)).principal;
   const c=principals.contractor,workers=await listWorkers(c),tasks=await listTasks(c),ops=await p1Data(c),wages=await listWages(c),procurements=await listProcurements(c),research=await listResearch(c);
   const materials='materials' in ops?ops.materials||[]:[];
-  assert.equal(c.organizationName,'Sunrise Constructions · Fictional demonstration');assert.equal(c.name,'Sunrise Courtyard Residential Project');
+  assert.equal(c.organizationName,'Sunrise Constructions');assert.equal(c.name,'Sunrise Courtyard Residential Project');
   assert(workers.length>=4);assert(tasks.length>=7);for(const id of Object.values(state.tasks))assert(tasks.some(t=>t.id===id),'Original task is preserved');assert.equal(materials.length,4);assert.equal(wages.length,4);assert.equal(procurements.length,2);assert.equal(research.length,2);
   assert.equal(materials.filter((m:any)=>m.low_stock).length,2);
   assert.equal(resolveWorkerCandidates('Rahul',workers,'Assign Rahul','Assign Rahul').length,2);
