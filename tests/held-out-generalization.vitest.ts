@@ -20,6 +20,7 @@ vi.mock('../server/sites.ts',async importOriginal=>{
 vi.mock('../server/worker-availability.ts',async importOriginal=>({...await importOriginal<any>(),workerAvailability:fx.avail,rankWorkers:fx.rank}));
 vi.mock('../server/p1-operations.ts',async importOriginal=>({...await importOriginal<any>(),recommendWorkers:fx.recommend,p1Data:async()=>({shifts:[],requests:[],materials:[],messages:[]})}));
 vi.mock('../server/media.ts',()=>({synthesize:async()=>null}));
+vi.mock('../server/provider-budget.ts',()=>({reserveProvider:async()=>({remainingCalls:99}),reserveSupplierProvider:async()=>({remainingCalls:99})}));
 
 import {voiceTurn} from '../server/voice.ts';
 import {explicitYes,explicitCancel} from '../server/voice-actions.ts';

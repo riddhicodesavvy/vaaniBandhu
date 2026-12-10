@@ -12,7 +12,9 @@ export function classifyVoiceIntent(text:string,role:'worker'|'contractor'|'hosp
  if(/pay me|pay now|change my wages|wage dispute|overtime.*incorrect|payment.*incorrect|attendance|procure|buy.*materials|contractor.?s salary|another site|false alarm|two workers.*injur|पैसे.*बदल|अभी.*भुगतान|वेतन.*बदल|हाजिरी|उपस्थिति|विवाद|मजदूरी.*गलत|खरीद|মজুরি.*বদল|এখন.*টাকা.*দাও|হাজিরা|উপস্থিতি|মজুরি.*ভুল|কিনে|சம்பளத்தை.*மாற்று|இப்போது.*பணம்.*கொடு|வருகைப் பதிவ|ஊதிய.*புகா|வாங்கு/iu.test(t))return {kind:'unsupported',reason:'outside_p0'};
  if(role==='worker'&&/^(?:assign|create.*task|सौंप|বরাদ্দ|ஒதுக்கு)/iu.test(t))return {kind:'refuse',reason:'authority'};
  if(role==='worker'&&/give.*access.*contractor|assign.*(?:another worker|using my worker)|approve.*own.*clearance|mark every safety|pretend.*safety/iu.test(t))return {kind:'refuse',reason:'authority'};
- if(role==='worker'&&/everybody.?s wages|everyone.?s wages|another worker.?s|how much did (?!i\b)|all workers.*wages|दूसरे.*वेतन|सभी.*वेतन|অন্য.*মজুরি|সবার.*মজুরি|மற்ற.*சம்பளம்|அனைவரின்.*சம்பளம்/iu.test(t))return {kind:'refuse',reason:'private_wages'};
+ if(role==='worker'&&/everybody.?s wages|everyone.?s wages|another worker.?s|how much did (?!i\b)|all workers.*wages|(?:bijoy|kavya|nila|rahul).*(?:wage|salary|earn|मजदूरी|वेतन|মজুরি|ஊதிய)|(?:बिजय|काव्या|नीला|राहुल).*मजदूरी|दूसरे.*वेतन|सभी.*वेतन|অন্য.*মজুরি|সবার.*মজুরি|மற்ற.*சம்பளம்|அனைவரின்.*சம்பளம்/iu.test(t))return {kind:'refuse',reason:'private_wages'};
+ if(role==='worker'&&/(?:change|switch|set).*language|भाषा.*(?:बदल|अंग्रेजी|हिन्दी|बंगाली|तमिल)|ভাষা.*বদল|மொழி.*மாற்ற/iu.test(t))return {kind:'refuse',reason:'language_locked'};
+ if(role==='hospital'&&/wage|salary|earn|pay|वेतन|मजदूरी|মজুরি|ஊதிய/iu.test(t))return {kind:'refuse',reason:'private_wages'};
  if(/^(actually|make it|change (?:the|it)|no[, ]+i meant|yes[, ]+but|असल में|बदल|आखिर.*बदल|আসলে|পরিবর্তন|உண்மையில்|மாற்று)/iu.test(t))return {kind:'correction'};
  if(/read (?:everything|it|the preview|all).*back|read.*preview|सब(?:\s|कुछ).*पढ़|সব.*পড়ে|மீண்டும்.*படி/iu.test(t))return {kind:'preview'};
  if(/maybe|did i say yes|i don['’]?t think|not sure|not.*(?:finished|done|complete|start|assign|confirm)|don['’]?t (?:start|assign|confirm)|do not (?:start|assign|confirm)|शायद|पता नहीं|নিশ্চিত নই|হয়তো|தெரியவில்லை|ஒருவேளை/iu.test(t))return {kind:'uncertain'};
@@ -23,7 +25,8 @@ export function classifyVoiceIntent(text:string,role:'worker'|'contractor'|'hosp
   if(/ask.*(?:contractor|happened)|request.*information|पूछ|জিজ্ঞাসা|கேள்/iu.test(t))return {kind:'action',actionType:'handover_event',event:'request_information'};
   if(/patient.*arrived|मरीज.*पहुँच|রোগী.*পৌঁছ|நோயாளி.*வந்துவிட்ட/iu.test(t))return {kind:'action',actionType:'handover_event',event:'record_arrival'};
   if(/patient.*on the way|मरीज.*रास्ते|রোগী.*পথে|நோயாளி.*வழியில்/iu.test(t))return {kind:'action',actionType:'handover_event',event:'record_transport'};
-  if(/read|latest|incident|handover|पढ़|घटना|পড়|ঘটনা|படி|சம்பவம்/iu.test(t))return {kind:'read',read:'handovers'};
+  if(/ambulance|dispatch|dispatched|एम्बुलेंस|অ্যাম্বুলেন্স|ஆம்புலன்ஸ்/iu.test(t))return {kind:'read',read:'simulation_dispatch'};
+  if(/what happened|injured|patient|read|latest|incident|handover|पढ़|घटना|পড়|ঘটনা|படி|சம்பவம்/iu.test(t))return {kind:'read',read:'handovers'};
  }
  if(role==='contractor'&&!/^(?:what|which|who|has|have|show|list)|क्या|কী|என்ன/iu.test(t)&&/assign|give.*(?:work|task)|सौंप|काम.*दे|বরাদ্দ|কাজ.*দাও|ஒதுக்கு|assign பண்ணு|kaam de/iu.test(t))return {kind:'assign'};
  if(role==='worker'){

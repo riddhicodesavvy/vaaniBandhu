@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useState} from 'react';
-const allowed=new Set(['home','voice','account','operations','procurement','workforce','tasks','workers','attention','questions','wages','safety','handovers']);
+const allowed=new Set(['home','voice','history','account','operations','procurement','workforce','tasks','workers','attention','questions','wages','safety','handovers']);
 export function useNavigation(){
  const read=()=>{const value=location.hash.slice(1).split('/')[0];return allowed.has(value)?value:'home';};
  const readRecord=()=>{const value=location.hash.slice(1).split('/')[1];return /^[a-f0-9-]{36}$/.test(value||'')?value:null;};

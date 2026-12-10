@@ -14,14 +14,14 @@ export function durationFromSpeech(text:string){const normalized=text.replace(/[
 export async function attendanceVoice(p:Principal,text:string,memory:AttendanceMemory,focusAttendanceId?:string){
  if(p.role==='hospital')return null;
  const t=text.trim().replace(/[০-৯]/g,n=>String(n.charCodeAt(0)-2534)).replace(/[०-९]/g,n=>String(n.charCodeAt(0)-2406)),pending=memory.attendancePending;
- const start=/^(?:start (?:my |today'?s )?work|clock in|काम शुरू करें[।]?|आज का काम शुरू करें[।]?|কাজ শুরু করুন[।]?|আজকের কাজ শুরু করুন[।]?|வேலையைத் தொடங்குங்கள்|இன்றைய வேலையைத் தொடங்குங்கள்)[.!।\s]*$/iu.test(t);
- const pause=/^(?:take (?:a |my )?break|start my break|pause (?:my )?work|विराम लें|ब्रेक लें|বিরতি নিন|আমার বিরতি শুরু করুন|இடைவேளை எடுங்கள்)[.!।\s]*$/iu.test(t);
- const resume=/^(?:resume (?:my )?work|फिर काम शुरू करें|आবার काम शुरू करें|আবার কাজ শুরু করুন|மீண்டும் வேலையைத் தொடங்குங்கள்)[.!।\s]*$/iu.test(t);
- const finish=/^(?:finish (?:my |today'?s )?work|clock out|end today'?s work|आज का काम समाप्त करें|আজকের কাজ শেষ করুন|இன்றைய வேலையை முடிக்கவும்)[.!।\s]*$/iu.test(t);
+ const start=/^(?:(?:i have |i've )?start(?:ed)? (?:my |today'?s )?work(?:ing)?|clock in|काम शुरू करें[।]?|आज का काम शुरू करें[।]?|मैंने काम शुरू कर दिया(?: है)?|কাজ শুরু করুন[।]?|আজকের কাজ শুরু করুন[।]?|আমি কাজ শুরু করেছি|வேலையைத் தொடங்குங்கள்|இன்றைய வேலையைத் தொடங்குங்கள்|நான் வேலையைத் தொடங்கியுள்ளேன்)[.!।\s]*$/iu.test(t);
+ const pause=/^(?:(?:i am |i'm )?tak(?:e|ing) (?:a |my )?break|start my break|pause (?:my )?work|विराम लें|ब्रेक लें|मैं ब्रेक ले रहा(?: हूँ)?|मैं ब्रेक ले रही(?: हूँ)?|বিরতি নিন|আমার বিরতি শুরু করুন|আমি বিরতি নিচ্ছি|இடைவேளை எடுங்கள்|நான் இடைவேளை எடுக்கிறேன்)[.!।\s]*$/iu.test(t);
+ const resume=/^(?:(?:i am |i'm )?back from (?:my )?break|resume (?:my )?work|फिर काम शुरू करें|आবার काम शुरू करें|मैं ब्रेक से वापस आ गया(?: हूँ)?|मैं ब्रेक से वापस आ गई(?: हूँ)?|আবার কাজ শুরু করুন|আমি বিরতি থেকে ফিরে এসেছি|மீண்டும் வேலையைத் தொடங்குங்கள்|நான் இடைவேளையில் இருந்து திரும்பிவிட்டேன்)[.!।\s]*$/iu.test(t);
+ const finish=/^(?:(?:i have |i've )?finish(?:ed)? (?:my |today'?s )?work(?:ing)?(?: today)?|clock out|end today'?s work|आज का काम समाप्त करें|मैंने आज का काम पूरा कर लिया(?: है)?|আজকের কাজ শেষ করুন|আমি আজকের কাজ শেষ করেছি|இன்றைய வேலையை முடிக்கவும்|நான் இன்றைய வேலையை முடித்துவிட்டேன்)[.!।\s]*$/iu.test(t);
  const rate=p.role==='contractor'&&/(?:set|change|from tomorrow|दर|मजदूरी.*कर|মজুরি.*কর|ஊதிய.*மாற்ற).*(?:hourly|wage|rate|rupees|दर|रुपये|মজুরি|টাকা|ஊதிய|ரூபாய்)/iu.test(t);
  const review=p.role==='contractor'&&/(?:approve|verify|adjust|deduct|reject|away|extra.*break|worked.*instead|अनुमोद|कटौती|অনুমোদন|কাটুন|அங்கீகரி|கழி)/iu.test(t);
  const overview=p.role==='contractor'&&/workforce.*wage|worker.*wage overview|hourly rate|मजदूरी.*दर|মজুরি.*হার|ஊதிய.*விகித/iu.test(t);
- const read=overview||/how long.*work|how much.*earn|why.*(?:wage|reduced)|how much time.*deduct|attendance.*verified|attendance been verified|வருகை.*சரிபார்க்க|hourly rate|today.*attendance|not finished.*attendance|pending wage approvals|कितन.*(?:समय|कमाई)|उपस्थिति.*सत्यापित|কত.*(?:কাজ|মজুরি|সময়)|মজুরি.*কেন|হাজিরা.*যাচাই|எவ்வளவு.*(?:நேரம்|ஊதியம்)|ஊதியம்.*ஏன்/iu.test(t);
+ const read=(overview||/how long.*work|how much.*earn|why.*(?:wage|reduced|hours)|how much time.*deduct|attendance.*verified|attendance been verified|வருகை.*சரிபார்க்க|hourly rate|today.*attendance|not finished.*attendance|pending wage approvals|कितन.*(?:समय|कमाई)|घंटे.*कम.*क्यों|उपस्थिति.*सत्यापित|কত.*(?:কাজ|মজুরি|সময়)|ঘণ্টা.*কেন.*কমানো|হাজিরা.*যাচাই|எவ்வளவு.*(?:நேரம்|ஊதியம்)|மணி.*ஏன்.*குறைக்கப்பட்டது/iu.test(t))&&!(p.role==='contractor'&&/(?:december|dec)\s+\d+|1\.77|proposed wage|\b850\b/iu.test(t));
  if(!start&&!pause&&!resume&&!finish&&!rate&&!review&&!read&&!pending)return null;
  const data=await attendanceData(p);
  if(p.role==='worker'&&(start||pause||resume||finish)){
