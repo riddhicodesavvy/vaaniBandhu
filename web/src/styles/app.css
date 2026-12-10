@@ -12,3 +12,7 @@
 @media(max-width:600px){.task-detail-header{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;gap:8px}.task-detail-header>div{grid-column:1/-1;grid-row:1}.task-detail-header>button{grid-row:2}.task-detail-header>button:nth-last-child(2){justify-self:end}.task-detail-header h1{overflow-wrap:break-word}}
 
 .site-context{padding:16px;margin:0 0 20px;border:1px solid var(--border);border-radius:20px;background:var(--raised)}.site-context label{max-width:640px}.site-context p{font-size:.875rem;margin-top:8px;color:var(--secondary)}
+
+@media(max-width:420px){.screen-header,.page-header{flex-wrap:wrap;gap:8px}.screen-header>div,.page-header>div{flex:1 0 calc(100% - 64px);min-width:0}.screen-header h1,.page-header h1{overflow-wrap:normal;word-break:normal}.screen-header>button:not(:first-child),.page-header>button:not(:first-child){margin-left:auto}}
+
+@media(max-width:420px){.page-header:has(>h1){display:grid;grid-template-columns:48px minmax(0,1fr) 48px}.page-header>h1{grid-column:1/-1;grid-row:1;overflow-wrap:normal;word-break:normal}.page-header:has(>h1)>button{grid-row:2}.page-header:has(>h1)>button:last-child{grid-column:3}}

@@ -55,6 +55,9 @@ beforeEach(()=>{
  fx.queue=[];
  fx.cancel.mockResolvedValue({cancelled:true});
  fx.query.mockImplementation(async(sql:string,params:any[])=>{ if(sql.startsWith('INSERT INTO vb.conversation_messages'))return {rowCount:1,rows:[]};
+  // Atomic state+message persistence retains the same generation constraint.
+  // This adapter change preserves every existing behavioral assertion.
+  if(sql.startsWith('WITH saved AS')){const valid=(fx.session.context.turnGeneration||0)===params[7];if(valid)fx.session.context=JSON.parse(params[0]);return {rowCount:1,rows:[{updated:valid?1:0}]};}
   if(sql.startsWith('SELECT * FROM vb.conversation_sessions'))return {rows:[fx.session]};
   if(sql.startsWith('UPDATE vb.conversation_sessions')){fx.session.context=JSON.parse(params[0]);return {rowCount:1,rows:[]};}
   if(sql.includes('pending_actions'))return {rows:[{id:id(81),action_type:fx.draft.mock.calls.at(-1)?.[1]||'create_task',payload:fx.draft.mock.calls.at(-1)?.[2],version:1,payload_hash:'a'.repeat(64)}]};

@@ -1,3 +1,8 @@
+import {calendarLanguage} from './calendar-language.ts';
+import {wageLabels} from '../web/src/services/business-labels.ts';
+import {AppError} from './errors.ts';
+import {resolveWorkerCandidates} from './worker-resolution.ts';
+import {dailyEarnings} from './daily-earnings.ts';
 import {wageDisagreement,outstandingWorkersOnly} from './financial-intent.ts';
 import { attendanceData } from './attendance-wages.ts';
 import { formatDuration } from '../web/src/services/duration.ts';
@@ -9,15 +14,17 @@ import { listAllocations } from './leave-wages.ts';
 import { scopedRows } from './scoped-read.ts';
 import { formatPaise } from '../web/src/services/money.ts';
 
-export const financialQuestion = (text: string) => !wageDisagreement(text) && /wages?|earnings?|salary|pay\s+rates?|hourly\s+rates?|attendance|\bowe\b|\bpaid\b|earn(?:ed)?|\bcost\b|proposed\s+(?:wage|allocation|amount)|payment\s+(?:reason|of)|why\s+did\s+i\s+pay|payable|pending\s+dues|remaining\s+balance|\b(?:paisa|paise|taka|sambalam|kooli|mazdoori|beton|kamai|varanum)\b|baki\s+(?:hai|ache)|पैसे|पैसा|बकाया|भुगतान|कमाई|खर्च|वेतन|मजदूरी|उपस्थिति|हाजिरी|টাকা|পাওনা|হাজিরা|মজুরি|উপার্জন|பணம்|ஊதிய|வருகை/iu.test(text) && !/(?:overview|summary|summarize|summarise|what\s+is\s+happening|snapshot)\b/iu.test(text) && !/\b(?:update|change|approve|pay\s+now|set|edit|report|record|verify|mark|clock\s*(?:in|out)|start\s+today|finish\s+today)\b|बदल|बढ़ा|दर्ज|स्वीकृत|অনুমোদন|নথিভুক্ত|பதிவு|அங்கீகரி|dispute|incorrect|विवाद|गलत|ভুল|புகா/iu.test(text);
+export const financialQuestion = (text: string) => !wageDisagreement(text) && /wages?|earnings?|salary|pay\s+rates?|hourly\s+rates?|attendance|\bowe\b|\bpaid\b|earn(?:ed)?|\bcost\b|proposed\s+(?:wage|allocation|amount)|payment\s+(?:reason|of)|why\s+did\s+i\s+pay|payable|pending\s+dues|remaining\s+balance|\b(?:paisa|paise|taka|sambalam|kooli|mazdoori|beton|kamai|varanum)\b|baki\s+(?:hai|ache)|पैसे|पैसा|बकाया|भुगतान|कमाई|कमाया|खर्च|वेतन|मजदूरी|उपस्थिति|हाजिरी|টাকা|পাওনা|হাজিরা|মজুরি|উপার্জন|பணம்|ஊதிய|வருகை/iu.test(text) && !/(?:overview|summary|summarize|summarise|what\s+is\s+happening|snapshot)\b/iu.test(text) && !/\b(?:update|change|approve|pay\s+now|set|edit|report|record|verify|mark|clock\s*(?:in|out)|start\s+today|finish\s+today)\b|बदल|बढ़ा|दर्ज|स्वीकृत|অনুমোদন|নথিভুক্ত|பதிவு|அங்கீகரி|dispute|incorrect|विवाद|गलत|ভুল|புகா/iu.test(text);
 
 const MONTHS: Record<string, string> = { jan: '01', january: '01', feb: '02', february: '02', mar: '03', march: '03', apr: '04', april: '04', may: '05', jun: '06', june: '06', jul: '07', july: '07', aug: '08', august: '08', sep: '09', september: '09', oct: '10', october: '10', nov: '11', november: '11', dec: '12', december: '12' };
 
 export function financialPeriod(text: string, zone = 'Asia/Kolkata', now = new Date()) {
+    text=calendarLanguage(text);
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now), month = day.slice(0, 7), year = day.slice(0, 4);
-    const dates = text.match(/\b\d{4}-\d{2}-\d{2}\b/g); if (dates?.length) return { from: dates[0], to: dates[1] || dates[0] };
-    const md = /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})\b/i.exec(text);
-    if (md) { const d = `${year}-${MONTHS[md[1].toLowerCase()]}-${md[2].padStart(2, '0')}`; return { from: d, to: d }; }
+    const dates = text.match(/\b\d{4}-\d{2}-\d{2}\b/g); if(dates?.length){if(dates.some(d=>!Number.isFinite(Date.parse(d+'T12:00:00Z'))||new Date(d+'T12:00:00Z').toISOString().slice(0,10)!==d))throw new AppError(422,'INVALID_DATE','Use a valid calendar date.');if(dates[1]&&dates[1]<dates[0])throw new AppError(422,'INVALID_DATE_RANGE','The end date must not precede the start date.');return {from:dates[0],to:dates[1]||dates[0]};}
+    const reverse=/\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:,?\s+(\d{4}))?\b/i.exec(text);
+    const md = /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?\b/i.exec(text)||(reverse?[reverse[0],reverse[2],reverse[1],reverse[3]]:null);
+    if (md) { const d = `${md[3]||year}-${MONTHS[md[1].toLowerCase()]}-${md[2].padStart(2, '0')}`; if(!Number.isFinite(Date.parse(d+'T12:00:00Z'))||new Date(d+'T12:00:00Z').toISOString().slice(0,10)!==d)throw new AppError(422,'INVALID_DATE','Use a valid calendar date.');return { from: d, to: d }; }
     if (/last week|this week|पिछले सप्ताह|इस सप्ताह|গত সপ্তাহ|এই সপ্তাহ|கடந்த வார|இந்த வார/iu.test(text)) { const today = new Date(day + 'T12:00:00Z'), monday = new Date(+today - ((today.getUTCDay() + 6) % 7) * 86400000); const previous = /last|पिछले|গত|கடந்த/iu.test(text); if (previous) monday.setUTCDate(monday.getUTCDate() - 7); return { from: monday.toISOString().slice(0, 10), to: previous ? new Date(+monday + 6 * 86400000).toISOString().slice(0, 10) : day }; }
     if (/last month|पिछले महीने|গত মাস|கடந்த மாத/iu.test(text)) { const previous = new Date(month + '-01T12:00:00Z'); previous.setUTCMonth(previous.getUTCMonth() - 1); const from = previous.toISOString().slice(0, 7) + '-01'; return { from, to: new Date(Date.parse(month + '-01T12:00:00Z') - 86400000).toISOString().slice(0, 10) }; }
     if (/this month|इस महीने|इस माह|এই মাস|இந்த மாத/iu.test(text)) return { from: month + '-01', to: day };
@@ -32,8 +39,10 @@ export async function financialRead(p: Principal, text: string, allSites = false
     const zone = p.timezone || 'Asia/Kolkata', today = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     const period = financialPeriod(text, zone), attendance = /attendance|उपस्थिति|हाजिरी|হাজিরা|வருகை/iu.test(text) && !/\b(?:cost|owe|paid|earn|wage|salary|payment)\b/i.test(text), scope = allSites ? 'authorized sites' : p.name, range = period.from === '0000-01-01' ? 'all recorded periods' : period.from + ' to ' + period.to;
     const isTodayQuery = period.from === today && period.to === today;
+    if(p.role==='worker'&&isTodayQuery&&!attendance){const [data,wages]=await Promise.all([scopedRows(p,allSites,async at=>(await attendanceData(at)).statements),scopedRows(p,allSites,listWages)]);return dailyEarnings(p,today,data,wages.filter(w=>{const b=wagePeriodBounds(w.period);return b&&b.from<=today&&b.to>=today;}));}
     if (attendance) {
-        const rows = await scopedRows(p, allSites, async at => (await workforceData(at)).attendance), filtered = rows.filter(r => String(r.work_date).slice(0, 10) >= period.from && String(r.work_date).slice(0, 10) <= period.to);
+        const rows = await scopedRows(p, allSites, async at => (await attendanceData(at)).statements), filtered = rows.filter(r => String(r.work_date).slice(0, 10) >= period.from && String(r.work_date).slice(0, 10) <= period.to);
+        if(/verificat|pending|awaiting.*review|सत्यापन|जाँच|যাচাই|சரிபார்ப்ப/iu.test(text)){const pending=filtered.filter(r=>['submitted_for_verification','needs_correction'].includes(r.session_state)&&r.verification!=='supervisor_verified');return {outputLocale:p.locale,text:({en:'Attendance awaiting review',hi:'समीक्षा की प्रतीक्षा में उपस्थिति',bn:'পর্যালোচনার অপেক্ষায় হাজিরা',ta:'மதிப்பாய்வுக்காக காத்திருக்கும் வருகை'}[p.locale])+': '+pending.length+(pending.length?' — '+pending.map(r=>[r.display_name||r.worker_user_id,r.site_name,String(r.work_date).slice(0,10),formatDuration(Number(r.reported_minutes||0),p.locale),r.review_reason||({en:'Awaiting supervisor verification',hi:'पर्यवेक्षक सत्यापन बाकी है',bn:'তত্ত্বাবধায়কের যাচাই বাকি',ta:'மேற்பார்வையாளர் சரிபார்ப்பு நிலுவை'}[p.locale])].join(' · ')).join('; '):''),records:pending};}
         const verified = filtered.filter(r => r.verification === 'supervisor_verified'), self = filtered.filter(r => r.verification === 'self_reported');
         const active = filtered.find(r => r.session_state === 'working');
         const mins = (r: any) => r.session_state === 'working' && r.clock_in_at ? Math.max(0, Math.round((Date.now() - Date.parse(r.clock_in_at)) / 60000) - (r.break_minutes || 0)) : Number(r.verified_minutes ?? r.reported_minutes ?? 0);
@@ -43,10 +52,14 @@ export async function financialRead(p: Principal, text: string, allSites = false
 
     const workersList = p.role === 'contractor' ? await scopedRows(p, allSites, listWorkers) : [];
     if(p.role==='contractor'&&/hourly\s+rates?|pay\s+rates?|wage\s+rates?/iu.test(text)){
-        const overview=await scopedRows(p,allSites,async at=>(await attendanceData(at)).overview||[]);
-        return {text:overview.length?overview.map(w=>`${w.display_name}: ${w.agreement?formatPaise(w.agreement.rate_paise,'en-IN')+' / '+w.agreement.basis+'; effective '+w.agreement.effective_date:'no active wage agreement'}`).join('; '):'No authorized worker agreements are recorded.',records:overview};
+        const effective=period.to==='9999-12-31'?today:period.to;
+        const agreements=await scopedRows(p,allSites,async at=>(await attendanceData(at)).agreements);
+        const seen=new Set<string>();const overview=agreements.filter(a=>String(a.effective_date).slice(0,10)<=effective).filter(a=>{const k=a.worker_user_id+':'+a.site_id;if(seen.has(k))return false;seen.add(k);return true;}).map(a=>({...a,agreement:a}));
+        return {outputLocale:p.locale,text:({en:'Saved wage rates',hi:'दर्ज मजदूरी दरें',bn:'নথিভুক্ত মজুরির হার',ta:'பதிவான ஊதிய விகிதங்கள்'}[p.locale])+': '+(overview.length?overview.map(w=>`${w.display_name}: ${formatPaise(w.agreement.rate_paise,p.locale)} / ${wageLabels[p.locale][w.agreement.basis as 'hourly'|'daily'|'task']} · ${w.agreement.effective_date}`).join('; '):'—'),records:overview};
     }
-    const namedWorker = p.role === 'contractor' ? workersList.find((w: any) => text.toLowerCase().includes(w.display_name.toLowerCase())) : undefined;
+    const catalog=[...new Map(workersList.map(w=>[w.user_id,w])).values()];const matches=p.role==='contractor'?resolveWorkerCandidates(text,catalog,text,text):[];
+    if(matches.length>1)return {text:'Which worker? '+matches.map(w=>w.display_name+' · '+w.trade).join('; '),records:[]};
+    const namedWorker=matches[0];
     const wages = await scopedRows(p, allSites, listWages);
     const workerWages = namedWorker ? wages.filter(r => r.worker_user_id === namedWorker.user_id) : wages;
     const rows = workerWages.filter(r => { const bounds = wagePeriodBounds(r.period); return bounds && bounds.to >= period.from && bounds.from <= period.to; }).filter(r=>!outstandingWorkersOnly(text)||BigInt(r.balance_paise)>0n);
@@ -56,7 +69,7 @@ export async function financialRead(p: Principal, text: string, allSites = false
 
     // Explain proposed/pending wage allocations dynamically for any worker and amount
     const amountMatch = /₹\s*(\d+(?:\.\d{1,2})?)|\b(\d+(?:\.\d{1,2})?)\s*(?:rupees?|rs\.?|inr)\b|(?:pay|paid|wage|allocation|amount|of)\s+₹?\s*(\d+(?:\.\d{1,2})?)/i.exec(text);
-    const mentionedPaise = amountMatch ? String(Math.round(Number(amountMatch[1] || amountMatch[2] || amountMatch[3]) * 100)) : null;
+    const mentionedPaise = amountMatch ? ((value:string)=>{const [whole,fraction='']=value.split('.');return (BigInt(whole)*100n+BigInt(fraction.padEnd(2,'0'))).toString();})(amountMatch[1]||amountMatch[2]||amountMatch[3]) : null;
     if (/proposed\s+(?:wage|allocation|amount)/i.test(text) && namedWorker) {
         const candidates=allocations.filter(a=>mentionedPaise?String(a.earned_paise)===mentionedPaise:['pending','needs_review','rejected'].includes(a.state));
         if(candidates.length>1)return {text:'More than one allocation matches. Specify its date or statement reference; no amount has changed.',records:candidates};

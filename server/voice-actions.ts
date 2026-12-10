@@ -1,3 +1,4 @@
+import {draftCandidates} from './draft-recoverability.ts';
 import {principalAtSite} from './sites.ts';
 import {z} from 'zod';
 import {transaction,type Principal} from './db.ts';
@@ -41,40 +42,20 @@ export async function replaceConversation(p:Principal,previousSessionId:string|n
  });
 }
 export async function recoverableConversations(p:Principal){return transaction(p,async db=>{
- const rows=(await db.query("SELECT id,context,updated_at FROM vb.conversation_sessions WHERE actor_id=$1 AND organization_id=$2 AND ($3::uuid IS NULL OR site_id IS NULL OR site_id=$3) AND facility_id IS NOT DISTINCT FROM $4 AND context->>'draftDisposition' IS DISTINCT FROM 'discard' AND (context->>'draftDisposition'='preserve' OR context ? 'operationContexts') ORDER BY updated_at DESC LIMIT 20",[p.id,p.organizationId,p.siteId,p.facilityId])).rows;
+ const rows=(await db.query("SELECT id,context,updated_at,expires_at FROM vb.conversation_sessions WHERE actor_id=$1 AND organization_id=$2 AND ($3::uuid IS NULL OR site_id IS NULL OR site_id=$3) AND facility_id IS NOT DISTINCT FROM $4 AND context->>'draftDisposition' IS DISTINCT FROM 'discard' AND (context->>'draftDisposition'='preserve' OR context ? 'operationContexts') ORDER BY updated_at DESC LIMIT 20",[p.id,p.organizationId,p.siteId,p.facilityId])).rows;
  const actionIds=[...new Set(rows.flatMap(r=>[r.context?.recoverableActionId,r.context?.pendingActionId,...Object.values(r.context?.operationContexts||{}).map((v:any)=>v?.pendingActionId)].filter((v):v is string=>typeof v==='string')))];
  const liveActions=actionIds.length?new Set((await db.query('SELECT id FROM vb.pending_actions WHERE id=ANY($1::uuid[]) AND actor_id=$2 AND consumed_at IS NULL AND cancelled_at IS NULL AND expires_at>now()',[actionIds,p.id])).rows.map((r:any)=>r.id)):new Set<string>();
- const out:{id:string;operation:string;updatedAt:string;summary?:string}[]=[];
- for(const row of rows){
-  const ctx=row.context||{};
-  const topAction=ctx.recoverableActionId||ctx.pendingActionId;
-  const topLive=!topAction||liveActions.has(topAction);
-  if(ctx.draftDisposition==='preserve'&&topLive&&((ctx.supplier&&!ctx.supplier.researchId)||ctx.proposal||ctx.attendancePending||liveActions.has(topAction))){
-   const req=ctx.supplier?.requirements;
-   const summary=req?[req.quantity,req.unit,req.material,req.siteName||req.location].filter(Boolean).join(' '):undefined;
-   out.push({id:row.id,operation:ctx.activeOperation||'request',updatedAt:row.updated_at,...(summary?{summary}:{})});
-  }
-  for(const [operation,sub] of Object.entries(ctx.operationContexts||{}) as [string,any][]){
-   const subAction=sub?.pendingActionId;
-   const subLive=!subAction||liveActions.has(subAction);
-   if(subLive&&((sub?.supplier&&!sub.supplier.researchId)||sub?.proposal||sub?.attendancePending||liveActions.has(subAction))){
-    const req=sub?.supplier?.requirements;
-    const summary=req?[req.quantity,req.unit,req.material,req.siteName||req.location].filter(Boolean).join(' '):undefined;
-    out.push({id:row.id,operation,updatedAt:row.updated_at,...(summary?{summary}:{})});
-   }
-  }
- }
- return out;
+ return rows.flatMap(row=>draftCandidates(row.context,liveActions,Date.now(),row.expires_at).map(c=>({id:row.id,operation:c.operation,updatedAt:row.updated_at,summary:[c.fields.supplier?.requirements?.quantity,c.fields.supplier?.requirements?.unit,c.fields.supplier?.requirements?.material].filter(Boolean).join(' ')})));
 });}
 export async function recoverConversation(p:Principal,sourceId:string,operation?:string,targetSessionId?:string){return transaction(p,async db=>{
- const source=(await db.query('SELECT context FROM vb.conversation_sessions WHERE id=$1 AND actor_id=$2 AND organization_id=$3 AND ($4::uuid IS NULL OR site_id IS NULL OR site_id=$4) AND facility_id IS NOT DISTINCT FROM $5 FOR UPDATE',[sourceId,p.id,p.organizationId,p.siteId,p.facilityId])).rows[0];
+ const source=(await db.query('SELECT context,expires_at FROM vb.conversation_sessions WHERE id=$1 AND actor_id=$2 AND organization_id=$3 AND ($4::uuid IS NULL OR site_id IS NULL OR site_id=$4) AND facility_id IS NOT DISTINCT FROM $5 FOR UPDATE',[sourceId,p.id,p.organizationId,p.siteId,p.facilityId])).rows[0];
  requireCondition(source&&source.context.draftDisposition!=='discard',404,'DRAFT_NOT_FOUND','This saved request is unavailable.');
- const saved=operation&&source.context.operationContexts?.[operation]||source.context.draftDisposition==='preserve'&&source.context;
+ const saved=source.context.draftDisposition==='preserve'&&(!operation||operation===source.context.activeOperation)?source.context:operation&&source.context.operationContexts?.[operation];
  requireCondition(saved,404,'DRAFT_NOT_FOUND','This saved request is unavailable.');
  const {pendingActionId,pendingBinding,eligibleActionIds,archivedAt,draftDisposition,recoverableActionId,operationContexts,...fields}=saved;
  const actionId=recoverableActionId||pendingActionId;
  const draft=actionId?(await db.query('SELECT * FROM vb.pending_actions WHERE id=$1 AND actor_id=$2 AND consumed_at IS NULL AND cancelled_at IS NULL AND expires_at>now()',[actionId,p.id])).rows[0]:null;
- requireCondition((!actionId||draft)&&(draft||fields.supplier&&!fields.supplier.researchId||fields.proposal||fields.attendancePending),404,'DRAFT_NOT_FOUND','This saved draft has already been completed or expired.');
+ requireCondition(draftCandidates(source.context,new Set(draft?[draft.id]:[]),Date.now(),source.expires_at).some(c=>c.fields===saved),404,'DRAFT_NOT_FOUND','This saved draft has already been completed or expired.');
  const target=targetSessionId?(await db.query('SELECT context FROM vb.conversation_sessions WHERE id=$1 AND actor_id=$2 AND organization_id=$3 AND site_id IS NOT DISTINCT FROM $4 AND facility_id IS NOT DISTINCT FROM $5 AND expires_at>now() FOR UPDATE',[targetSessionId,p.id,p.organizationId,p.siteId,p.facilityId])).rows[0]:null;
  requireCondition(!targetSessionId||target,404,'SESSION_NOT_FOUND','This conversation is unavailable.');
  const context={...fields,proposal:draft?undefined:fields.proposal,activeOperation:operation||fields.activeOperation,originSiteId:p.siteId,turnGeneration:target?.context?.turnGeneration||0,messages:target?.context?.messages||[]};

@@ -1,0 +1,4 @@
+import {AsyncLocalStorage} from 'node:async_hooks';
+const context=new AsyncLocalStorage<{requestId:string;stages:Record<string,{calls:number;ms:number}>}>();
+export async function timed<T>(stage:string,work:()=>Promise<T>):Promise<T>{const start=performance.now();try{return await work();}finally{const current=context.getStore();if(current){const value=current.stages[stage]||{calls:0,ms:0};value.calls++;value.ms+=Math.round(performance.now()-start);current.stages[stage]=value;}}}
+export async function traced<T>(requestId:string,work:()=>Promise<T>){return context.run({requestId,stages:{}},async()=>{const start=performance.now();try{return await work();}finally{if(process.env.VB_TRACE_REQUESTS==='true')console.log(JSON.stringify({component:'request_timing',requestId,totalMs:Math.round(performance.now()-start),stages:context.getStore()!.stages}));}});}

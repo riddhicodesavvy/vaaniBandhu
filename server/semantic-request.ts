@@ -1,0 +1,37 @@
+import {z} from 'zod';
+import {operationalText} from './speech-language.ts';
+export const semanticRequestSchema=z.object({
+ operation:z.enum(['headcount','attendance_current','attendance_pending','earnings','wage_rates','tasks','availability','procurement','clarify']),
+ mode:z.enum(['read','mutation','clarify']),scope:z.enum(['current','all_authorized']),
+ workerReferences:z.array(z.string().max(160)).max(10),siteReferences:z.array(z.string().max(200)).max(10),
+ dateExpression:z.string().max(160).nullable(),timeExpression:z.string().max(80).nullable(),
+ quantities:z.array(z.object({value:z.string().regex(/^\d+(?:\.\d+)?$/),unit:z.string().max(40)}).strict()).max(10),
+ wageAmount:z.string().regex(/^\d+(?:\.\d{1,2})?$/).nullable(),trade:z.string().max(80).nullable(),
+ conversationReference:z.enum(['new','continue','correct']),missing:z.array(z.string().max(80)).max(10),requiresConfirmation:z.boolean()
+ ,actionType:z.enum(['create_task','revise_task','cancel_task']).nullable().optional(),instructions:z.string().max(2000).nullable().optional(),deadlineExpression:z.string().max(160).nullable().optional()
+}).strict();
+export type SemanticRequest=z.infer<typeof semanticRequestSchema>;
+export function deterministicRequest(input:string):SemanticRequest|null{
+ const t=operationalText(input).normalize('NFKC').toLowerCase();
+ const mutation=/\b(?:assign|approve|reject|set|change|record|start|finish|cancel|buy|send)\b|स्वीकृत|बदल|सौंप|অনুমোদন|বরাদ্দ|அங்கீகரி|ஒதுக்கு/iu.test(t);
+ if(mutation)return null;
+ const scope=/\b(?:all|both|every|across)\b.*\bsites?\b|सभी.*साइट|সব.*সাইট|அனைத்து.*தள/iu.test(t)?'all_authorized':'current';
+ const today=/\btoday\b|\baaj\b|\bajke\b|\bindru\b|आज|আজ|இன்ற/iu.test(t),wage=/earn|wages?|salary|kamai|kamaaya|kamaya|sambalam|kooli|taka|कमाई|कमाया|मजदूरी|वेतन|উপার্জন|আয়|মজুরি|ஊதிய|சம்பளம்|சம்பாதி/iu.test(t);
+ const rate=/\brates?\b|दर|হার|விகித/iu.test(t),attendance=/attendance|हाजिरी|उपस्थिति|হাজিরা|வருகை/iu.test(t);
+ const pending=attendance&&/verificat|needs?\s+(?:review|verif)|awaiting|pending|सत्यापन|जाँच|যাচাই|சரிபார்ப்ப/iu.test(t);
+ const count=/head\s*count|\bcount\b|how\s+(?:many|big|large)|number\s+of|total\s+(?:staff|employees|workers|crew)|कितने|कितना|कुल|কতজন|মোট|எத்தனை|மொத்த|kitne|kotojon|ethanai/iu.test(t)&&/workers?|employees?|staff|people|crew|team|headcount|workforce|painters?|electricians?|masons?|carpenters?|कर्मचारी|मजदूर|श्रमिक|কর্মী|শ্রমিক|தொழிலாள|ஊழியர்|mazdoor|shramik/iu.test(t);
+ const operation=pending?'attendance_pending':rate&&(wage||/hourly|pay|per\s+hour|घंट|ঘণ্ট|மணி/iu.test(t))?'wage_rates':wage&&today?'earnings':count&&!/present|available|working|scheduled|on\s+leave|उपस्थित|উপস্থিত|வருகை/iu.test(t)?'headcount':null;
+ if(!operation)return null;
+ return semanticRequestSchema.parse({operation,mode:'read',scope,workerReferences:[],siteReferences:[],dateExpression:today?'today':null,timeExpression:null,quantities:[],wageAmount:null,trade:/\b(painter|electrician|mason|carpenter)s?\b/i.exec(t)?.[1]||(/पेंटर|রংমিস্ত্রি|வண்ணக்காரர்/iu.test(t)?'painter':/मिस्त्री|রাজমিস্ত্রি|கொத்தனார்/iu.test(t)?'mason':/बढ़ई|কাঠমিস্ত্রি|தச்சர்/iu.test(t)?'carpenter':/इलेक्ट्रीशियन|ইলেকট্রিশিয়ান|மின்பணியாளர்/iu.test(t)?'electrician':null),conversationReference:'new',missing:[],requiresConfirmation:false});
+}
+/** Semantic output proposes fields only; existing business schemas resolve and preview. */
+export function semanticPreparation(request:SemanticRequest,source:string){
+ if(request.mode!=='mutation'||!request.actionType)return null;
+ const instruction=request.instructions&&source.includes(request.instructions)?request.instructions:undefined;
+ return {contextMode:request.conversationReference,...(request.workerReferences.length===1?{workerQuery:request.workerReferences[0]}:{}),...(request.siteReferences.length===1?{siteQuery:request.siteReferences[0]}:{}),...(instruction?{instructions:instruction,title:instruction.slice(0,100)}:{}),...(request.dateExpression?{startExpression:[request.dateExpression,request.timeExpression].filter(Boolean).join(' ')}:{}),...(request.deadlineExpression?{endExpression:request.deadlineExpression}:{})};
+}
+export function canonicalRead(request:SemanticRequest,original:string){
+ if(request.mode!=='read')return null;
+ const prefix={headcount:'How many workers are in my team?',attendance_pending:'Who needs attendance verification?',wage_rates:'Show wage rates.',earnings:"What are today's earnings?",attendance_current:'Who is working today?',tasks:'Show tasks.',availability:'Which workers are available?',procurement:'',clarify:''}[request.operation];
+ return prefix?[prefix,request.trade,original,...request.workerReferences,...request.siteReferences,request.dateExpression,request.timeExpression].filter(Boolean).join(' '):null;
+}

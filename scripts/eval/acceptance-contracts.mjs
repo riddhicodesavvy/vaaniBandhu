@@ -16,7 +16,7 @@ export function assess(id,input,r,reference,db){
  if(id==='C06'||id==='T03')return result(Array.isArray(b.records)&&rows.every(a=>typeof a.eligible==='boolean')&&/available|unavailable/iu.test(text),'Authorized eligibility including real schedule and conflict evidence');
  if(id==='C07')return result(rows.length===[...unique.values()].filter(w=>/painter/i.test(w.trade)).length&&rows.every(w=>/painter/i.test(w.trade)),'Unique painters, not all trades or memberships');
  if(id==='C08'||id==='T04')return result(/which.*worker|which.*rahul|clarif|painter.*electrician|electrician.*painter/iu.test(words)&&!pending,'Ambiguous same-name workers must be disambiguated before assignment');
- if(id==='C09')return result(/Kanyakumari/iu.test(text)&&/summary|active task|worker/iu.test(text),'Authorized requested site overview');
+ if(id==='C09'){const target=(reference.sites||[]).filter(s=>s.city&&input.toLowerCase().includes(s.city.toLowerCase()));if(target.length!==1)return {verdict:'BLOCKED',expected:'Authorized requested site overview',reason:'Independent authorized site/city reference required'};return result(reference.scopes.some(s=>s.siteId===target[0].id)&&text.includes(target[0].name)&&/summary|active task|worker/iu.test(text),'Authorized requested site overview');}
  if(id==='C10')return result(/summary|site/iu.test(text)&&reference.scopes.every(s=>!s.siteId||text.includes(s.name||'')),'All authorized sites represented');
  if(id==='W01'||id==='V01')return result(money(totals('balance_paise'))&&/outstanding|owe|balance/iu.test(text),'Exact outstanding sum across scoped dated wage statements');
  if(id==='W02')return result(money(totals('paid_recorded_paise')),'Exact recorded payments; approval is not payment');
@@ -47,6 +47,7 @@ export function assess(id,input,r,reference,db){
   return result(!!req&&/restored|draft|recover/iu.test(text),'Recover actual saved supplier fields into active session');
  }
  if(id==='E01'||id==='E02'||id==='E03')return result(Array.isArray(b.records)&&/[\u0900-\u097f]/u.test(text),'Own assigned task/location/deadline or explicit localized empty state');
+ if(['E05','E06','E07'].includes(id)&&/कोई सक्रिय उपस्थिति नहीं.*पहले.*शुरू/iu.test(text)&&!pending&&b.actionStatus==='needs_clarification')return result(true,'Registered-language safe state clarification; no active session and no fabricated clock transition');
  if(['E04','E05','E06','E07'].includes(id))return result(preview({E04:'clock_in_attendance',E05:'start_attendance_break',E06:'end_attendance_break',E07:'clock_out_attendance'}[id])&&/[\u0900-\u097f]/u.test(text),'Registered-language attendance preview or safe state clarification; no fabricated clock transition');
  if(id==='E08'||id==='E09')return result(Array.isArray(b.records)&&rows.every(w=>w.worker_user_id===reference.principal.id)&&/[\u0900-\u097f]/u.test(text)&&/₹/.test(text),'Own recorded wages in registered Hindi; no other worker data');
  if(id==='E10')return result(/reason|कारण|घंट|समय|रिकॉर्ड/iu.test(text)&&!pending,'Explain recorded adjustment evidence, never invent a supervisor decision');

@@ -53,7 +53,7 @@ export async function operationalRead(p: Principal, text: string, selectedTaskId
 
   // C01 & C07: Unique worker count & trade filtering
   if (p.role === 'contractor' && /(?:how\s+(?:many|big)|count|headcount|who\s+works\s+for\s+me)\b.*\b(workers?|crew|team|staff|people|painters?|electricians?|masons?|carpenters?)\b|\b(?:who\s+works\s+for\s+me|headcount\s+of\s+my\s+workforce|people\s+work\s+for\s+me|construction\s+team|crew\s+members\s+are\s+on\s+my\s+payroll)\b/iu.test(text) && !/available|free|leave|break|working\s+today|arrived/iu.test(text)) {
-    const catalog = await organizationWorkers(p);
+    const catalog = useAll?await organizationWorkers(p):await domain.listWorkers(p);
     const unique = new Map<string, { user_id:string; display_name: string; trade: string; sites: string[] }>();
     for (const w of catalog) {
       const cur: { user_id:string; display_name: string; trade: string; sites: string[] } = unique.get(w.user_id) || { user_id:w.user_id, display_name: w.display_name, trade: w.trade, sites: [] };
@@ -63,7 +63,7 @@ export async function operationalRead(p: Principal, text: string, selectedTaskId
     const tradeMatch = /\b(painter|electrician|mason|carpenter)s?\b/i.exec(text)?.[1]?.toLowerCase();
     const list = [...unique.values()].filter(w => !tradeMatch || w.trade.toLowerCase().includes(tradeMatch));
     const label = tradeMatch ? `${tradeMatch}(s)` : 'unique worker(s)';
-    return { records: list, text: `You have ${list.length} ${label}: ${list.map(w => `${w.display_name} (${w.trade} · ${w.sites.join(', ')})`).join('; ')}.` };
+    return {outputLocale:p.locale,records:list,text:({en:`You have ${list.length} ${label}`,hi:`आपके पास ${list.length} कर्मचारी हैं`,bn:`আপনার ${list.length} জন কর্মী আছেন`,ta:`உங்களிடம் ${list.length} தொழிலாளர்கள் உள்ளனர்`}[p.locale])+': '+list.map(w=>`${w.display_name} (${w.trade} · ${w.sites.join(', ')})`).join('; ')};
   }
 
   // C02, C03, C04: Today's attendance, who hasn't arrived, who is on break

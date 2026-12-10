@@ -1,3 +1,4 @@
+import {speechIsDeferred} from './deferred-speech.ts';
 import {validateRecognizedSpeech} from './speech-language.ts';
 import {reserveProvider} from './provider-budget.ts';
 import fs from 'node:fs/promises';
@@ -58,6 +59,7 @@ export async function transcribeDetected(bytes:Buffer,_registeredLocale:Locale){
 }
 export async function transcribe(bytes:Buffer,locale:Locale){return (await transcribeDetected(bytes,locale)).text;}
 export async function synthesize(p:Principal,text:string,locale:Locale,codec:'wav'|'opus'='wav',bindings:AudioBinding[]=[]):Promise<string|null>{
+ if(speechIsDeferred())return null;
  // Provider calls and local-model inference share the same strict disabled gates.
  const verifiedBindings=z.array(z.object({taskId:z.uuid(),taskRevisionId:z.uuid()}).strict()).max(100).parse(bindings);
  try{
