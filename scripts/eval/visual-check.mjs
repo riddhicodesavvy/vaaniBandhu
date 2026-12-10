@@ -1,88 +1,26 @@
 import fs from 'node:fs';
-import { chromium } from 'playwright';
-
-const BASE_URL = 'http://127.0.0.1:5173';
-const VIEWPORTS = [
-  { name: '360x800', width: 360, height: 800 },
-  { name: '390x844', width: 390, height: 844 },
-  { name: '768x1024', width: 768, height: 1024 },
-  { name: '1024x768', width: 1024, height: 768 },
-  { name: '1440x900', width: 1440, height: 900 },
-  { name: '1920x1080', width: 1920, height: 1080 },
-];
-
-const ACCOUNTS = JSON.parse(fs.readFileSync('.secrets/manual-demo-accounts.json', 'utf8')).accounts;
-fs.mkdirSync('artifacts/visual', { recursive: true });
-
-async function signIn(page, account) {
-  await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
-  await page.getByLabel(/email/i).fill(account.email);
-  await page.getByLabel(/password/i).fill(account.password);
-  await page.getByRole('button', { name: /sign in|log in/i }).click();
-  await page.waitForFunction(() => !document.querySelector('input[type="password"]'), { timeout: 15000 });
-  await page.waitForFunction(() => !document.body.innerText.includes('Loading your workspace'), { timeout: 15000 });
-  await page.waitForTimeout(300);
-}
-
-async function main() {
-  const browser = await chromium.launch();
-  const report = [];
-  try {
-    const ananya = ACCOUNTS.find((a) => a.key === 'ananya' || a.role === 'contractor');
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-    const page = await context.newPage();
-    const errors = [];
-    page.on('pageerror', (e) => errors.push(e.message));
-    await signIn(page, ananya);
-
-    const routes = ['#voice', '#home', '#operations', '#wages', '#workforce', '#procurement', '#account'];
-    for (const vp of VIEWPORTS) {
-      await page.setViewportSize({ width: vp.width, height: vp.height });
-      for (const route of routes) {
-        await page.evaluate((h) => { window.location.hash = h; }, route);
-        await page.waitForTimeout(300);
-        await page.waitForFunction(() => !document.body.innerText.includes('Loading your workspace'), { timeout: 10000 }).catch(() => {});
-        const metrics = await page.evaluate(() => ({
-          scrollWidth: document.documentElement.scrollWidth,
-          innerWidth: window.innerWidth,
-          overflow: document.documentElement.scrollWidth > window.innerWidth + 2,
-          textLen: document.body.innerText.trim().length,
-        }));
-        report.push({ account: ananya.key, viewport: vp.name, route, ...metrics });
-        if ((vp.name === '360x800' || vp.name === '1440x900') && ['#voice', '#wages', '#operations'].includes(route)) {
-          await page.screenshot({ path: `artifacts/visual/${ananya.key}-${vp.name}-${route.slice(1)}.png`, fullPage: false });
-        }
-      }
-    }
-    await context.close();
-
-    // Check multilingual worker & hospital accounts at 390x844 and 1440x900
-    for (const key of ['rahul_sharma', 'bijoy', 'kavya', 'lotus']) {
-      const acc = ACCOUNTS.find((a) => a.key === key);
-      if (!acc) continue;
-      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
-      const p = await ctx.newPage();
-      await signIn(p, acc);
-      await p.waitForTimeout(400);
-      const m = await p.evaluate(() => ({
-        scrollWidth: document.documentElement.scrollWidth,
-        innerWidth: window.innerWidth,
-        overflow: document.documentElement.scrollWidth > window.innerWidth + 2,
-        textLen: document.body.innerText.trim().length,
-      }));
-      report.push({ account: acc.key, viewport: '390x844', route: '#voice', ...m });
-      await p.screenshot({ path: `artifacts/visual/${acc.key}-390x844.png`, fullPage: false });
-      await ctx.close();
-    }
-
-    const overflows = report.filter((r) => r.overflow);
-    console.log(`VISUAL_CHECKS=${report.length} OVERFLOWS=${overflows.length} PAGE_ERRORS=${errors.length}`);
-    if (overflows.length) console.log('OVERFLOW_DETAILS:', JSON.stringify(overflows));
-    if (errors.length) console.log('PAGE_ERRORS_DETAIL:', JSON.stringify(errors));
-    fs.writeFileSync('artifacts/visual/report.json', JSON.stringify({ report, errors }, null, 2));
-  } finally {
-    await browser.close();
-  }
-}
-
-main().catch((e) => { console.error(e); process.exit(1); });
+import {chromium} from 'playwright';
+const root='artifacts/recovery-20261210/visual';fs.mkdirSync(root,{recursive:true});
+const accounts=JSON.parse(fs.readFileSync('.secrets/manual-demo-accounts.json','utf8')).accounts;
+const viewports=[[1440,900],[1366,768],[390,844],[360,800],[320,800]];
+const report={createdAt:new Date().toISOString(),checks:[],errors:[]};
+const browser=await chromium.launch();
+try{for(const account of accounts){
+ const ctx=await browser.newContext();const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ let loginError=null;
+ try{await page.goto('http://127.0.0.1:5173',{waitUntil:'domcontentloaded'});await page.getByLabel('Email',{exact:true}).fill(account.email);await page.getByLabel('Password',{exact:true}).fill(account.password);await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.locator('.voice-workspace h1').waitFor({timeout:30000});}
+ catch(e){loginError=String(e.message).split('\n')[0];}
+ const routes=account.role==='contractor'?['home','wages','workforce','account','history']:account.role==='worker'?['home','wages','account','history']:['home','account','history'];
+ for(const [width,height]of viewports)for(const route of routes){
+  await page.setViewportSize({width,height});const started=Date.now();
+  let error=loginError;
+  if(!error){try{await page.evaluate(h=>location.hash=h,'#'+route);await page.waitForFunction(()=>!/(Loading your workspace|Loading…|Loading\.\.\.)/.test(document.body.innerText),{timeout:15000});await page.waitForTimeout(250);}catch(e){error=String(e.message).split('\n')[0];}}
+  const metrics=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth+2,scrollWidth:document.documentElement.scrollWidth,innerWidth,text:document.body.innerText.slice(0,700),loaded:!document.querySelector('input[type=password]')&&!/Loading your workspace/.test(document.body.innerText)}));
+  const file=root+'/'+account.key+'-'+width+'x'+height+'-'+route+'.png';
+  await page.screenshot({path:file,fullPage:false});
+  report.checks.push({account:account.key,role:account.role,viewport:width+'x'+height,route,...metrics,error,errors:[...errors],screenshot:file,latencyMs:Date.now()-started,verdict:error||!metrics.loaded?'BLOCKED':metrics.overflow||errors.length?'FAIL':'PASS'});
+  fs.writeFileSync(root+'/report.json',JSON.stringify(report,null,2));
+ }
+ console.log(account.key+' '+(loginError?'BLOCKED login':'captured'));await ctx.close();
+}}finally{await browser.close();}
+console.log(JSON.stringify({checks:report.checks.length,passed:report.checks.filter(c=>c.verdict==='PASS').length,failed:report.checks.filter(c=>c.verdict==='FAIL').length,blocked:report.checks.filter(c=>c.verdict==='BLOCKED').length}));

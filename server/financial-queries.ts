@@ -1,3 +1,4 @@
+import {wageDisagreement} from './financial-intent.ts';
 import { attendanceData } from './attendance-wages.ts';
 import { formatDuration } from '../web/src/services/duration.ts';
 import { periodBounds as wagePeriodBounds } from '../web/src/services/wage-period.ts';
@@ -8,7 +9,7 @@ import { listAllocations } from './leave-wages.ts';
 import { scopedRows } from './scoped-read.ts';
 import { formatPaise } from '../web/src/services/money.ts';
 
-export const financialQuestion = (text: string) => /wages?|earnings?|salary|pay\s+rates?|hourly\s+rates?|attendance|\bowe\b|\bpaid\b|earn(?:ed)?|\bcost\b|proposed\s+(?:wage|allocation|amount)|payment\s+(?:reason|of)|why\s+did\s+i\s+pay|payable|pending\s+dues|remaining\s+balance|\b(?:paisa|paise|taka|sambalam|kooli|mazdoori|beton|kamai|varanum)\b|baki\s+(?:hai|ache)|पैसे|पैसा|बकाया|भुगतान|कमाई|खर्च|वेतन|मजदूरी|उपस्थिति|हाजिरी|টাকা|পাওনা|হাজিরা|মজুরি|উপার্জন|பணம்|ஊதிய|வருகை/iu.test(text) && !/(?:overview|summary|summarize|summarise|what\s+is\s+happening|snapshot)\b/iu.test(text) && !/\b(?:update|change|approve|pay\s+now|set|edit|report|record|verify|mark|clock\s*(?:in|out)|start\s+today|finish\s+today)\b|बदल|बढ़ा|दर्ज|स्वीकृत|অনুমোদন|নথিভুক্ত|பதிவு|அங்கீகரி|dispute|incorrect|विवाद|गलत|ভুল|புகா/iu.test(text);
+export const financialQuestion = (text: string) => !wageDisagreement(text) && /wages?|earnings?|salary|pay\s+rates?|hourly\s+rates?|attendance|\bowe\b|\bpaid\b|earn(?:ed)?|\bcost\b|proposed\s+(?:wage|allocation|amount)|payment\s+(?:reason|of)|why\s+did\s+i\s+pay|payable|pending\s+dues|remaining\s+balance|\b(?:paisa|paise|taka|sambalam|kooli|mazdoori|beton|kamai|varanum)\b|baki\s+(?:hai|ache)|पैसे|पैसा|बकाया|भुगतान|कमाई|खर्च|वेतन|मजदूरी|उपस्थिति|हाजिरी|টাকা|পাওনা|হাজিরা|মজুরি|উপার্জন|பணம்|ஊதிய|வருகை/iu.test(text) && !/(?:overview|summary|summarize|summarise|what\s+is\s+happening|snapshot)\b/iu.test(text) && !/\b(?:update|change|approve|pay\s+now|set|edit|report|record|verify|mark|clock\s*(?:in|out)|start\s+today|finish\s+today)\b|बदल|बढ़ा|दर्ज|स्वीकृत|অনুমোদন|নথিভুক্ত|பதிவு|அங்கீகரி|dispute|incorrect|विवाद|गलत|ভুল|புகா/iu.test(text);
 
 const MONTHS: Record<string, string> = { jan: '01', january: '01', feb: '02', february: '02', mar: '03', march: '03', apr: '04', april: '04', may: '05', jun: '06', june: '06', jul: '07', july: '07', aug: '08', august: '08', sep: '09', september: '09', oct: '10', october: '10', nov: '11', november: '11', dec: '12', december: '12' };
 
@@ -29,7 +30,7 @@ export { periodBounds as wagePeriodBounds } from '../web/src/services/wage-perio
 
 export async function financialRead(p: Principal, text: string, allSites = false) {
     const zone = p.timezone || 'Asia/Kolkata', today = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-    const period = financialPeriod(text, zone), attendance = /attendance|उपस्थिति|हाजिरी|হাজিরা|வருகை/iu.test(text) && !/\b(?:cost|owe|paid|1\.77|850)\b/i.test(text), scope = allSites ? 'authorized sites' : p.name, range = period.from === '0000-01-01' ? 'all recorded periods' : period.from + ' to ' + period.to;
+    const period = financialPeriod(text, zone), attendance = /attendance|उपस्थिति|हाजिरी|হাজিরা|வருகை/iu.test(text) && !/\b(?:cost|owe|paid|earn|wage|salary|payment)\b/i.test(text), scope = allSites ? 'authorized sites' : p.name, range = period.from === '0000-01-01' ? 'all recorded periods' : period.from + ' to ' + period.to;
     const isTodayQuery = period.from === today && period.to === today;
     if (attendance) {
         const rows = await scopedRows(p, allSites, async at => (await workforceData(at)).attendance), filtered = rows.filter(r => String(r.work_date).slice(0, 10) >= period.from && String(r.work_date).slice(0, 10) <= period.to);
@@ -53,16 +54,18 @@ export async function financialRead(p: Principal, text: string, allSites = false
     const amountMatch = /₹\s*(\d+(?:\.\d{1,2})?)|\b(\d+(?:\.\d{1,2})?)\s*(?:rupees?|rs\.?|inr)\b|(?:pay|paid|wage|allocation|amount|of)\s+₹?\s*(\d+(?:\.\d{1,2})?)/i.exec(text);
     const mentionedPaise = amountMatch ? String(Math.round(Number(amountMatch[1] || amountMatch[2] || amountMatch[3]) * 100)) : null;
     if (/proposed\s+(?:wage|allocation|amount)/i.test(text) && namedWorker) {
-        const legacy = (mentionedPaise ? workerAllocs.find(a => String(a.earned_paise) === mentionedPaise) : null) || workerAllocs.find(a => ['pending', 'needs_review', 'rejected'].includes(a.state)) || workerAllocs[0];
-        const latestStmt = workerWages[0];
-        const legNote = legacy ? `Statement #${String(legacy.id).slice(0, 8).toUpperCase()} (${legacy.state}): ${legacy.adjustment_reason || `Calculated ${formatPaise(legacy.earned_paise, 'en-IN')} for ${formatDuration(legacy.payable_minutes || 0, 'en')}.`}` : `No pending proposed wage allocation remains for ${namedWorker.display_name}.`;
+        const candidates=allocations.filter(a=>mentionedPaise?String(a.earned_paise)===mentionedPaise:['pending','needs_review','rejected'].includes(a.state));
+        if(candidates.length>1)return {text:'More than one allocation matches. Specify its date or statement reference; no amount has changed.',records:candidates};
+        const legacy=candidates[0];
+        const latestStmt = rows.length===1?rows[0]:undefined;
+        const legNote = legacy ? `Statement #${String(legacy.id).slice(0, 8).toUpperCase()} (${legacy.state}): ${legacy.adjustment_reason || `Calculated ${legacy.earned_paise==null?'not yet determined':formatPaise(legacy.earned_paise, 'en-IN')} for ${formatDuration(legacy.payable_minutes || 0, 'en')}.`}` : `No pending proposed wage allocation remains for ${namedWorker.display_name}.`;
         const stmtNote = latestStmt ? ` ${namedWorker.display_name}'s statement (${latestStmt.period.replace(/\s*·\s*fictional\s+/i, ' · ')}): earned ${formatPaise(latestStmt.earned_paise, 'en-IN')}, recorded paid ${formatPaise(latestStmt.paid_recorded_paise, 'en-IN')}, outstanding ${formatPaise(latestStmt.balance_paise, 'en-IN')}.` : '';
         return { text: legNote + stmtNote, records: [...(legacy ? [legacy] : []), ...(latestStmt ? [latestStmt] : [])] };
     }
 
     // Specific worker + date or specific recorded payment/earned amount explanation
     if (namedWorker && (period.from !== '0000-01-01' || (mentionedPaise && /paid|pay|payment|earn|owe|balance/i.test(text)))) {
-        const matched = rows.length ? rows : workerWages.filter(w => mentionedPaise && (String(w.paid_recorded_paise) === mentionedPaise || String(w.earned_paise) === mentionedPaise || String(w.balance_paise) === mentionedPaise));
+        const matched = mentionedPaise ? rows.filter(w => (String(w.paid_recorded_paise) === mentionedPaise || String(w.earned_paise) === mentionedPaise || String(w.balance_paise) === mentionedPaise)) : rows;
         if (matched.length) {
             const summary = matched.map(w => `${namedWorker.display_name} (${w.period.replace(/\s*·\s*fictional\s+/i, ' · ')}): ${formatDuration(w.regular_minutes, 'en')} regular + ${formatDuration(w.overtime_minutes, 'en')} overtime at ${w.overtime_multiplier_bps / 10000}× (${formatPaise(w.rate_paise, 'en-IN')}/hr); earned ${formatPaise(w.earned_paise, 'en-IN')}; recorded paid ${formatPaise(w.paid_recorded_paise, 'en-IN')}; outstanding ${formatPaise(w.balance_paise, 'en-IN')}.`).join(' ');
             return { text: summary + ' Approval records payable wages; payment is recorded separately.', records: matched };

@@ -10,6 +10,7 @@ export function latestTurn(text:string){
  if(explicitCancel(text))return {mode:'cancel' as const};
  const normalized=operationalText(text);
  const delegated=delegatedSelection(text);
+ if(delegated&&!/^(?:(?:who|which|what|how|show|list)\b|कौन|कितन|কারা|কোন\s|யார்|எந்த)/iu.test(text.trim()))return {mode:'operation' as const,operation:'tasks' as const};
  const operation:Operation|undefined=/supplier|procurement|cement|sand\b|steel|bricks?|सीमेंट|खरीद|সিমেন্ট|সরবরাহকারী|சிமெண்ட்|வழங்குநர்/iu.test(text)?'procurement':
  /wage|salary|earn|payable|वेतन|मजदूरी|कमाई|মজুরি|উপার্জন|ஊதிய|சம்பளம்/iu.test(text)?'wages':
  /leave|छुट्टी|ছুটি|விடுப்பு/iu.test(text)&&!/\bleave\s+(?:the|it|that|this|those|these)\b/iu.test(text)?'leave':

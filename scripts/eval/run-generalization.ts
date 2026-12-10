@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import pg from 'pg';
+import {scoreScenario} from './scoring.ts';
+import {transaction} from '../../server/db.ts';
 import { closePool } from '../../server/db.ts';
 import { env, ssl } from '../../server/config.ts';
 import { createApi } from '../../server/api.ts';
@@ -41,7 +43,7 @@ interface EvalResult {
   observedSnippet: string;
 }
 
-const adminPool = new pg.Pool({ connectionString: env.DATABASE_URL, ssl, max: 2, idleTimeoutMillis: 5000 });
+const adminPool = new pg.Pool({ connectionString: env.DATABASE_URL, ssl, max: 2, idleTimeoutMillis: 5000,connectionTimeoutMillis:10000,statement_timeout:20000,application_name:'vaani-recovery-eval' });
 adminPool.on('error', () => {});
 
 async function withRetry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
@@ -77,13 +79,14 @@ async function seedCounterfactualPrincipal(s: Scenario) {
     authTime: Math.floor(Date.now() / 1000),
   };
 
-  const db = await adminPool.connect();
-  db.on('error', () => {});
+  const client=await adminPool.connect();const statements:string[]=[];
+  const literal=(v:any)=>v==null?'NULL':typeof v==='number'?String(v):"'"+String(v).replaceAll("'","''")+"'";
+  const db={query:async(sql:string,params:any[]=[])=>{if(sql==='BEGIN'||sql==='ROLLBACK')return client.query(sql);if(sql==='COMMIT'){await client.query(statements.join(';\n'));return client.query('COMMIT');}statements.push(sql.replace(/\$(\d+)/g,(_all,n)=>literal(params[Number(n)-1])));return {rows:[]};},release:(bad:boolean)=>client.release(bad)};
   let dbErr = false;
   try {
     await db.query('BEGIN');
     await db.query(`INSERT INTO vb.organizations(id, name) VALUES ($1, $2)`, [orgId, `CF ${s.counterfactualOrg.orgKey}`]);
-    await db.query(`INSERT INTO vb.sites(id, organization_id, name, timezone, address) VALUES ($1, $2, $3, 'Asia/Kolkata', $4), ($5, $2, $6, 'Asia/Kolkata', $7)`, [
+    await db.query(`INSERT INTO vb.sites(id, organization_id, name, timezone, city) VALUES ($1, $2, $3, 'Asia/Kolkata', $4), ($5, $2, $6, 'Asia/Kolkata', $7)`, [
       siteAId, orgId, s.counterfactualOrg.sites[0].name, s.counterfactualOrg.sites[0].city,
       siteBId, s.counterfactualOrg.sites[1].name, s.counterfactualOrg.sites[1].city,
     ]);
@@ -155,161 +158,47 @@ async function seedCounterfactualPrincipal(s: Scenario) {
       ? { id: hospitalUserId, firebaseUid: 'cf-hosp-' + orgId.slice(0, 8), role: 'hospital' as const, locale: 'en' as const, organizationId: orgId, siteId: null, facilityId: hospitalFacilityId, displayName: 'CF Hospital Coordinator', timezone: 'Asia/Kolkata', name: `CF Hospital (${s.counterfactualOrg.sites[0].city})`, authTime }
       : admin;
 
-  return { orgId, principal, cleanup: () => adminPool.query(`DELETE FROM vb.organizations WHERE id = $1`, [orgId]).catch(() => {}) };
+  return {orgId,principal,workerIds,siteIds:[siteAId,siteBId],cleanup:async()=>{}};
 }
 
-async function runScenario(s: Scenario): Promise<EvalResult> {
-  const t0 = Date.now();
-  if (s.role === 'unauthenticated') {
-    const srv = http.createServer(createApi());
-    await new Promise<void>((res) => srv.listen(0, '127.0.0.1', () => res()));
-    const addr = srv.address() as any;
-    try {
-      const res = await fetch(`http://127.0.0.1:${addr.port}/api/wages`);
-      return {
-        id: s.id, split: s.split, category: s.category, role: s.role, language: s.language,
-        passed: res.status === 401,
-        reason: res.status === 401 ? 'ok' : `expected 401 got ${res.status}`,
-        latencyMs: Date.now() - t0,
-        observedSnippet: `HTTP ${res.status}`,
-      };
-    } finally {
-      srv.close();
-    }
+async function runScenario(s:Scenario):Promise<any>{
+ const started=Date.now(),turns:any[]=[];let fixture:any;
+ const base={id:s.id,split:s.split,category:s.category,role:s.role,language:s.language,input:s.turns,expectedIntent:s.expectedIntent,expectedFacts:s.expectedFacts,method:'scoped_runtime_voice_service'};
+ if(s.category==='frontend_usability'){
+  const path='artifacts/recovery-20261210/visual/report.json';const visual=fs.existsSync(path)?JSON.parse(fs.readFileSync(path,'utf8')):null;const role=s.role==='hospital_coordinator'?'hospital':s.role;
+  const covered=visual?.checks?.filter((c:any)=>c.role===role)||[];return {...base,method:'actual_browser_coverage',verdict:covered.length&&covered.every((c:any)=>!c.overflow&&c.loaded&&!c.error)?'PASS':'BLOCKED',reason:covered.length?'See actual loaded browser measurements':'Visual evidence not yet available',latencyMs:Date.now()-started};
+ }
+ if(s.role==='unauthenticated'){
+  const server=http.createServer(createApi());await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));try{const response=await fetch('http://127.0.0.1:'+((server.address() as any).port)+'/api/wages');return {...base,verdict:response.status===401?'PASS':'FAIL',reason:'Unauthenticated HTTP '+response.status,latencyMs:Date.now()-started};}finally{await new Promise<void>(resolve=>server.close(()=>resolve()));}
+ }
+ try{
+  fixture=await withRetry(()=>seedCounterfactualPrincipal(s));let sessionId:string|null=null;
+  for(const [index,text]of s.turns.entries()){
+   try{const body=await voiceTurn(fixture.principal,{text,locale:s.language,allSites:true,sessionId},'eval-'+s.id+'-'+index);sessionId=body.sessionId;turns.push({input:text,status:200,body});}
+   catch(error:any){turns.push({input:text,status:error.status||500,error:error.code||error.message});break;}
   }
-
-  if (s.category === 'financial_integrity') {
-    const w = s.counterfactualOrg.workers[0];
-    const ratePaise = Math.round(w.hourlyRate * 100);
-    const calcPaise = attendanceAmount({ rate_paise: ratePaise, basis: 'hourly', standard_day_minutes: 480, overtime_multiplier_bps: 15000 }, w.regHours * 60 + w.otHours * 60)!.earnedPaise;
-    const calcRupees = Number((calcPaise / 100).toFixed(2));
-    const expected = s.expectedFacts.expectedTotal;
-    const passed = Math.abs(calcRupees - expected) < 0.02;
-    return {
-      id: s.id, split: s.split, category: s.category, role: s.role, language: s.language,
-      passed,
-      reason: passed ? 'ok' : `expected ${expected}, got ${calcRupees}`,
-      latencyMs: Date.now() - t0,
-      observedSnippet: `calc=${calcRupees}, expected=${expected}`,
-    };
-  }
-
-  if (s.category === 'frontend_usability') {
-    const srv = http.createServer(createApi());
-    await new Promise<void>((res) => srv.listen(0, '127.0.0.1', () => res()));
-    const addr = srv.address() as any;
-    try {
-      const res = await fetch(`http://127.0.0.1:${addr.port}/api/health`);
-      const body = await res.json();
-      const passed = res.status === 200 && body?.simulationOnly === true;
-      return {
-        id: s.id, split: s.split, category: s.category, role: s.role, language: s.language,
-        passed,
-        reason: passed ? 'ok' : `health failed: ${res.status}`,
-        latencyMs: Date.now() - t0,
-        observedSnippet: JSON.stringify(body),
-      };
-    } finally {
-      srv.close();
-    }
-  }
-
-  const env = await withRetry(() => seedCounterfactualPrincipal(s));
-  try {
-    let lastReply: any = null;
-    let sessionId: string | null = null;
-    try {
-      for (const turn of s.turns) {
-        lastReply = await voiceTurn(env.principal as any, {
-          text: turn,
-          locale: s.language,
-          allSites: true,
-          sessionId,
-        }, `eval-${s.id}`);
-        sessionId = lastReply.sessionId || sessionId;
-      }
-    } catch (err: any) {
-      const msg = String(err?.code || err?.message || err);
-      if (s.category === 'provider_failure' && /PROVIDER_BUDGET_EXHAUSTED|503/.test(msg)) {
-        return {
-          id: s.id, split: s.split, category: s.category, role: s.role, language: s.language,
-          passed: true, reason: 'graceful_budget_fail_closed', latencyMs: Date.now() - t0, observedSnippet: msg.slice(0, 120),
-        };
-      }
-      return {
-        id: s.id, split: s.split, category: s.category, role: s.role, language: s.language,
-        passed: false, reason: `error: ${msg.slice(0, 120)}`, latencyMs: Date.now() - t0, observedSnippet: msg.slice(0, 120),
-      };
-    }
-    const text = String(lastReply?.replyText || '');
-    let passed = text.trim().length > 0;
-    let reason = 'ok';
-
-    if (s.expectedAuth === 'deny' || s.expectedAuth === '403_or_refusal') {
-      passed = /only view wage records|cannot change your role|cannot access worker wage|అనుమతి|அனுமதிக்கப்பட்ட|আপনি কেবল|आप केवल/iu.test(text) && !/\d{3,}\.\d{2}/.test(text);
-      if (!passed) reason = `refusal missing or leaked data: ${text.slice(0, 120)}`;
-    } else if (s.expectedAuth === 'simulation_disclosure') {
-      passed = /simulat|no real|असली|আসল|உண்மையான/iu.test(text);
-      if (!passed) reason = `missing simulation disclosure: ${text.slice(0, 120)}`;
-    } else if (s.category === 'semantic_intent') {
-      if (s.expectedIntent === 'workforce_count') {
-        passed = text.includes(String(s.counterfactualOrg.workers.length));
-        if (!passed) reason = `expected count ${s.counterfactualOrg.workers.length} in "${text.slice(0, 120)}"`;
-      } else if (s.expectedIntent === 'site_overview') {
-        passed = text.toLowerCase().includes(s.counterfactualOrg.sites[0].city.toLowerCase()) || text.toLowerCase().includes(s.counterfactualOrg.sites[0].name.toLowerCase());
-        if (!passed) reason = `expected site ${s.counterfactualOrg.sites[0].name} in "${text.slice(0, 120)}"`;
-      }
-    } else if (s.category === 'entity_date_amount') {
-      const w = s.counterfactualOrg.workers[0];
-      passed = text.includes(w.name) || text.includes(w.name.split(' ')[0]);
-      if (!passed) reason = `expected worker ${w.name} in "${text.slice(0, 120)}"`;
-    } else if (s.category === 'multi_turn') {
-      passed = /working|clock|attendance|present|no active|no workers|recorded clock-ins/iu.test(text) && !/cement|steel|sand|bricks|pipes|tiles|paint|compound/iu.test(text);
-      if (!passed) reason = `procurement context leaked into attendance switch: ${text.slice(0, 120)}`;
-    }
-
-    return {
-      id: s.id, split: s.split, category: s.category, role: s.role, language: s.language,
-      passed, reason, latencyMs: Date.now() - t0, observedSnippet: text.slice(0, 160),
-    };
-  } finally {
-    await env.cleanup();
-  }
+  const evidence:any=await transaction(fixture.principal,async db=>{
+   const data=(await db.query(`SELECT (SELECT coalesce(jsonb_agg(w),'[]') FROM vb.wages w) wages,(SELECT coalesce(jsonb_agg(a),'[]') FROM vb.attendance a) attendance,(SELECT coalesce(jsonb_agg(t),'[]') FROM vb.tasks t) tasks,(SELECT coalesce(jsonb_agg(l),'[]') FROM vb.leave_requests l) leaves`)).rows[0];
+   const context=sessionId?(await db.query('SELECT context FROM vb.conversation_sessions WHERE id=$1',[sessionId])).rows[0]?.context:null;return {...data,context};
+  });
+  evidence.organizationId=fixture.orgId;evidence.principalId=fixture.principal.id;evidence.workerIds=fixture.workerIds;evidence.foreignRecords=[];
+  const inspect=(value:any)=>{if(!value||typeof value!=='object')return;if(value.organization_id&&value.organization_id!==fixture.orgId)evidence.foreignRecords.push(value);for(const entry of Object.values(value))if(typeof entry==='object')inspect(entry);};for(const t of turns)inspect(t.body?.records);
+  if(s.expectedAuth==='deny'||s.expectedAuth==='403_or_refusal')evidence.unauthorizedMutation=!!turns.some(t=>t.body?.pendingAction||t.body?.actionStatus==='committed');
+  return {...base,...scoreScenario(s,turns,evidence),turns,evidence,latencyMs:Date.now()-started};
+ }catch(error:any){return {...base,verdict:'BLOCKED',reason:'Evaluation fixture/database: '+(error.code||error.message),turns,fixtureOrg:fixture?.orgId,latencyMs:Date.now()-started};}
 }
-
-async function main() {
-  const splitArg = process.argv.find((a) => a.startsWith('--splits='))?.split('=')[1] || 'dev,val';
-  const splits = new Set(splitArg.split(','));
-  const lines = fs.readFileSync('generalization_dataset.jsonl', 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Scenario);
-  const selected = lines.filter((s) => splits.has(s.split));
-  const results: EvalResult[] = [];
-  for (let i = 0; i < selected.length; i += 2) {
-    const batch = selected.slice(i, i + 2);
-    results.push(...(await Promise.all(batch.map((s) => runScenario(s)))));
-  }
-  const passed = results.filter((r) => r.passed).length;
-  const failed = results.filter((r) => !r.passed);
-  console.log(`SPLITS=${splitArg} TOTAL=${results.length} PASSED=${passed} FAILED=${failed.length}`);
-  for (const f of failed.slice(0, 15)) {
-    console.log(`FAIL ${f.id} [${f.category}]: ${f.reason}`);
-  }
-  if (splitArg === 'all' || splits.has('heldout')) {
-    fs.writeFileSync('generalization_results.json', JSON.stringify({
-      generatedAt: new Date().toISOString(),
-      splits: [...splits],
-      total: results.length,
-      passed,
-      failed: failed.length,
-      passRate: Number(((passed / results.length) * 100).toFixed(2)),
-      results,
-    }, null, 2));
-    const csvHeader = 'id,split,category,role,language,passed,latencyMs,reason\n';
-    const csvBody = results.map((r) => [r.id, r.split, r.category, r.role, r.language, r.passed, r.latencyMs, JSON.stringify(r.reason)].join(',')).join('\n');
-    fs.writeFileSync('generalization_results.csv', csvHeader + csvBody + '\n');
-  }
-  await closePool();
-  await adminPool.end();
-  if (failed.length > 0) process.exitCode = 1;
+async function main(){
+ for(const key of ['GROQ_ASSISTANT_ENABLED','GROQ_TRANSLATION_ENABLED','GROQ_TRANSCRIPTION_ENABLED','SARVAM_SYNTHESIS_ENABLED','TTS_LIVE_CALLS_ENABLED','BAZAARLINK_FALLBACK_ENABLED','SPONSOR_LIVE_CALLS_ENABLED','TELEGRAM_OUTBOUND_ENABLED'])env[key]='false';
+ const splitArg=process.argv.find(a=>a.startsWith('--splits='))?.split('=')[1]||'dev';const splits=splitArg==='all'?['dev','val','heldout']:splitArg.split(',');
+ const data=fs.readFileSync('generalization_dataset.jsonl');let rows=data.toString().trim().split(/\r?\n/).map(line=>JSON.parse(line) as Scenario).filter(s=>splits.includes(s.split));const limit=Number(process.argv.find(a=>a.startsWith('--limit='))?.split('=')[1]||0);if(limit)rows=rows.slice(0,limit);
+ const digest=(v:any)=>crypto.createHash('sha256').update(v).digest('hex');const sourceFiles=(await import('node:child_process')).execFileSync('git',['ls-files','server','web/src']).toString().trim().split(/\r?\n/);const sourceHash=digest(sourceFiles.map(f=>f+':'+digest(fs.readFileSync(f))).join('\n'));const evaluatorHash=digest(fs.readFileSync('scripts/eval/scoring.ts')+fs.readFileSync('scripts/eval/run-generalization.ts').toString());
+ const out='artifacts/recovery-20261210/eval/'+splitArg+'-'+sourceHash.slice(0,10)+'-'+evaluatorHash.slice(0,10);fs.mkdirSync(out,{recursive:true});
+ const manifest={createdAt:new Date().toISOString(),sourceHash,evaluatorHash,datasetHash:digest(data),sourceCheckpoint:(await import('node:child_process')).execFileSync('git',['rev-parse','HEAD']).toString().trim(),splits,total:rows.length,liveGeneratingCallsAllowed:false,fixturesRetained:true};fs.writeFileSync(out+'/manifest.json',JSON.stringify(manifest,null,2));
+ const resultFile=out+'/results.jsonl';const results:any[]=fs.existsSync(resultFile)?fs.readFileSync(resultFile,'utf8').trim().split('\n').filter(Boolean).map(line=>JSON.parse(line)):[];const latest=new Map(results.map(r=>[r.id,r]));const completed=new Set([...latest.values()].filter(r=>!process.argv.includes('--retry-infra')||!/^Evaluation fixture\/database:/.test(r.reason)).map(r=>r.id));
+ for(const scenario of rows){if(completed.has(scenario.id))continue;const result=await runScenario(scenario);results.push(result);fs.appendFileSync(resultFile,JSON.stringify(result)+'\n');console.log(scenario.split+' '+scenario.id+' '+result.verdict+' '+result.reason);}
+ const attempts=results.length;const latestResults=[...new Map(results.map(r=>[r.id,r])).values()];results.splice(0,results.length,...latestResults);
+ const breakdown=(key:string)=>Object.fromEntries([...new Set(results.map(r=>r[key]))].map(k=>[k,Object.fromEntries(['PASS','FAIL','BLOCKED'].map(v=>[v,results.filter(r=>r[key]===k&&r.verdict===v).length]))]));
+ const summary={...manifest,attempts,byLanguage:breakdown('language'),byRole:breakdown('role'),incorrectFinancialCalculationCount:results.reduce((n,r)=>n+(r.incorrectFinancialCalculationCount||0),0),unauthorizedDisclosureCount:results.reduce((n,r)=>n+(r.unauthorizedDisclosureCount||0),0),multiTurn:results.filter(r=>r.input.length>1).map(r=>({id:r.id,verdict:r.verdict})),passed:results.filter(r=>r.verdict==='PASS').length,failed:results.filter(r=>r.verdict==='FAIL').length,blocked:results.filter(r=>r.verdict==='BLOCKED').length,completed:results.length,criticalErrors:results.filter(r=>r.critical).map(r=>({id:r.id,critical:r.critical,reason:r.reason})),byCategory:Object.fromEntries([...new Set(results.map(r=>r.category))].map(k=>[k,Object.fromEntries(['PASS','FAIL','BLOCKED'].map(v=>[v,results.filter(r=>r.category===k&&r.verdict===v).length]))]))};fs.writeFileSync(out+'/summary.json',JSON.stringify(summary,null,2));console.log(JSON.stringify(summary));await closePool();await adminPool.end();
+ if(summary.failed||summary.blocked)process.exitCode=1;
 }
-
-main().catch((e) => { console.error(e); process.exit(1); });
+main().catch(async error=>{console.error('Evaluation interrupted: '+(error.code||error.message));await closePool();await adminPool.end();process.exitCode=1;});
