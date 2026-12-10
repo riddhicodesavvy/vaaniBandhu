@@ -1,102 +1,104 @@
-import {attendanceData} from './attendance-wages.ts';
-import {formatDuration} from '../web/src/services/duration.ts';
-import {periodBounds as wagePeriodBounds} from '../web/src/services/wage-period.ts';
-import type {Principal} from './db.ts';
-import {listWages,listWorkers} from './domain.ts';
-import {workforceData} from './workforce-p1.ts';
-import {listAllocations} from './leave-wages.ts';
-import {scopedRows} from './scoped-read.ts';
-import {formatPaise} from '../web/src/services/money.ts';
+import { attendanceData } from './attendance-wages.ts';
+import { formatDuration } from '../web/src/services/duration.ts';
+import { periodBounds as wagePeriodBounds } from '../web/src/services/wage-period.ts';
+import type { Principal } from './db.ts';
+import { listWages, listWorkers } from './domain.ts';
+import { workforceData } from './workforce-p1.ts';
+import { listAllocations } from './leave-wages.ts';
+import { scopedRows } from './scoped-read.ts';
+import { formatPaise } from '../web/src/services/money.ts';
 
-export const financialQuestion=(text:string)=>/wages?|earnings?|salary|attendance|\bowe\b|\bpaid\b|earn(?:ed)?|\bcost\b|1\.77|850|payable|पैसे|पैसा|बकाया|भुगतान|कमाई|खर्च|वेतन|मजदूरी|उपस्थिति|हाजिरी|টাকা|পাওনা|হাজিরা|মজুরি|উপার্জন|பணம்|ஊதிய|வருகை/iu.test(text)&&!/\b(?:update|change|approve|pay\s+now|set|edit|report|record|verify|mark|clock\s*(?:in|out)|start\s+today|finish\s+today)\b|बदल|बढ़ा|दर्ज|स्वीकृत|অনুমোদন|নথিভুক্ত|பதிவு|அங்கீகரி|dispute|incorrect|विवाद|गलत|ভুল|புகா/iu.test(text);
+export const financialQuestion = (text: string) => /wages?|earnings?|salary|pay\s+rates?|hourly\s+rates?|attendance|\bowe\b|\bpaid\b|earn(?:ed)?|\bcost\b|proposed\s+(?:wage|allocation|amount)|payment\s+(?:reason|of)|why\s+did\s+i\s+pay|payable|pending\s+dues|remaining\s+balance|\b(?:paisa|paise|taka|sambalam|kooli|mazdoori|beton|kamai|varanum)\b|baki\s+(?:hai|ache)|पैसे|पैसा|बकाया|भुगतान|कमाई|खर्च|वेतन|मजदूरी|उपस्थिति|हाजिरी|টাকা|পাওনা|হাজিরা|মজুরি|উপার্জন|பணம்|ஊதிய|வருகை/iu.test(text) && !/(?:overview|summary|summarize|summarise|what\s+is\s+happening|snapshot)\b/iu.test(text) && !/\b(?:update|change|approve|pay\s+now|set|edit|report|record|verify|mark|clock\s*(?:in|out)|start\s+today|finish\s+today)\b|बदल|बढ़ा|दर्ज|स्वीकृत|অনুমোদন|নথিভুক্ত|பதிவு|அங்கீகரி|dispute|incorrect|विवाद|गलत|ভুল|புகா/iu.test(text);
 
-const MONTHS:Record<string,string>={jan:'01',january:'01',feb:'02',february:'02',mar:'03',march:'03',apr:'04',april:'04',may:'05',jun:'06',june:'06',jul:'07',july:'07',aug:'08',august:'08',sep:'09',september:'09',oct:'10',october:'10',nov:'11',november:'11',dec:'12',december:'12'};
+const MONTHS: Record<string, string> = { jan: '01', january: '01', feb: '02', february: '02', mar: '03', march: '03', apr: '04', april: '04', may: '05', jun: '06', june: '06', jul: '07', july: '07', aug: '08', august: '08', sep: '09', september: '09', oct: '10', october: '10', nov: '11', november: '11', dec: '12', december: '12' };
 
-export function financialPeriod(text:string,zone='Asia/Kolkata',now=new Date()){
- const day=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(now),month=day.slice(0,7),year=day.slice(0,4);
- const dates=text.match(/\b\d{4}-\d{2}-\d{2}\b/g);if(dates?.length)return {from:dates[0],to:dates[1]||dates[0]};
- const md=/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})\b/i.exec(text);
- if(md){const d=`${year}-${MONTHS[md[1].toLowerCase()]}-${md[2].padStart(2,'0')}`;return {from:d,to:d};}
- if(/last week|this week|पिछले सप्ताह|इस सप्ताह|গত সপ্তাহ|এই সপ্তাহ|கடந்த வார|இந்த வார/iu.test(text)){const today=new Date(day+'T12:00:00Z'),monday=new Date(+today-((today.getUTCDay()+6)%7)*86400000);const previous=/last|पिछले|গত|கடந்த/iu.test(text);if(previous)monday.setUTCDate(monday.getUTCDate()-7);return {from:monday.toISOString().slice(0,10),to:previous?new Date(+monday+6*86400000).toISOString().slice(0,10):day};}
- if(/last month|पिछले महीने|গত মাস|கடந்த மாத/iu.test(text)){const previous=new Date(month+'-01T12:00:00Z');previous.setUTCMonth(previous.getUTCMonth()-1);const from=previous.toISOString().slice(0,7)+'-01';return {from,to:new Date(Date.parse(month+'-01T12:00:00Z')-86400000).toISOString().slice(0,10)};}
- if(/this month|इस महीने|इस माह|এই মাস|இந்த மாத/iu.test(text))return {from:month+'-01',to:day};
- if(/yesterday|कल की|গতকাল|நேற்ற/iu.test(text)){const previous=new Date(Date.parse(day+'T12:00:00Z')-86400000).toISOString().slice(0,10);return {from:previous,to:previous};}
- if(/today|आज|আজ|இன்ற/iu.test(text))return {from:day,to:day};
- const selected=/\b\d{4}-\d{2}\b/.exec(text)?.[0];if(selected){const [y,m]=selected.split('-').map(Number);return {from:selected+'-01',to:new Date(Date.UTC(y,m,0)).toISOString().slice(0,10)};}
- return {from:'0000-01-01',to:'9999-12-31'};
+export function financialPeriod(text: string, zone = 'Asia/Kolkata', now = new Date()) {
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now), month = day.slice(0, 7), year = day.slice(0, 4);
+    const dates = text.match(/\b\d{4}-\d{2}-\d{2}\b/g); if (dates?.length) return { from: dates[0], to: dates[1] || dates[0] };
+    const md = /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})\b/i.exec(text);
+    if (md) { const d = `${year}-${MONTHS[md[1].toLowerCase()]}-${md[2].padStart(2, '0')}`; return { from: d, to: d }; }
+    if (/last week|this week|पिछले सप्ताह|इस सप्ताह|গত সপ্তাহ|এই সপ্তাহ|கடந்த வார|இந்த வார/iu.test(text)) { const today = new Date(day + 'T12:00:00Z'), monday = new Date(+today - ((today.getUTCDay() + 6) % 7) * 86400000); const previous = /last|पिछले|গত|கடந்த/iu.test(text); if (previous) monday.setUTCDate(monday.getUTCDate() - 7); return { from: monday.toISOString().slice(0, 10), to: previous ? new Date(+monday + 6 * 86400000).toISOString().slice(0, 10) : day }; }
+    if (/last month|पिछले महीने|গত মাস|கடந்த மாத/iu.test(text)) { const previous = new Date(month + '-01T12:00:00Z'); previous.setUTCMonth(previous.getUTCMonth() - 1); const from = previous.toISOString().slice(0, 7) + '-01'; return { from, to: new Date(Date.parse(month + '-01T12:00:00Z') - 86400000).toISOString().slice(0, 10) }; }
+    if (/this month|इस महीने|इस माह|এই মাস|இந்த மாத/iu.test(text)) return { from: month + '-01', to: day };
+    if (/yesterday|कल की|গতকাল|நேற்ற/iu.test(text)) { const previous = new Date(Date.parse(day + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10); return { from: previous, to: previous }; }
+    if (/today|आज|আজ|இன்ற/iu.test(text)) return { from: day, to: day };
+    const selected = /\b\d{4}-\d{2}\b/.exec(text)?.[0]; if (selected) { const [y, m] = selected.split('-').map(Number); return { from: selected + '-01', to: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) }; }
+    return { from: '0000-01-01', to: '9999-12-31' };
 }
-export {periodBounds as wagePeriodBounds} from '../web/src/services/wage-period.ts';
+export { periodBounds as wagePeriodBounds } from '../web/src/services/wage-period.ts';
 
-export async function financialRead(p:Principal,text:string,allSites=false){
- const zone=p.timezone||'Asia/Kolkata',today=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
- const period=financialPeriod(text,zone),attendance=/attendance|उपस्थिति|हाजिरी|হাজিরা|வருகை/iu.test(text)&&!/\b(?:cost|owe|paid|1\.77|850)\b/i.test(text),scope=allSites?'authorized sites':p.name,range=period.from==='0000-01-01'?'all recorded periods':period.from+' to '+period.to;
- const isTodayQuery=period.from===today&&period.to===today;
- if(attendance){
-  const rows=await scopedRows(p,allSites,async at=>(await workforceData(at)).attendance),filtered=rows.filter(r=>String(r.work_date).slice(0,10)>=period.from&&String(r.work_date).slice(0,10)<=period.to);
-  const verified=filtered.filter(r=>r.verification==='supervisor_verified'),self=filtered.filter(r=>r.verification==='self_reported');
-  const active=filtered.find(r=>r.session_state==='working');
-  const mins=(r:any)=>r.session_state==='working'&&r.clock_in_at?Math.max(0,Math.round((Date.now()-Date.parse(r.clock_in_at))/60000)-(r.break_minutes||0)):Number(r.verified_minutes??r.reported_minutes??0);
-  const totalMins=verified.filter(r=>r.status==='present').reduce((n,r)=>n+mins(r),0);
-  return {text:`Attendance at ${scope}, ${range}: ${verified.length} verified records (${formatDuration(totalMins,p.locale)} verified), ${self.length} submitted/unverified records.${active?' Active working session started at '+new Intl.DateTimeFormat('en-IN',{timeZone:zone,timeStyle:'short'}).format(new Date(active.clock_in_at))+'.':''} Self-reported or active time requires supervisor verification.`,records:filtered};
- }
+export async function financialRead(p: Principal, text: string, allSites = false) {
+    const zone = p.timezone || 'Asia/Kolkata', today = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const period = financialPeriod(text, zone), attendance = /attendance|उपस्थिति|हाजिरी|হাজিরা|வருகை/iu.test(text) && !/\b(?:cost|owe|paid|1\.77|850)\b/i.test(text), scope = allSites ? 'authorized sites' : p.name, range = period.from === '0000-01-01' ? 'all recorded periods' : period.from + ' to ' + period.to;
+    const isTodayQuery = period.from === today && period.to === today;
+    if (attendance) {
+        const rows = await scopedRows(p, allSites, async at => (await workforceData(at)).attendance), filtered = rows.filter(r => String(r.work_date).slice(0, 10) >= period.from && String(r.work_date).slice(0, 10) <= period.to);
+        const verified = filtered.filter(r => r.verification === 'supervisor_verified'), self = filtered.filter(r => r.verification === 'self_reported');
+        const active = filtered.find(r => r.session_state === 'working');
+        const mins = (r: any) => r.session_state === 'working' && r.clock_in_at ? Math.max(0, Math.round((Date.now() - Date.parse(r.clock_in_at)) / 60000) - (r.break_minutes || 0)) : Number(r.verified_minutes ?? r.reported_minutes ?? 0);
+        const totalMins = verified.filter(r => r.status === 'present').reduce((n, r) => n + mins(r), 0);
+        return { text: `Attendance at ${scope}, ${range}: ${verified.length} verified records (${formatDuration(totalMins, p.locale)} verified), ${self.length} submitted/unverified records.${active ? ' Active working session started at ' + new Intl.DateTimeFormat('en-IN', { timeZone: zone, timeStyle: 'short' }).format(new Date(active.clock_in_at)) + '.' : ''} Self-reported or active time requires supervisor verification.`, records: filtered };
+    }
 
- const workersList=p.role==='contractor'?await scopedRows(p,allSites,listWorkers):[];
- const namedWorker=p.role==='contractor'?workersList.find((w:any)=>text.toLowerCase().includes(w.display_name.toLowerCase())):undefined;
- const wages=await scopedRows(p,allSites,listWages);
- const workerWages=namedWorker?wages.filter(r=>r.worker_user_id===namedWorker.user_id):wages;
- const rows=workerWages.filter(r=>{const bounds=wagePeriodBounds(r.period);return bounds&&bounds.to>=period.from&&bounds.from<=period.to;});
- const allAllocs=await scopedRows(p,allSites,listAllocations);
- const workerAllocs=namedWorker?allAllocs.filter(r=>r.worker_user_id===namedWorker.user_id):allAllocs;
- const allocations=workerAllocs.filter(r=>{const bounds=wagePeriodBounds(r.period);return bounds&&bounds.to>=period.from&&bounds.from<=period.to;});
+    const workersList = p.role === 'contractor' ? await scopedRows(p, allSites, listWorkers) : [];
+    const namedWorker = p.role === 'contractor' ? workersList.find((w: any) => text.toLowerCase().includes(w.display_name.toLowerCase())) : undefined;
+    const wages = await scopedRows(p, allSites, listWages);
+    const workerWages = namedWorker ? wages.filter(r => r.worker_user_id === namedWorker.user_id) : wages;
+    const rows = workerWages.filter(r => { const bounds = wagePeriodBounds(r.period); return bounds && bounds.to >= period.from && bounds.from <= period.to; });
+    const allAllocs = await scopedRows(p, allSites, listAllocations);
+    const workerAllocs = namedWorker ? allAllocs.filter(r => r.worker_user_id === namedWorker.user_id) : allAllocs;
+    const allocations = workerAllocs.filter(r => { const bounds = wagePeriodBounds(r.period); return bounds && bounds.to >= period.from && bounds.from <= period.to; });
 
- // W05: Explain reconciled ₹1.77 allocation
- if(/1\.77|proposed wage/i.test(text)&&namedWorker){
-  const legacy=workerAllocs.find(a=>String(a.earned_paise)==='177');
-  const dec3=workerWages.find(w=>String(w.period).startsWith('2026-12-03'));
-  const legNote=legacy?`Statement #${String(legacy.id).slice(0,8).toUpperCase()} (${legacy.state}): ${legacy.adjustment_reason||'Reconciled 1-minute legacy allocation.'}`:'No pending ₹1.77 allocation remains.';
-  const decNote=dec3?` ${namedWorker.display_name}'s Dec 3 approved statement remains: earned ${formatPaise(dec3.earned_paise,'en-IN')}, recorded paid ${formatPaise(dec3.paid_recorded_paise,'en-IN')}, outstanding ${formatPaise(dec3.balance_paise,'en-IN')}.`:'';
-  return {text:legNote+decNote,records:[...(legacy?[legacy]:[]),...(dec3?[dec3]:[])]};
- }
+    // Explain proposed/pending wage allocations dynamically for any worker and amount
+    const amountMatch = /₹\s*(\d+(?:\.\d{1,2})?)|\b(\d+(?:\.\d{1,2})?)\s*(?:rupees?|rs\.?|inr)\b|(?:pay|paid|wage|allocation|amount|of)\s+₹?\s*(\d+(?:\.\d{1,2})?)/i.exec(text);
+    const mentionedPaise = amountMatch ? String(Math.round(Number(amountMatch[1] || amountMatch[2] || amountMatch[3]) * 100)) : null;
+    if (/proposed\s+(?:wage|allocation|amount)/i.test(text) && namedWorker) {
+        const legacy = (mentionedPaise ? workerAllocs.find(a => String(a.earned_paise) === mentionedPaise) : null) || workerAllocs.find(a => ['pending', 'needs_review', 'rejected'].includes(a.state)) || workerAllocs[0];
+        const latestStmt = workerWages[0];
+        const legNote = legacy ? `Statement #${String(legacy.id).slice(0, 8).toUpperCase()} (${legacy.state}): ${legacy.adjustment_reason || `Calculated ${formatPaise(legacy.earned_paise, 'en-IN')} for ${formatDuration(legacy.payable_minutes || 0, 'en')}.`}` : `No pending proposed wage allocation remains for ${namedWorker.display_name}.`;
+        const stmtNote = latestStmt ? ` ${namedWorker.display_name}'s statement (${latestStmt.period.replace(/\s*·\s*fictional\s+/i, ' · ')}): earned ${formatPaise(latestStmt.earned_paise, 'en-IN')}, recorded paid ${formatPaise(latestStmt.paid_recorded_paise, 'en-IN')}, outstanding ${formatPaise(latestStmt.balance_paise, 'en-IN')}.` : '';
+        return { text: legNote + stmtNote, records: [...(legacy ? [legacy] : []), ...(latestStmt ? [latestStmt] : [])] };
+    }
 
- // W03 / W04: Specific worker + date or ₹850 explanation
- if(namedWorker&&(period.from!=='0000-01-01'||/850/.test(text))){
-  const matched=rows.length?rows:workerWages.filter(w=>/850/.test(text)&&String(w.paid_recorded_paise)==='85000');
-  if(matched.length){
-   const summary=matched.map(w=>`${namedWorker.display_name} (${w.period.replace(/\s*·\s*fictional\s+/i,' · ')}): ${formatDuration(w.regular_minutes,'en')} regular + ${formatDuration(w.overtime_minutes,'en')} overtime at ${w.overtime_multiplier_bps/10000}× (${formatPaise(w.rate_paise,'en-IN')}/hr); earned ${formatPaise(w.earned_paise,'en-IN')}; recorded paid ${formatPaise(w.paid_recorded_paise,'en-IN')}; outstanding ${formatPaise(w.balance_paise,'en-IN')}.`).join(' ');
-   return {text:summary+' Approval records payable wages; payment is recorded separately.',records:matched};
-  }
- }
+    // Specific worker + date or specific recorded payment/earned amount explanation
+    if (namedWorker && (period.from !== '0000-01-01' || (mentionedPaise && /paid|pay|payment|earn|owe|balance/i.test(text)))) {
+        const matched = rows.length ? rows : workerWages.filter(w => mentionedPaise && (String(w.paid_recorded_paise) === mentionedPaise || String(w.earned_paise) === mentionedPaise || String(w.balance_paise) === mentionedPaise));
+        if (matched.length) {
+            const summary = matched.map(w => `${namedWorker.display_name} (${w.period.replace(/\s*·\s*fictional\s+/i, ' · ')}): ${formatDuration(w.regular_minutes, 'en')} regular + ${formatDuration(w.overtime_minutes, 'en')} overtime at ${w.overtime_multiplier_bps / 10000}× (${formatPaise(w.rate_paise, 'en-IN')}/hr); earned ${formatPaise(w.earned_paise, 'en-IN')}; recorded paid ${formatPaise(w.paid_recorded_paise, 'en-IN')}; outstanding ${formatPaise(w.balance_paise, 'en-IN')}.`).join(' ');
+            return { text: summary + ' Approval records payable wages; payment is recorded separately.', records: matched };
+        }
+    }
 
- if(isTodayQuery&&!rows.length){
-  const attRows=(await scopedRows(p,allSites,async at=>(await workforceData(at)).attendance)).filter(r=>String(r.work_date).slice(0,10)===today);
-  const active=attRows.find(r=>r.session_state==='working'||r.session_state==='submitted_for_verification');
-  const attData=await attendanceData(p);
-  const savedStatements=attData.statements; const saved=savedStatements.find(s=>String(s.work_date).slice(0,10)===today);
-  const latestRate=saved?.agreement_snapshot;
-  let estimateNote='';
-  if(active&&latestRate){
-   const elapsedMins=active.session_state==='working'&&active.clock_in_at?Math.max(0,Math.round((Date.now()-Date.parse(active.clock_in_at))/60000)-(active.break_minutes||0)):Number(active.reported_minutes||0);
-   const estPaise=latestRate.basis==='hourly'?BigInt(saved?.proposed_paise||0):BigInt(latestRate.rate_paise);
-   estimateNote=` Provisional estimate from today's active/submitted attendance (${formatDuration(elapsedMins,p.locale)} at saved ${latestRate.basis} rate): ${formatPaise(estPaise,'en-IN')} — not yet verified or approved.`;
-  }
-  const ratesNote=/\bcost\b/i.test(text)&&attData.overview?.length?' Configured hourly rates: '+attData.overview.filter((o:any)=>o.agreement).map((o:any)=>`${o.display_name} (${formatPaise(o.agreement.rate_paise,'en-IN')}/${o.agreement.basis})`).join(', ')+'.':'';
-  const pendingAlloc=allocations.filter(a=>a.state==='pending').length,approvedAlloc=allocations.filter(a=>a.state==='approved').length;
-  return {text:`No wage statement has been approved for today (${today}) at ${scope} yet.${estimateNote}${ratesNote} Pending allocations today: ${pendingAlloc}; approved allocations today: ${approvedAlloc}. Historical statements are not substituted for today's earnings.`,records:[...allocations]};
- }
+    if (isTodayQuery && !rows.length) {
+        const attRows = (await scopedRows(p, allSites, async at => (await workforceData(at)).attendance)).filter(r => String(r.work_date).slice(0, 10) === today);
+        const active = attRows.find(r => r.session_state === 'working' || r.session_state === 'submitted_for_verification');
+        const attData = await attendanceData(p);
+        const savedStatements = attData.statements; const saved = savedStatements.find(s => String(s.work_date).slice(0, 10) === today);
+        const latestRate = saved?.agreement_snapshot;
+        let estimateNote = '';
+        if (active && latestRate) {
+            const elapsedMins = active.session_state === 'working' && active.clock_in_at ? Math.max(0, Math.round((Date.now() - Date.parse(active.clock_in_at)) / 60000) - (active.break_minutes || 0)) : Number(active.reported_minutes || 0);
+            const estPaise = latestRate.basis === 'hourly' ? BigInt(saved?.proposed_paise || 0) : BigInt(latestRate.rate_paise);
+            estimateNote = ` Provisional estimate from today's active/submitted attendance (${formatDuration(elapsedMins, p.locale)} at saved ${latestRate.basis} rate): ${formatPaise(estPaise, 'en-IN')} — not yet verified or approved.`;
+        }
+        const ratesNote = /\bcost\b/i.test(text) && attData.overview?.length ? ' Configured hourly rates: ' + attData.overview.filter((o: any) => o.agreement).map((o: any) => `${o.display_name} (${formatPaise(o.agreement.rate_paise, 'en-IN')}/${o.agreement.basis})`).join(', ') + '.' : '';
+        const pendingAlloc = allocations.filter(a => a.state === 'pending').length, approvedAlloc = allocations.filter(a => a.state === 'approved').length;
+        return { text: `No wage statement has been approved for today (${today}) at ${scope} yet.${estimateNote}${ratesNote} Pending allocations today: ${pendingAlloc}; approved allocations today: ${approvedAlloc}. Historical statements are not substituted for today's earnings.`, records: [...allocations] };
+    }
 
- const sum=(key:'earned_paise'|'paid_recorded_paise'|'balance_paise')=>formatPaise(rows.reduce((n,r)=>n+BigInt(r[key]),0n),'en-IN');
- const byWorker=new Map<string,{name:string;earned:bigint;paid:bigint;bal:bigint}>();
- for(const r of rows){
-  const name=workersList.find((w:any)=>w.user_id===r.worker_user_id)?.display_name||p.displayName;
-  const cur=byWorker.get(r.worker_user_id)||{name,earned:0n,paid:0n,bal:0n};
-  cur.earned+=BigInt(r.earned_paise);cur.paid+=BigInt(r.paid_recorded_paise);cur.bal+=BigInt(r.balance_paise);
-  byWorker.set(r.worker_user_id,cur);
- }
- const breakdown=[...byWorker.values()].map(v=>`${v.name}: earned ${formatPaise(v.earned,'en-IN')}, paid ${formatPaise(v.paid,'en-IN')}, outstanding ${formatPaise(v.bal,'en-IN')}`).join('; ');
- if(p.role==='worker'&&p.locale!=='en'){
-  const e=sum('earned_paise'),pd=sum('paid_recorded_paise'),b=sum('balance_paise');
-  const native={hi:`आपके दर्ज वेतन विवरण (${range}): कुल कमाई ${e}; दर्ज भुगतान ${pd}; बकाया ${b}। स्वीकृति का अर्थ भुगतान नहीं है।`,bn:`আপনার নথিভুক্ত মজুরি (${range}): মোট উপার্জন ${e}; নথিভুক্ত পরিশোধ ${pd}; বাকি ${b}। অনুমোদন মানে পরিশোধ নয়।`,ta:`உங்கள் பதிவான ஊதியம் (${range}): மொத்த வருவாய் ${e}; பதிவான செலுத்தல் ${pd}; நிலுவை ${b}. ஒப்புதல் என்பது பணம் செலுத்துதல் அல்ல.`}[p.locale];
-  return {outputLocale:p.locale,text:native,records:rows};
- }
- return {text:`Recorded wage statements at ${scope}, ${range}: earned ${sum('earned_paise')}; recorded paid ${sum('paid_recorded_paise')}; outstanding ${sum('balance_paise')}.${breakdown?' By worker: '+breakdown+'.':''} Related allocation requests: ${allocations.filter(r=>r.state==='pending').length} pending approval; ${allocations.filter(r=>r.state==='needs_review').length} need evidence; ${allocations.filter(r=>r.state==='approved').length} approved. Approval is not payment.${wages.some(r=>!wagePeriodBounds(r.period))?' Statements without a verifiable calendar period are excluded from these date totals.':''}`,records:rows};
+    const sum = (key: 'earned_paise' | 'paid_recorded_paise' | 'balance_paise') => formatPaise(rows.reduce((n, r) => n + BigInt(r[key]), 0n), 'en-IN');
+    const byWorker = new Map<string, { name: string; earned: bigint; paid: bigint; bal: bigint }>();
+    for (const r of rows) {
+        const name = workersList.find((w: any) => w.user_id === r.worker_user_id)?.display_name || p.displayName;
+        const cur = byWorker.get(r.worker_user_id) || { name, earned: 0n, paid: 0n, bal: 0n };
+        cur.earned += BigInt(r.earned_paise); cur.paid += BigInt(r.paid_recorded_paise); cur.bal += BigInt(r.balance_paise);
+        byWorker.set(r.worker_user_id, cur);
+    }
+    const breakdown = [...byWorker.values()].map(v => `${v.name}: earned ${formatPaise(v.earned, 'en-IN')}, paid ${formatPaise(v.paid, 'en-IN')}, outstanding ${formatPaise(v.bal, 'en-IN')}`).join('; ');
+    if (p.role === 'worker' && p.locale !== 'en') {
+        const e = sum('earned_paise'), pd = sum('paid_recorded_paise'), b = sum('balance_paise');
+        const native = { hi: `आपके दर्ज वेतन विवरण (${range}): कुल कमाई ${e}; दर्ज भुगतान ${pd}; बकाया ${b}। स्वीकृति का अर्थ भुगतान नहीं है।`, bn: `আপনার নথিভুক্ত মজুরি (${range}): মোট উপার্জন ${e}; নথিভুক্ত পরিশোধ ${pd}; বাকি ${b}। অনুমোদন মানে পরিশোধ নয়।`, ta: `உங்கள் பதிவான ஊதியம் (${range}): மொத்த வருவாய் ${e}; பதிவான செலுத்தல் ${pd}; நிலுவை ${b}. ஒப்புதல் என்பது பணம் செலுத்துதல் அல்ல.` }[p.locale];
+        return { outputLocale: p.locale, text: native, records: rows };
+    }
+    return { text: `Recorded wage statements at ${scope}, ${range}: earned ${sum('earned_paise')}; recorded paid ${sum('paid_recorded_paise')}; outstanding ${sum('balance_paise')}.${breakdown ? ' By worker: ' + breakdown + '.' : ''} Related allocation requests: ${allocations.filter(r => r.state === 'pending').length} pending approval; ${allocations.filter(r => r.state === 'needs_review').length} need evidence; ${allocations.filter(r => r.state === 'approved').length} approved. Approval is not payment.${wages.some(r => !wagePeriodBounds(r.period)) ? ' Statements without a verifiable calendar period are excluded from these date totals.' : ''}`, records: rows };
 }
