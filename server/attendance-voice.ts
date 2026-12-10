@@ -6,6 +6,7 @@ import {transaction} from './db.ts';
 import {listWorkers} from './domain.ts';
 import {attendanceData,attendanceDay,statementText} from './attendance-wages.ts';
 import {formatPaise} from '../web/src/services/money.ts';
+import {moneyReferences} from './money-reference.ts';
 type Pending={kind:'rate'|'review';workerId?:string;attendanceId?:string;decision?:string;slots:any;originalText:string};
 export type AttendanceMemory={attendancePending?:Pending};
 const say=(p:Principal,en:string,hi:string,bn:string,ta:string)=>({en,hi,bn,ta}[p.locale]);
@@ -13,6 +14,7 @@ const units:Record<string,number>={one:1,two:2,three:3,four:4,five:5,six:6,seven
 export function durationFromSpeech(text:string){const normalized=text.replace(/[০-৯]/g,n=>String(n.charCodeAt(0)-2534)).replace(/[०-९]/g,n=>String(n.charCodeAt(0)-2406));let total=0,found=false;const rx=/(\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|thirty|sixty|एक|दो|तीस|এক|দুই|ত্রিশ|ஒரு|இரண்டு|முப்பது)\s*[- ]?\s*(hours?|hrs?|minutes?|mins?|घंटे?|घंटों|मिनट|ঘণ্টা|ঘন্টা|মিনিট|மணி|நிமிடங்கள்|நிமிடம்)/giu;for(const m of normalized.matchAll(rx)){found=true;total+=(units[m[1].toLowerCase()]??Number(m[1]))*(/hour|hr|घंट|ঘণ্ট|ঘন্ট|மணி/i.test(m[2])?60:1);}return found&&Number.isInteger(total)?total:undefined;}
 export async function attendanceVoice(p:Principal,text:string,memory:AttendanceMemory,focusAttendanceId?:string){
  if(p.role==='hospital')return null;
+ text=moneyReferences(text);
  const t=text.trim().replace(/[০-৯]/g,n=>String(n.charCodeAt(0)-2534)).replace(/[०-९]/g,n=>String(n.charCodeAt(0)-2406)),pending=memory.attendancePending;
  const start=/^(?:(?:i have |i've )?start(?:ed)? (?:my |today'?s )?work(?:ing)?|clock in|काम शुरू करें[।]?|आज का काम शुरू करें[।]?|मैंने काम शुरू कर दिया(?: है)?|কাজ শুরু করুন[।]?|আজকের কাজ শুরু করুন[।]?|আমি কাজ শুরু করেছি|வேலையைத் தொடங்குங்கள்|இன்றைய வேலையைத் தொடங்குங்கள்|நான் வேலையைத் தொடங்கியுள்ளேன்)[.!।\s]*$/iu.test(t);
  const pause=/^(?:(?:i am |i'm )?tak(?:e|ing) (?:a |my )?break|start my break|pause (?:my )?work|विराम लें|ब्रेक लें|मैं ब्रेक ले रहा(?: हूँ)?|मैं ब्रेक ले रही(?: हूँ)?|বিরতি নিন|আমার বিরতি শুরু করুন|আমি বিরতি নিচ্ছি|இடைவேளை எடுங்கள்|நான் இடைவேளை எடுக்கிறேன்)[.!।\s]*$/iu.test(t);

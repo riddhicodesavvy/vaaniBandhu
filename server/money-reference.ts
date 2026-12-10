@@ -1,0 +1,3 @@
+import {AppError} from './errors.ts';
+/** Validate grouping and precision before a currency reference can select a record. */
+export function moneyReferences(text:string){return text.replace(/(?:₹|\bINR\s+|\bRs\.?\s+)(\s*)(\d[\d,]*(?:\.\d+)?)/giu,(token,space:string,value:string)=>{const [whole,cents='']=value.split('.');if(cents.length>2||whole.includes(',')&&!/^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})$/.test(whole))throw new AppError(422,'INVALID_WAGE_AMOUNT','Use a currency amount with valid digit grouping and at most two decimal places.');return token.slice(0,token.length-value.length)+value.replaceAll(',','');});}

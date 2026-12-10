@@ -1,4 +1,5 @@
 import {calendarLanguage} from './calendar-language.ts';
+import {moneyReferences} from './money-reference.ts';
 import {wageLabels} from '../web/src/services/business-labels.ts';
 import {AppError} from './errors.ts';
 import {resolveWorkerCandidates} from './worker-resolution.ts';
@@ -36,6 +37,8 @@ export function financialPeriod(text: string, zone = 'Asia/Kolkata', now = new D
 export { periodBounds as wagePeriodBounds } from '../web/src/services/wage-period.ts';
 
 export async function financialRead(p: Principal, text: string, allSites = false) {
+    if(p.role==='hospital')throw new AppError(403,'WAGES_FORBIDDEN','Facility accounts cannot access workforce or financial records.');
+    text=moneyReferences(text);
     const zone = p.timezone || 'Asia/Kolkata', today = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     const period = financialPeriod(text, zone), attendance = /attendance|उपस्थिति|हाजिरी|হাজিরা|வருகை/iu.test(text) && !/\b(?:cost|owe|paid|earn|wage|salary|payment)\b/i.test(text), scope = allSites ? 'authorized sites' : p.name, range = period.from === '0000-01-01' ? 'all recorded periods' : period.from + ' to ' + period.to;
     const isTodayQuery = period.from === today && period.to === today;
