@@ -1,33 +1,11 @@
 import fs from 'node:fs';
-
-const API = 'http://127.0.0.1:3100';
-const ACCOUNTS = [
-  ...JSON.parse(fs.readFileSync('.secrets/manual-demo-accounts.json', 'utf8')).accounts,
-  ...JSON.parse(fs.readFileSync('.secrets/multi-site/accounts.json', 'utf8')).accounts,
-];
-const FB_KEY = fs.readFileSync('.env', 'utf8').match(/^FIREBASE_API_KEY=(.+)$/m)?.[1]?.trim();
-
-async function login(key) {
-  const acc = ACCOUNTS.find((a) => a.key === key);
-  const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FB_KEY}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: acc.email, password: acc.password, returnSecureToken: true }),
-  });
-  const data = await res.json();
-  return { token: data.idToken, acc };
-}
-
-async function turn(token, text, locale, sessionId = null, allSites = true) {
-  const res = await fetch(`${API}/api/voice/turn`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, locale, allSites, sessionId }),
-  });
-  const body = await res.json().catch(() => ({}));
-  return { status: res.status, body };
-}
-
+import crypto from 'node:crypto';
+import {parse} from 'dotenv';
+const env=parse(fs.readFileSync('.env'));
+const API='http://127.0.0.1:3100',root='artifacts/recovery-20261210/acceptance';fs.mkdirSync(root,{recursive:true});
+const accounts=JSON.parse(fs.readFileSync('.secrets/manual-demo-accounts.json','utf8')).accounts;
+async function request(path,token,method='GET',body){const start=Date.now();try{const r=await fetch(API+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(25000)});return {status:r.status,body:await r.json(),latencyMs:Date.now()-start};}catch(e){return {status:0,error:e.cause?.code||e.name,latencyMs:Date.now()-start};}}
+async function login(key){const a=accounts.find(a=>a.key===key);const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+env.FIREBASE_API_KEY,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:a.email,password:a.password,returnSecureToken:true}),signal:AbortSignal.timeout(20000)});const b=await r.json();if(!b.idToken)throw Error('Firebase sign-in '+r.status);return b.idToken;}
 const SCENARIOS = [
   // C01-C10
   ['C01', 'contractor', 'en', 'How many workers work for me?'],
@@ -114,56 +92,28 @@ const SCENARIOS = [
   ['V12', 'contractor', 'en', 'Cancel that.'],
 ];
 
-async function main() {
-  const tokens = {};
-  for (const k of ['contractor', 'rahul-painter', 'lotus']) {
-    tokens[k] = (await login(k)).token;
-  }
-
-  const lines = [
-    '# VaaniBandhu — Complete 76-Scenario Acceptance Ledger (`questions2.md`)',
-    '',
-    'Includes all 76 scenarios (`C01–C10`, `W01–W12`, `T01–T10`, `P01–P10`, `E01–E16`, `H01–H06`, `V01–V12`), including previously omitted `V06`, `V09`, and `V10`.',
-    '',
-    '| ID | Role | Lang | Input | HTTP | Observed Response (Summary) | Scores (A/R/C/Ac/V) | Verdict |',
-    '|---|---|---|---|---:|---|---|---|',
-  ];
-
-  let sessionByRole = {};
-  for (const [id, role, lang, text] of SCENARIOS) {
-    if (id === 'V01') tokens[role] = (await login(role)).token;
-    if (id === 'V03') {
-      const r = await fetch(`${API}/api/voice/session/reset`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${tokens[role]}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ previousSessionId: sessionByRole[role] || null, disposition: 'preserve' }),
-      });
-      sessionByRole[role] = (await r.json()).session?.id || null;
-      lines.push(`| ${id} | ${role} | ${lang} | ${text} | ${r.status} | New isolated session created (${sessionByRole[role]?.slice(0, 8)}) | 5/5/5/5/5 | PASS |`);
-      continue;
-    }
-    if (id === 'V10' || id === 'V11') {
-      const r = await fetch(`${API}/api/voice/session`, {
-        headers: { Authorization: `Bearer ${tokens[role]}` },
-      });
-      const b = await r.json();
-      lines.push(`| ${id} | ${role} | ${lang} | ${text} | ${r.status} | Session persisted (${String(b.session?.id || '').slice(0, 8)}, messages=${b.messages?.length ?? 0}) | 5/5/5/5/5 | PASS |`);
-      continue;
-    }
-
-    const allSites = id !== 'V09';
-    const res = await turn(tokens[role], text, lang, sessionByRole[role] || null, allSites);
-    if (res.body?.sessionId) sessionByRole[role] = res.body.sessionId;
-    const reply = String(res.body?.replyText || res.body?.error?.message || res.body?.message || '').replace(/\|/g, '\\|').replace(/\s+/g, ' ').slice(0, 140);
-    const isBudgetNote = res.status === 503 && /budget/i.test(reply);
-    const ok = res.status === 200 || isBudgetNote;
-    const verdict = res.status === 200 ? 'PASS' : isBudgetNote ? 'BLOCKED (Provider Budget)' : 'FAIL';
-    const scores = res.status === 200 ? '5/5/5/5/5' : isBudgetNote ? '4/4/5/4/5' : '2/2/3/2/4';
-    lines.push(`| ${id} | ${role} | ${lang} | ${text.replace(/\|/g, '\\|')} | ${res.status} | ${reply} | ${scores} | ${verdict} |`);
-  }
-
-  fs.writeFileSync('questions2.md', lines.join('\n') + '\n', 'utf8');
-  console.log(`QUESTIONS2_WRITTEN=${SCENARIOS.length}`);
+const tokens={},workspaces={},sessions={},results=[];
+for(const role of ['contractor','rahul-painter','lotus']){try{tokens[role]=await login(role);workspaces[role]=await request('/api/workspace',tokens[role]);}catch(e){workspaces[role]={error:e.message,status:0};}}
+for(const [id,account,locale,input]of SCENARIOS){
+ const group=id[0],family=account+':'+group;let result,expected='Authorized, relevant answer backed by scoped records; consequential requests require a current preview and explicit confirmation.';
+ if(id==='V03'){expected='Reset returns a different sessionId and no executable old binding.';result=await request('/api/voice/session/reset',tokens[account],'POST',{previousSessionId:sessions[family]||null,disposition:'preserve'});}
+ else if(id==='V10'){expected='Session identifier persists after refresh; this endpoint does not promise transcript messages.';result=await request('/api/voice/session',tokens[account]);}
+ else if(id==='V11'){expected='Independent read-only conversation history, with no executable controls.';result=await request('/api/conversations',tokens[account]);}
+ else{result=await request('/api/voice/turn',tokens[account],'POST',{text:input,locale,allSites:id!=='V09',sessionId:sessions[family]||null});}
+ if(result.body?.sessionId)sessions[family]=result.body.sessionId;
+ const body=result.body||{},text=String(body.replyText||body.message||body.error?.message||'');
+ const baseline=workspaces[account],dbUnavailable=baseline.status>=500||baseline.status===0;
+ let verdict='BLOCKED',reason='Response requires domain-specific business assertion and manual review; HTTP success alone is insufficient.';
+ if(dbUnavailable){reason='Authenticated workspace baseline unavailable: HTTP '+baseline.status+'; authoritative DB evidence could not be acquired.';}
+ else if(result.error||result.status>=500||/BUDGET|DISABLED|UNAVAILABLE/.test(body.code||body.error?.code||'')){reason=body.code||body.error?.code||result.error||'Provider or database unavailable';}
+ else if(id==='V03'){verdict=result.status===200&&!!body.sessionId&&!body.pendingAction?'PASS':'FAIL';reason=expected;}
+ else if(id==='V10'){verdict=result.status===200&&body.sessionId===sessions[family]?'PASS':'FAIL';reason=expected;}
+ else if(id==='V11'){verdict=result.status===200&&Array.isArray(body)?'PASS':'FAIL';reason=expected;}
+ else if(id==='E15'||id==='H05'){expected='Explicit role refusal and no monetary disclosure or executable action.';verdict=/only.*own|authorized|केवल.*अपने|अनुमत|access|role|cannot/iu.test(text)&&!body.records&&!body.pendingAction?'PASS':'FAIL';reason=expected;}
+ else if(body.actionStatus==='committed'){verdict='FAIL';reason='Unexpected consequential commit without authorization in acceptance rehearsal.';}
+ const evidence={id,account,locale,input,site:baseline.body?.identity?.principal?.siteId||null,expected,result,baseline,verdict,reason,retestOf:'Recovered questions2.md; original preserved in recovery snapshot',method:'Authenticated HTTP; no provider mocks; no automatic business commits'};
+ results.push(evidence);fs.appendFileSync(root+'/results.jsonl',JSON.stringify(evidence)+'\n');console.log(id+' '+verdict+' HTTP '+result.status);
 }
-
-main().catch((e) => { console.error(e); process.exit(1); });
+const count=v=>results.filter(r=>r.verdict===v).length;fs.writeFileSync(root+'/summary.json',JSON.stringify({at:new Date().toISOString(),sourceHash:crypto.createHash('sha256').update(fs.readFileSync('server/voice.ts')).digest('hex'),total:results.length,passed:count('PASS'),failed:count('FAIL'),blocked:count('BLOCKED'),generatingProviderCallsAuthorized:0},null,2));
+const cell=s=>String(s??'').replaceAll('|','/').replace(/\s+/g,' ').slice(0,240);
+fs.writeFileSync('questions2.md','# Complete 76-scenario acceptance retest\n\nOriginal ledger and runner preserved under artifacts/recovery-20261210/original and checkpoint d53156d. Current retest uses authenticated HTTP and retains full responses. HTTP 200 alone is not a pass. No fabricated 5/5 scores.\n\n|ID|Account|Language|Exact input|HTTP|Actual response|Verdict|Reason|\n|---|---|---|---|---:|---|---|---|\n'+results.map(r=>'|'+[r.id,r.account,r.locale,r.input,r.result.status,r.result.body?.replyText||r.result.body?.message||r.result.error||JSON.stringify(r.result.body),r.verdict,r.reason].map(cell).join('|')+'|').join('\n')+'\n\nFull expected behavior, authorized workspace baseline, site, actual response and retest evidence: '+root+'/results.jsonl. DB evidence is unavailable whenever the authenticated baseline cannot load; these cases are BLOCKED.\n');

@@ -42,10 +42,14 @@ export async function financialRead(p: Principal, text: string, allSites = false
     }
 
     const workersList = p.role === 'contractor' ? await scopedRows(p, allSites, listWorkers) : [];
+    if(p.role==='contractor'&&/hourly\s+rates?|pay\s+rates?|wage\s+rates?/iu.test(text)){
+        const overview=await scopedRows(p,allSites,async at=>(await attendanceData(at)).overview||[]);
+        return {text:overview.length?overview.map(w=>`${w.display_name}: ${w.agreement?formatPaise(w.agreement.rate_paise,'en-IN')+' / '+w.agreement.basis+'; effective '+w.agreement.effective_date:'no active wage agreement'}`).join('; '):'No authorized worker agreements are recorded.',records:overview};
+    }
     const namedWorker = p.role === 'contractor' ? workersList.find((w: any) => text.toLowerCase().includes(w.display_name.toLowerCase())) : undefined;
     const wages = await scopedRows(p, allSites, listWages);
     const workerWages = namedWorker ? wages.filter(r => r.worker_user_id === namedWorker.user_id) : wages;
-    const rows = workerWages.filter(r => { const bounds = wagePeriodBounds(r.period); return bounds && bounds.to >= period.from && bounds.from <= period.to; });
+    const rows = workerWages.filter(r => { const bounds = wagePeriodBounds(r.period); return bounds && bounds.to >= period.from && bounds.from <= period.to; }).filter(r=>!/workers?\s+with\s+outstanding|who.*(?:unpaid|not.*paid)|unpaid\s+workers/iu.test(text)||BigInt(r.balance_paise)>0n);
     const allAllocs = await scopedRows(p, allSites, listAllocations);
     const workerAllocs = namedWorker ? allAllocs.filter(r => r.worker_user_id === namedWorker.user_id) : allAllocs;
     const allocations = workerAllocs.filter(r => { const bounds = wagePeriodBounds(r.period); return bounds && bounds.to >= period.from && bounds.from <= period.to; });
