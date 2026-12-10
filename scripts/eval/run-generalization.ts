@@ -107,7 +107,7 @@ async function seedCounterfactualPrincipal(s: Scenario) {
     await db.query(`INSERT INTO vb.facility_memberships(organization_id, facility_id, user_id, role, status) VALUES ($1, $2, $3, 'hospital', 'active')`, [orgId, hospitalFacilityId, hospitalUserId]);
     await db.query(`INSERT INTO vb.hospital_profiles(organization_id, facility_id, user_id, display_name) VALUES ($1, $2, $3, 'CF Hospital Coordinator')`, [orgId, hospitalFacilityId, hospitalUserId]);
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
     for (let i = 0; i < s.counterfactualOrg.workers.length; i++) {
       const w = s.counterfactualOrg.workers[i];
       const wid = workerIds[i];

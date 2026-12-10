@@ -66,8 +66,11 @@ export async function operationalRead(p: Principal, text: string, selectedTaskId
     return {outputLocale:p.locale,records:list,text:({en:`You have ${list.length} ${label}`,hi:`आपके पास ${list.length} कर्मचारी हैं`,bn:`আপনার ${list.length} জন কর্মী আছেন`,ta:`உங்களிடம் ${list.length} தொழிலாளர்கள் உள்ளனர்`}[p.locale])+': '+list.map(w=>`${w.display_name} (${w.trade} · ${w.sites.join(', ')})`).join('; ')};
   }
 
+  // A requested site overview includes attendance without becoming a single
+  // attendance read. The authorized overview below owns that combined request.
+  const siteOverview=/\b(?:overview|summary|summarize|summarise|snapshot)\b/iu.test(text)&&(explicit.length>0||/\bsites?\b/iu.test(text));
   // C02, C03, C04: Today's attendance, who hasn't arrived, who is on break
-  if (/(?:attendance|present|working\s+(?:today|(?:right\s+)?now)|who\s+(?:is|are)\s+working|hasn['’]?t\s+arrived|not\s+arrived|clocked\s+in|showed\s+up|active\s+on\s+shift|on\s+(?:a\s+)?break|who\s+(?:is|are)\s+(?:at\s+work|on\s+site)|उपस्थिति|हाजिरी|उपस्थित|काम\s*कर\s*रहे|আছেন|উপস্থিত|হাজিরা|কাজ\s*করছে|வருகை|வந்திருக்க|வேலை\s*செய்க)/iu.test(text) && !/tomorrow|कल|আগামীকাল|நாளை/iu.test(text)) {
+  if (!siteOverview && /(?:attendance|present|working\s+(?:today|(?:right\s+)?now)|who\s+(?:is|are)\s+working|hasn['’]?t\s+arrived|not\s+arrived|clocked\s+in|showed\s+up|active\s+on\s+shift|on\s+(?:a\s+)?break|who\s+(?:is|are)\s+(?:at\s+work|on\s+site)|उपस्थिति|हाजिरी|उपस्थित|काम\s*कर\s*रहे|আছেন|উপস্থিত|হাজিরা|কাজ\s*করছে|வருகை|வந்திருக்க|வேலை\s*செய்க)/iu.test(text) && !/tomorrow|कल|আগামীকাল|நாளை/iu.test(text)) {
     const data = await scopedData(p, useAll, workforceData);
     const zone = p.timezone || 'Asia/Kolkata';
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());

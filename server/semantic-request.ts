@@ -17,7 +17,7 @@ export function deterministicRequest(input:string):SemanticRequest|null{
  if(mutation)return null;
  const scope=/\b(?:all|both|every|across)\b.*\bsites?\b|सभी.*साइट|সব.*সাইট|அனைத்து.*தள/iu.test(t)?'all_authorized':'current';
  const today=/\btoday\b|\baaj\b|\bajke\b|\bindru\b|आज|আজ|இன்ற/iu.test(t),wage=/earn|wages?|salary|kamai|kamaaya|kamaya|sambalam|kooli|taka|कमाई|कमाया|मजदूरी|वेतन|উপার্জন|আয়|মজুরি|ஊதிய|சம்பளம்|சம்பாதி/iu.test(t);
- const rate=/\brates?\b|दर|হার|விகித/iu.test(t),attendance=/attendance|हाजिरी|उपस्थिति|হাজিরা|வருகை/iu.test(t);
+ const rate=/\brates?\b|\bper\s+hour\b|दर|হার|விகித/iu.test(t),attendance=/attendance|हाजिरी|उपस्थिति|হাজিরা|வருகை/iu.test(t);
  const pending=attendance&&/verificat|needs?\s+(?:review|verif)|awaiting|pending|सत्यापन|जाँच|যাচাই|சரிபார்ப்ப/iu.test(t);
  const count=/head\s*count|\bcount\b|how\s+(?:many|big|large)|number\s+of|total\s+(?:staff|employees|workers|crew)|कितने|कितना|कुल|কতজন|মোট|எத்தனை|மொத்த|kitne|kotojon|ethanai/iu.test(t)&&/workers?|employees?|staff|people|crew|team|headcount|workforce|painters?|electricians?|masons?|carpenters?|कर्मचारी|मजदूर|श्रमिक|কর্মী|শ্রমিক|தொழிலாள|ஊழியர்|mazdoor|shramik/iu.test(t);
  const operation=pending?'attendance_pending':rate&&(wage||/hourly|pay|per\s+hour|घंट|ঘণ্ট|மணி/iu.test(t))?'wage_rates':wage&&today?'earnings':count&&!/present|available|working|scheduled|on\s+leave|उपस्थित|উপস্থিত|வருகை/iu.test(t)?'headcount':null;

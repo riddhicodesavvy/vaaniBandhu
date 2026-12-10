@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {databasePriority} from './db-priority.ts';
 import pg from 'pg';
 import type {Request,Response} from 'express';
 import {runtimeConnection,ssl} from './config.ts';
@@ -57,7 +58,7 @@ export async function streamWorkspace(req:Request,res:Response){
  const write=(event:string,value:unknown)=>{if(!closed)res.write(`event: ${event}\ndata: ${JSON.stringify(value)}\n\n`);};
  const check=async()=>{if(closed)return;if(busy){again=true;return;}busy=true;try{const current=await workspaceFingerprint(p,allSites);if(!last){last=current;write('ready',{cursor:current});}else if(current!==last){last=current;write('invalidate',{cursor:current});}}catch{write('reconnect',{});res.end();}finally{busy=false;if(again){again=false;void check();}}};
  let lastCheck=Date.now();
- const runCheck=async()=>{lastCheck=Date.now();await check();};
+ const runCheck=async()=>databasePriority('background',async()=>{lastCheck=Date.now();await check();});
  let poll:ReturnType<typeof setInterval>|undefined,heartbeat:ReturnType<typeof setInterval>|undefined,expiry:ReturnType<typeof setTimeout>|undefined;
  const close=()=>{if(closed)return;closed=true;if(poll)clearInterval(poll);if(heartbeat)clearInterval(heartbeat);if(expiry)clearTimeout(expiry);subscribers.delete(runCheck);if(!subscribers.size&&listener){const old=listener;listener=null;void old.end().catch(()=>{});}};
  // Register cleanup before the first asynchronous fingerprint. A tab can

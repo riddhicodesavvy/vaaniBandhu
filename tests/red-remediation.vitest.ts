@@ -8,6 +8,7 @@ import type {Principal} from '../server/db.ts';
 import {deferSpeech,speechIsDeferred} from '../server/deferred-speech.ts';
 import {financialPeriod,financialRead} from '../server/financial-queries.ts';
 import {moneyReferences} from '../server/money-reference.ts';
+it.each(['How much does each employee earn per hour?','List what each worker earns per hour.'])('treats hourly units as an agreement rate rather than cumulative earnings: %s',input=>expect(deterministicRequest(input)?.operation).toBe('wage_rates'));
 it('currency grouping and decimal precision cannot silently select a different amount',()=>{expect(moneyReferences('₹1,00,000.25 and INR 1,000.50')).toBe('₹100000.25 and INR 1000.50');expect(()=>moneyReferences('₹1.005')).toThrow();expect(()=>moneyReferences('₹1,77')).toThrow();});
 it('semantic financial reads cannot grant a facility account workforce access',async()=>{await expect(financialRead({role:'hospital'} as Principal,'Show hourly wage rates',true)).rejects.toMatchObject({status:403,code:'WAGES_FORBIDDEN'});});
 it('deferred audio context cannot leak into an independent playback request',async()=>{const results=await Promise.all([deferSpeech(async()=>{await Promise.resolve();return speechIsDeferred();}),Promise.resolve().then(speechIsDeferred)]);expect(results).toEqual([true,false]);expect(speechIsDeferred()).toBe(false);});

@@ -10,6 +10,10 @@ export function useScopedResource<T>(api:Api,path:string,revision:number){
   finally{if(request.current===controller)request.current=null;if(id===ticket.current)setLoading(false);}
  },[api,path]);
  useEffect(()=>{setData(null);return()=>{ticket.current++;request.current?.abort();request.current=null;};},[api,path]);
- useEffect(()=>{if(revision<0){setLoading(false);return;}void refresh();const timer=setInterval(()=>{if(document.visibilityState==='visible')void refresh();},20000);return()=>{clearInterval(timer);ticket.current++;request.current?.abort();request.current=null;};},[refresh,revision]);
+ const enabled=revision>=0;
+ // Revision notifications request a refresh without cancelling the load already
+ // in flight. Only a scope/path change, disable or unmount invalidates its result.
+ useEffect(()=>{if(!enabled){setLoading(false);return;}void refresh();const timer=setInterval(()=>{if(document.visibilityState==='visible')void refresh();},20000);return()=>{clearInterval(timer);ticket.current++;request.current?.abort();request.current=null;};},[refresh,enabled]);
+ useEffect(()=>{if(revision>=0)void refresh();},[refresh,revision]);
  return {data,error,loading,refresh};
 }

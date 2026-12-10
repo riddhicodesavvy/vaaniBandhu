@@ -1,4 +1,5 @@
 import {deferSpeech} from './deferred-speech.ts';
+import {databasePriority} from './db-priority.ts';
 import {synthesize} from './media.ts';
 import {recognitionProof,recognizedLocale} from './recognition-proof.ts';
 import {businessTranslation} from './business-translation.ts';
@@ -59,6 +60,7 @@ export function createApi(dependencies:{authenticate?:express.RequestHandler;spo
  app.post('/api/internal/dispatch',automationAuth,async(req,res)=>{const input=z.object({mode:z.enum(['dispatch','probe']).default('dispatch')}).strict().parse(req.body);res.json(await automationTick(input.mode,'n8n'));});
  app.post('/api/internal/reminders',automationAuth,async(req,res)=>{const input=z.object({kind:z.enum(['procurement','materials','assignments','wages','hospital'])}).strict().parse(req.body);res.json(await reminderTick(input.kind));});
  app.post('/api/internal/notifications',automationAuth,async(_req,res)=>res.json(await internalNotificationTick()));
+ app.use('/api',(req,_res,next)=>databasePriority(req.method==='GET'&&!req.path.startsWith('/voice/')?'background':'interactive',next));
  app.use('/api',dependencies.authenticate||authenticate);
  app.use('/api',(req,_res,next)=>{if(req.method!=='GET'&&['/incidents','/enrollment','/supplier-research','/procurements'].includes(req.path)&&!req.header('x-site-id')&&req.principal.role!=='hospital'&&req.scopes.filter(s=>s.organizationId===req.principal.organizationId&&s.role===req.principal.role&&s.siteId).length>1){if(['/enrollment','/supplier-research','/procurements'].includes(req.path)&&req.principal.role!=='contractor'){next();return;}next(new AppError(400,'SITE_REQUIRED','Choose a construction site using the site selector before creating this record.'));return;}next();});
  const voiceLimit=rateLimit({windowMs:60000,limit:12,standardHeaders:'draft-8',legacyHeaders:false,message:{code:'VOICE_RATE_LIMITED',message:'Please wait before another voice request.',retryable:true}});
