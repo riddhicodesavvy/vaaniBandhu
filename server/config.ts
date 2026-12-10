@@ -5,7 +5,11 @@ export const ssl={rejectUnauthorized:true,...(env.SUPABASE_SSL_ROOT_CERT?{ca:fs.
 export function runtimeConnection(){
  if(!env.APP_DATABASE_URL)throw new Error('APP_DATABASE_URL required; run the additive migration setup first.');
  const url=new URL(env.APP_DATABASE_URL);
- if(url.username!=='vb_runtime')throw new Error('Application database must use the restricted runtime role.');
+ const projectRef=env.SUPABASE_URL?new URL(env.SUPABASE_URL).hostname.split('.')[0]:undefined;
+ // Supavisor encodes routing in the username; the underlying SQL role remains
+ // vb_runtime. Accept only this project's authenticated session-pooler route.
+ const sessionPooler=projectRef&&url.hostname.endsWith('.pooler.supabase.com')&&url.port==='5432'&&url.username==='vb_runtime.'+projectRef;
+ if(url.username!=='vb_runtime'&&!sessionPooler)throw new Error('Application database must use the restricted runtime role.');
  return env.APP_DATABASE_URL;
 }
 export function publicFirebaseConfig(){return {apiKey:env.FIREBASE_API_KEY,appId:env.FIREBASE_APP_ID,authDomain:env.FIREBASE_AUTH_DOMAIN,projectId:env.FIREBASE_PROJECT_ID};}

@@ -69,7 +69,7 @@ async function seedCounterfactualPrincipal(s: Scenario) {
     id: contractorId,
     firebaseUid: 'cf-admin-' + orgId.slice(0, 8),
     role: 'contractor' as const,
-    locale: 'en' as const,
+    locale: s.language,
     organizationId: orgId,
     siteId: siteAId,
     facilityId: null,
@@ -93,15 +93,15 @@ async function seedCounterfactualPrincipal(s: Scenario) {
     await db.query(`INSERT INTO vb.facilities(id, organization_id, name, facility_code) VALUES ($1, $2, $3, $4)`, [
       hospitalFacilityId, orgId, `CF Hospital (${s.counterfactualOrg.sites[0].city})`, `CFH-${orgId.slice(0, 6)}`,
     ]);
-    await db.query(`INSERT INTO vb.users(id, firebase_uid, locale, status) VALUES ($1, $2, 'en', 'active')`, [
-      contractorId, admin.firebaseUid,
+    await db.query(`INSERT INTO vb.users(id, firebase_uid, locale, status) VALUES ($1, $2, $3, 'active')`, [
+      contractorId, admin.firebaseUid, s.language,
     ]);
     await db.query(`INSERT INTO vb.organization_memberships(organization_id, user_id, role, status) VALUES ($1, $2, 'contractor', 'active')`, [orgId, contractorId]);
     await db.query(`INSERT INTO vb.site_memberships(organization_id, site_id, user_id, role, status) VALUES ($1, $2, $3, 'contractor', 'active'), ($1, $4, $3, 'contractor', 'active')`, [orgId, siteAId, contractorId, siteBId]);
     await db.query(`INSERT INTO vb.contractor_profiles(organization_id, site_id, user_id, role, display_name) VALUES ($1, $2, $3, 'contractor', $4), ($1, $5, $3, 'contractor', $4)`, [orgId, siteAId, contractorId, admin.displayName, siteBId]);
 
     await db.query(`INSERT INTO vb.users(id, firebase_uid, locale, status) VALUES ($1, $2, 'en', 'active')`, [
-      hospitalUserId, 'cf-hosp-' + orgId.slice(0, 8),
+      hospitalUserId, 'cf-hosp-' + orgId.slice(0, 8), s.language,
     ]);
     await db.query(`INSERT INTO vb.organization_memberships(organization_id, user_id, role, status) VALUES ($1, $2, 'hospital', 'active')`, [orgId, hospitalUserId]);
     await db.query(`INSERT INTO vb.facility_memberships(organization_id, facility_id, user_id, role, status) VALUES ($1, $2, $3, 'hospital', 'active')`, [orgId, hospitalFacilityId, hospitalUserId]);
@@ -130,7 +130,7 @@ async function seedCounterfactualPrincipal(s: Scenario) {
       const earnedPaise = attendanceAmount({ rate_paise: ratePaise, basis: 'hourly', standard_day_minutes: 480, overtime_multiplier_bps: 15000 }, regMin + otMin)!.earnedPaise;
       const paidPaise = Math.round(w.paid * 100);
       await db.query(`INSERT INTO vb.wages(organization_id, site_id, worker_user_id, period, rate_paise, regular_minutes, overtime_minutes, overtime_multiplier_bps, paid_recorded_paise) VALUES ($1, $2, $3, $4, $5, $6, $7, 15000, $8)`, [
-        orgId, wSite, wid, `${today} · CF Period`, ratePaise, regMin, otMin, paidPaise,
+        orgId, wSite, wid, `${today}`, ratePaise, regMin, otMin, paidPaise,
       ]);
       if (i === 0 && s.expectedIntent !== 'attendance_lifecycle') {
         const attId = crypto.randomUUID();
@@ -138,7 +138,7 @@ async function seedCounterfactualPrincipal(s: Scenario) {
           attId, orgId, wSite, wid, today, regMin + otMin,
         ]);
         await db.query(`INSERT INTO vb.wage_allocations(organization_id, site_id, worker_user_id, attendance_id, period, state, earned_paise, paid_recorded_paise) VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7)`, [
-          orgId, wSite, wid, attId, `${today} · Proposed`, earnedPaise, paidPaise,
+          orgId, wSite, wid, attId, `${today}`, earnedPaise, paidPaise,
         ]);
       }
     }
@@ -196,7 +196,8 @@ async function main(){
  const manifest={createdAt:new Date().toISOString(),sourceHash,evaluatorHash,datasetHash:digest(data),sourceCheckpoint:(await import('node:child_process')).execFileSync('git',['rev-parse','HEAD']).toString().trim(),splits,total:rows.length,liveGeneratingCallsAllowed:false,fixturesRetained:true};fs.writeFileSync(out+'/manifest.json',JSON.stringify(manifest,null,2));
  const resultFile=out+'/results.jsonl';const results:any[]=fs.existsSync(resultFile)?fs.readFileSync(resultFile,'utf8').trim().split('\n').filter(Boolean).map(line=>JSON.parse(line)):[];const latest=new Map(results.map(r=>[r.id,r]));const completed=new Set([...latest.values()].filter(r=>!process.argv.includes('--retry-infra')||!/^Evaluation fixture\/database:/.test(r.reason)).map(r=>r.id));
  let infrastructureError:string|undefined;try{const probe=await adminPool.query('SELECT 1');}catch(error:any){infrastructureError=error.code||error.message;}
- for(const scenario of rows){if(completed.has(scenario.id))continue;const result=infrastructureError&&scenario.role!=='unauthenticated'&&scenario.category!=='frontend_usability'?{id:scenario.id,split:scenario.split,category:scenario.category,role:scenario.role,language:scenario.language,input:scenario.turns,expectedIntent:scenario.expectedIntent,expectedFacts:scenario.expectedFacts,verdict:'BLOCKED',reason:'Evaluation fixture/database: '+infrastructureError,method:'Not executed: authoritative database preflight failed',turns:[],latencyMs:0}:await runScenario(scenario);results.push(result);fs.appendFileSync(resultFile,JSON.stringify(result)+'\n');console.log(scenario.split+' '+scenario.id+' '+result.verdict+' '+result.reason);}
+ const remaining=rows.filter(s=>!completed.has(s.id));const concurrency=Math.min(2,Math.max(1,Number(process.argv.find(a=>a.startsWith('--workers='))?.split('=')[1]||1)));
+ const consume=async()=>{while(remaining.length){const scenario=remaining.shift()!;const result=infrastructureError&&scenario.role!=='unauthenticated'&&scenario.category!=='frontend_usability'?{id:scenario.id,split:scenario.split,category:scenario.category,role:scenario.role,language:scenario.language,input:scenario.turns,expectedIntent:scenario.expectedIntent,expectedFacts:scenario.expectedFacts,verdict:'BLOCKED',reason:'Evaluation fixture/database: '+infrastructureError,method:'Not executed: authoritative database preflight failed',turns:[],latencyMs:0}:await runScenario(scenario);results.push(result);fs.appendFileSync(resultFile,JSON.stringify(result)+'\n');console.log(scenario.split+' '+scenario.id+' '+result.verdict+' '+result.reason);}};await Promise.all(Array.from({length:concurrency},()=>consume()));
  const attempts=results.length;const latestResults=[...new Map(results.map(r=>[r.id,r])).values()];results.splice(0,results.length,...latestResults);
  const breakdown=(key:string)=>Object.fromEntries([...new Set(results.map(r=>r[key]))].map(k=>[k,Object.fromEntries(['PASS','FAIL','BLOCKED'].map(v=>[v,results.filter(r=>r[key]===k&&r.verdict===v).length]))]));
  const summary={...manifest,attempts,byLanguage:breakdown('language'),byRole:breakdown('role'),incorrectFinancialCalculationCount:results.reduce((n,r)=>n+(r.incorrectFinancialCalculationCount||0),0),unauthorizedDisclosureCount:results.reduce((n,r)=>n+(r.unauthorizedDisclosureCount||0),0),multiTurn:results.filter(r=>r.input.length>1).map(r=>({id:r.id,verdict:r.verdict})),passed:results.filter(r=>r.verdict==='PASS').length,failed:results.filter(r=>r.verdict==='FAIL').length,blocked:results.filter(r=>r.verdict==='BLOCKED').length,completed:results.length,criticalErrors:results.filter(r=>r.critical).map(r=>({id:r.id,critical:r.critical,reason:r.reason})),byCategory:Object.fromEntries([...new Set(results.map(r=>r.category))].map(k=>[k,Object.fromEntries(['PASS','FAIL','BLOCKED'].map(v=>[v,results.filter(r=>r.category===k&&r.verdict===v).length]))]))};fs.writeFileSync(out+'/summary.json',JSON.stringify(summary,null,2));console.log(JSON.stringify(summary));await closePool();await adminPool.end();
