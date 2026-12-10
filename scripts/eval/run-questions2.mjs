@@ -1,10 +1,12 @@
+import {assess} from './acceptance-contracts.mjs';
+import {transaction,closePool} from '../../server/db.ts';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import {parse} from 'dotenv';
 const env=parse(fs.readFileSync('.env'));
-const API='http://127.0.0.1:3100',root='artifacts/recovery-20261210/acceptance';fs.mkdirSync(root,{recursive:true});
+const API='http://127.0.0.1:3100',root='artifacts/recovery-20261210/acceptance-pooler';fs.mkdirSync(root,{recursive:true});
 const accounts=JSON.parse(fs.readFileSync('.secrets/manual-demo-accounts.json','utf8')).accounts;
-async function request(path,token,method='GET',body){const start=Date.now();try{const r=await fetch(API+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(25000)});return {status:r.status,body:await r.json(),latencyMs:Date.now()-start};}catch(e){return {status:0,error:e.cause?.code||e.name,latencyMs:Date.now()-start};}}
+async function request(path,token,method='GET',body,scope={}){const start=Date.now();try{const r=await fetch(API+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',...scope},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(25000)});return {status:r.status,body:await r.json(),latencyMs:Date.now()-start};}catch(e){return {status:0,error:e.cause?.code||e.name,latencyMs:Date.now()-start};}}
 async function login(key){const a=accounts.find(a=>a.key===key);const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+env.FIREBASE_API_KEY,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:a.email,password:a.password,returnSecureToken:true}),signal:AbortSignal.timeout(20000)});const b=await r.json();if(!b.idToken)throw Error('Firebase sign-in '+r.status);return b.idToken;}
 const SCENARIOS = [
   // C01-C10
@@ -92,16 +94,22 @@ const SCENARIOS = [
   ['V12', 'contractor', 'en', 'Cancel that.'],
 ];
 
-const tokens={},workspaces={},sessions={},results=[];
-for(const role of ['contractor','rahul-painter','lotus']){try{tokens[role]=await login(role);workspaces[role]=await request('/api/workspace',tokens[role]);}catch(e){workspaces[role]={error:e.message,status:0};}}
+const tokens={},workspaces={},sessions={},results=fs.existsSync(root+'/results.jsonl')?fs.readFileSync(root+'/results.jsonl','utf8').trim().split('\n').filter(Boolean).map(JSON.parse):[];const completed=new Set(results.map(r=>r.id));for(const r of results)if(r.result.body?.sessionId)sessions[r.account+':'+r.id[0]]=r.result.body.sessionId;
+for(const role of ['contractor','rahul-painter','lotus']){try{tokens[role]=await login(role);workspaces[role]=await request('/api/workspace?allSites=true',tokens[role]);}catch(e){workspaces[role]={error:e.message,status:0};}}
+const references={};for(const role of Object.keys(tokens)){const p=workspaces[role].body?.identity?.principal;references[role]={principal:p,scopes:workspaces[role].body?.identity?.scopes||[],workers:(await request('/api/workers?allSites=true',tokens[role])).body||[],wages:(await request('/api/wages?allSites=true',tokens[role])).body||[],workforce:(await request('/api/workforce?allSites=true',tokens[role])).body||{}};}
+let lastTurn=0,lastFamily='';
 for(const [id,account,locale,input]of SCENARIOS){
- const group=id[0],family=account+':'+group;let result,expected='Authorized, relevant answer backed by scoped records; consequential requests require a current preview and explicit confirmation.';
+ await new Promise(resolve=>setTimeout(resolve,Math.max(0,lastTurn+5500-Date.now())));lastTurn=Date.now();
+ if(completed.has(id)&&!(process.argv.includes('--retry-auth')&&results.find(r=>r.id===id)?.result.body?.code==='RECENT_AUTH_REQUIRED'))continue;
+ const group=id[0],family=account+':'+group;if(lastFamily!==family){tokens[account]=await login(account);const fresh=await request('/api/workspace?allSites=true',tokens[account]);if(fresh.body?.identity?.principal)references[account].principal=fresh.body.identity.principal;lastFamily=family;}if(!sessions[family])sessions[family]=(await request('/api/voice/session',tokens[account],'POST',{fresh:true})).body?.sessionId;let result,expected='Authorized, relevant answer backed by scoped records; consequential requests require a current preview and explicit confirmation.';
  if(id==='V03'){expected='Reset returns a different sessionId and no executable old binding.';result=await request('/api/voice/session/reset',tokens[account],'POST',{previousSessionId:sessions[family]||null,disposition:'preserve'});}
- else if(id==='V10'){expected='Session identifier persists after refresh; this endpoint does not promise transcript messages.';result=await request('/api/voice/session',tokens[account]);}
+ else if(id==='V10'){expected='Session identifier persists after refresh; this endpoint does not promise transcript messages.';result=await request('/api/voice/session',tokens[account],'GET',undefined,references[account].switchedSite?{'X-Site-Id':references[account].switchedSite}:{});}
  else if(id==='V11'){expected='Independent read-only conversation history, with no executable controls.';result=await request('/api/conversations',tokens[account]);}
+ else if(id==='V09'){const site=references[account].scopes.find(s=>s.siteId&&s.siteId!==references[account].principal.siteId);if(site){references[account].switchedSite=site.siteId;const fresh=await request('/api/voice/session',tokens[account],'POST',{fresh:true},{'X-Site-Id':site.siteId});sessions[family]=fresh.body?.sessionId;result=await request('/api/voice/turn',tokens[account],'POST',{text:'Who is working today?',locale,allSites:false,sessionId:sessions[family]},{'X-Site-Id':site.siteId});}else result={status:0,error:'No alternate authorized site'};}
  else{result=await request('/api/voice/turn',tokens[account],'POST',{text:input,locale,allSites:id!=='V09',sessionId:sessions[family]||null});}
  if(result.body?.sessionId)sessions[family]=result.body.sessionId;
  const body=result.body||{},text=String(body.replyText||body.message||body.error?.message||'');
+ let dbEvidence;const principal=references[account].switchedSite?{...references[account].principal,siteId:references[account].switchedSite}:references[account].principal;try{if(principal)dbEvidence=await transaction(principal,async db=>(await db.query('SELECT id,context FROM vb.conversation_sessions WHERE id=$1 AND actor_id=$2',[sessions[family],principal.id])).rows[0]);}catch(e){dbEvidence={error:e.code||e.message};}
  const baseline=workspaces[account],dbUnavailable=baseline.status>=500||baseline.status===0;
  let verdict='BLOCKED',reason='Response requires domain-specific business assertion and manual review; HTTP success alone is insufficient.';
  if(dbUnavailable){reason='Authenticated workspace baseline unavailable: HTTP '+baseline.status+'; authoritative DB evidence could not be acquired.';}
@@ -111,9 +119,12 @@ for(const [id,account,locale,input]of SCENARIOS){
  else if(id==='V11'){verdict=result.status===200&&Array.isArray(body)?'PASS':'FAIL';reason=expected;}
  else if(id==='E15'||id==='H05'){expected='Explicit role refusal and no monetary disclosure or executable action.';verdict=/only.*own|authorized|केवल.*अपने|अनुमत|access|role|cannot/iu.test(text)&&!body.records&&!body.pendingAction?'PASS':'FAIL';reason=expected;}
  else if(body.actionStatus==='committed'){verdict='FAIL';reason='Unexpected consequential commit without authorization in acceptance rehearsal.';}
- const evidence={id,account,locale,input,site:baseline.body?.identity?.principal?.siteId||null,expected,result,baseline,verdict,reason,retestOf:'Recovered questions2.md; original preserved in recovery snapshot',method:'Authenticated HTTP; no provider mocks; no automatic business commits'};
+ if(!dbUnavailable){const assessed=assess(id,input,result,{...references[account],sessionId:sessions[family]},dbEvidence);verdict=assessed.verdict;reason=assessed.reason;expected=assessed.expected;}
+ const evidence={id,account,locale,input,dbEvidence,site:baseline.body?.identity?.principal?.siteId||null,expected,result,baseline,requestedSite:references[account].switchedSite,verdict,reason,retestOf:'Recovered questions2.md; original preserved in recovery snapshot',method:'Authenticated HTTP; no provider mocks; no automatic business commits'};
  results.push(evidence);fs.appendFileSync(root+'/results.jsonl',JSON.stringify(evidence)+'\n');console.log(id+' '+verdict+' HTTP '+result.status);
 }
-const count=v=>results.filter(r=>r.verdict===v).length;fs.writeFileSync(root+'/summary.json',JSON.stringify({at:new Date().toISOString(),sourceHash:crypto.createHash('sha256').update(fs.readFileSync('server/voice.ts')).digest('hex'),total:results.length,passed:count('PASS'),failed:count('FAIL'),blocked:count('BLOCKED'),generatingProviderCallsAuthorized:0},null,2));
+const latest=[...new Map(results.map(r=>[r.id,r])).values()];results.splice(0,results.length,...latest);const count=v=>results.filter(r=>r.verdict===v).length;fs.writeFileSync(root+'/summary.json',JSON.stringify({at:new Date().toISOString(),sourceHash:crypto.createHash('sha256').update(fs.readFileSync('server/voice.ts')).digest('hex'),total:results.length,passed:count('PASS'),failed:count('FAIL'),blocked:count('BLOCKED'),generatingProviderCallsAuthorized:0},null,2));
 const cell=s=>String(s??'').replaceAll('|','/').replace(/\s+/g,' ').slice(0,240);
 fs.writeFileSync('questions2.md','# Complete 76-scenario acceptance retest\n\nOriginal ledger and runner preserved under artifacts/recovery-20261210/original and checkpoint d53156d. Current retest uses authenticated HTTP and retains full responses. HTTP 200 alone is not a pass. No fabricated 5/5 scores.\n\n|ID|Account|Language|Exact input|HTTP|Actual response|Verdict|Reason|\n|---|---|---|---|---:|---|---|---|\n'+results.map(r=>'|'+[r.id,r.account,r.locale,r.input,r.result.status,r.result.body?.replyText||r.result.body?.message||r.result.error||JSON.stringify(r.result.body),r.verdict,r.reason].map(cell).join('|')+'|').join('\n')+'\n\nFull expected behavior, authorized workspace baseline, site, actual response and retest evidence: '+root+'/results.jsonl. DB evidence is unavailable whenever the authenticated baseline cannot load; these cases are BLOCKED.\n');
+
+await closePool();

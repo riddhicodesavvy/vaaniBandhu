@@ -1,5 +1,6 @@
 // Intent hints never grant access. Financial services still enforce actor/RLS scope.
 export const wageTerms = /wages?|salary|earn|pay|paisa|paise|taka|sambalam|kooli|mazdoori|beton|kamai|मजदूरी|वेतन|कमाई|মজুরি|বেতন|ஊதிய|சம்பளம்/iu;
+export const outstandingWorkersOnly=(text:string)=>/(?:\b(?:only|which|who|list|show)\b.*\b(?:owe|unpaid|outstanding)\b)|(?:किस|किन|कौन|केवल|सिर्फ).*(?:बकाया|भुगतान.*नहीं)|(?:কার|কাদের|শুধু).*(?:বাকি|পাওনা)|(?:யார்|யாருக்கு|மட்டும்).*(?:நிலுவை|பாக்கி)|\b(?:kisko|kise|kader|yaarukku)\b.*\b(?:baki|baaki|paaki)\b/iu.test(text);
 export function wageDisagreement(text:string){
  return wageTerms.test(text)&&/disput|incorrect|wrong|disagree|विवाद|गलत|असहमत|ভুল|অসম্মত|আপত্তি|தவறு|புகா|உடன்படவில்லை|galat|asahmat/iu.test(text);
 }

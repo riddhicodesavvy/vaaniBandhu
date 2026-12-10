@@ -1,3 +1,4 @@
+import {querySequence} from './query-sequence.ts';
 import {formatDuration} from '../web/src/services/duration.ts';
 import {attendanceData,privateRecord,attendanceActions,attendanceSummary,executeAttendance} from './attendance-wages.ts';
 import {periodBounds} from '../web/src/services/wage-period.ts';
@@ -33,12 +34,12 @@ export async function workforceData(p:Principal){
  requireCondition(p.role!=='hospital',403,'WORKFORCE_FORBIDDEN','Facility accounts cannot access workforce records.');
  return transaction(p,async db=>{
   const recentAuth=Date.now()/1000-p.authTime<600;
-  const [availRes,attRes,activeRes,disputesRes,attExtras]=await Promise.all([
-   demoListQuery(db,p,'SELECT * FROM vb.availability_periods ORDER BY starts_at DESC LIMIT 100'),
-   demoListQuery(db,p,"SELECT *,CASE WHEN verification='supervisor_verified' AND session_state='submitted_for_verification' THEN 'verified' ELSE session_state END AS session_state FROM vb.attendance ORDER BY work_date DESC, created_at DESC LIMIT 100"),
-   p.role==='worker'?db.query("SELECT a.*,s.name AS site_name FROM vb.attendance a JOIN vb.sites s ON s.id=a.site_id WHERE a.organization_id=$1 AND a.worker_user_id=$2 AND a.session_state IN ('working','on_break') LIMIT 1",[p.organizationId,p.id]):Promise.resolve({rows:[] as any[]}),
-   recentAuth?demoListQuery(db,p,'SELECT * FROM vb.wage_disputes ORDER BY updated_at DESC LIMIT 100'):Promise.resolve({rows:[] as any[]}),
-   attendanceData(p,db)
+  const [availRes,attRes,activeRes,disputesRes,attExtras]=await querySequence([
+   ()=>demoListQuery(db,p,'SELECT * FROM vb.availability_periods ORDER BY starts_at DESC LIMIT 100'),
+   ()=>demoListQuery(db,p,"SELECT *,CASE WHEN verification='supervisor_verified' AND session_state='submitted_for_verification' THEN 'verified' ELSE session_state END AS session_state FROM vb.attendance ORDER BY work_date DESC, created_at DESC LIMIT 100"),
+   ()=>p.role==='worker'?db.query("SELECT a.*,s.name AS site_name FROM vb.attendance a JOIN vb.sites s ON s.id=a.site_id WHERE a.organization_id=$1 AND a.worker_user_id=$2 AND a.session_state IN ('working','on_break') LIMIT 1",[p.organizationId,p.id]):Promise.resolve({rows:[] as any[]}),
+   ()=>recentAuth?demoListQuery(db,p,'SELECT * FROM vb.wage_disputes ORDER BY updated_at DESC LIMIT 100'):Promise.resolve({rows:[] as any[]}),
+   ()=>attendanceData(p,db)
   ]);
   const view=visibleDemoData(p,{availability:availRes.rows,attendance:attRes.rows,activeSession:activeRes.rows[0]||null,disputes:disputesRes.rows,disputeRecentAuthRequired:!recentAuth});
   return {...view,attendance:view.attendance.map(r=>privateRecord(p,r)),activeSession:view.activeSession?privateRecord(p,view.activeSession):null,...attExtras};

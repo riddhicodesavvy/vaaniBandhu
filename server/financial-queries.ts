@@ -1,4 +1,4 @@
-import {wageDisagreement} from './financial-intent.ts';
+import {wageDisagreement,outstandingWorkersOnly} from './financial-intent.ts';
 import { attendanceData } from './attendance-wages.ts';
 import { formatDuration } from '../web/src/services/duration.ts';
 import { periodBounds as wagePeriodBounds } from '../web/src/services/wage-period.ts';
@@ -49,7 +49,7 @@ export async function financialRead(p: Principal, text: string, allSites = false
     const namedWorker = p.role === 'contractor' ? workersList.find((w: any) => text.toLowerCase().includes(w.display_name.toLowerCase())) : undefined;
     const wages = await scopedRows(p, allSites, listWages);
     const workerWages = namedWorker ? wages.filter(r => r.worker_user_id === namedWorker.user_id) : wages;
-    const rows = workerWages.filter(r => { const bounds = wagePeriodBounds(r.period); return bounds && bounds.to >= period.from && bounds.from <= period.to; }).filter(r=>!/workers?\s+with\s+outstanding|who.*(?:unpaid|not.*paid)|unpaid\s+workers/iu.test(text)||BigInt(r.balance_paise)>0n);
+    const rows = workerWages.filter(r => { const bounds = wagePeriodBounds(r.period); return bounds && bounds.to >= period.from && bounds.from <= period.to; }).filter(r=>!outstandingWorkersOnly(text)||BigInt(r.balance_paise)>0n);
     const allAllocs = await scopedRows(p, allSites, listAllocations);
     const workerAllocs = namedWorker ? allAllocs.filter(r => r.worker_user_id === namedWorker.user_id) : allAllocs;
     const allocations = workerAllocs.filter(r => { const bounds = wagePeriodBounds(r.period); return bounds && bounds.to >= period.from && bounds.from <= period.to; });

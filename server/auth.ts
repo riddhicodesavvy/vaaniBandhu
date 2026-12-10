@@ -1,3 +1,4 @@
+import {querySequence} from './query-sequence.ts';
 import type {Request,Response,NextFunction} from 'express';
 import {z} from 'zod';
 import {verifyFirebaseIdToken} from '../infra/firebase-admin.ts';
@@ -18,10 +19,10 @@ export async function resolvePrincipal(firebaseUid:string,authTime:number,reques
   const user=(await db.query("SELECT id,locale,status FROM vb.users WHERE firebase_uid=$1",[firebaseUid])).rows[0];
   if(!user||user.status!=='active')throw new AppError(403,'ENROLLMENT_REQUIRED','This account needs an approved site or facility membership.');
   await db.query("SELECT set_config('app.actor_id',$1,true)",[user.id]);
-  const [sitesRes,facilitiesRes,directoryRes]=await Promise.all([
-   db.query("SELECT s.organization_id,s.site_id,s.role FROM vb.site_memberships s JOIN vb.organization_memberships o USING(organization_id,user_id,role) WHERE s.user_id=$1 AND s.status='active' AND o.status='active'",[user.id]),
-   db.query("SELECT f.organization_id,f.facility_id,f.role FROM vb.facility_memberships f JOIN vb.organization_memberships o USING(organization_id,user_id,role) WHERE f.user_id=$1 AND f.status='active' AND o.status='active'",[user.id]),
-   db.query('SELECT * FROM vb.authorized_workspace_directory()')
+  const [sitesRes,facilitiesRes,directoryRes]=await querySequence([
+   ()=>db.query("SELECT s.organization_id,s.site_id,s.role FROM vb.site_memberships s JOIN vb.organization_memberships o USING(organization_id,user_id,role) WHERE s.user_id=$1 AND s.status='active' AND o.status='active'",[user.id]),
+   ()=>db.query("SELECT f.organization_id,f.facility_id,f.role FROM vb.facility_memberships f JOIN vb.organization_memberships o USING(organization_id,user_id,role) WHERE f.user_id=$1 AND f.status='active' AND o.status='active'",[user.id]),
+   ()=>db.query('SELECT * FROM vb.authorized_workspace_directory()')
   ]);
   const sites=sitesRes.rows,facilities=facilitiesRes.rows,directory=directoryRes.rows;
   const scopes:Scope[]=[];

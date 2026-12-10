@@ -1,6 +1,8 @@
+import {distinctScopedRows} from '../server/scoped-read.ts';
+import {outstandingWorkersOnly} from '../server/financial-intent.ts';
 import {describe,it,expect} from 'vitest';
 import {thirdPartyWages,wageDisagreement} from '../server/financial-intent.ts';
-import {procurementWords} from '../server/procurement-voice.ts';
+import {procurementWords,supplierTurn} from '../server/procurement-voice.ts';
 import {relatedReadParts} from '../server/compound-read.ts';
 describe('systemic recovery contracts',()=>{
  it('does not need a privileged directory to reject third party money reads',()=>{
@@ -22,3 +24,8 @@ describe('systemic recovery contracts',()=>{
   expect(relatedReadParts('Paint the hall and staircase')).toEqual([]);
  });
 });
+
+it('preserves distinct worker/site agreement rows even without record IDs',()=>{expect(distinctScopedRows([{user_id:'alpha',site_id:'north'},{user_id:'beta',site_id:'north'},{user_id:'alpha',site_id:'south'}])).toHaveLength(3);expect(distinctScopedRows([{id:'record-a'},{id:'record-a'}])).toHaveLength(1);expect(distinctScopedRows([{},{}])).toHaveLength(2);});
+it('separates an outstanding-worker list from a monetary total',()=>{expect(outstandingWorkersOnly('List people with outstanding wages')).toBe(true);expect(outstandingWorkersOnly('How much do I owe in total?')).toBe(false);expect(outstandingWorkersOnly('किन कर्मचारियों का बकाया है?')).toBe(true);});
+
+it('never treats a different material without quantity as an answer to a site question',()=>{expect(supplierTurn('Buy paint tomorrow',{requirements:{material:'sand',quantity:31,unit:'kg'},awaitingSite:true})).toBe(false);});

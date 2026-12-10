@@ -1,3 +1,4 @@
+import {querySequence} from './query-sequence.ts';
 import {wageLabels} from '../web/src/services/business-labels.ts';
 import {labels,attendanceState} from '../web/src/services/attendance-copy.ts';
 import {randomUUID} from 'node:crypto';
@@ -121,20 +122,20 @@ export async function executeAttendance(db:Db,p:Principal,type:string,v:any,requ
 export async function attendanceData(p:Principal,existingDb?:Db){
  const run=async(db:Db)=>{
   const recentAuth=Date.now()/1000-p.authTime<600;
-  const [agreementsRes,rowsRes,workersRes,wagesRes,leavesRes,nowRes]=await Promise.all([
-   recentAuth?db.query('SELECT a.*,w.display_name,w.trade FROM vb.worker_wage_agreements a JOIN vb.worker_profiles w ON w.user_id=a.worker_user_id AND w.organization_id=a.organization_id AND w.site_id=a.site_id ORDER BY a.effective_date DESC,a.version DESC'):Promise.resolve({rows:[] as any[]}),
-   db.query('SELECT a.*,w.display_name,s.name site_name FROM vb.attendance a JOIN vb.worker_profiles w ON w.user_id=a.worker_user_id AND w.organization_id=a.organization_id AND w.site_id=a.site_id JOIN vb.sites s ON s.id=a.site_id ORDER BY a.work_date DESC LIMIT 100'),
-   db.query('SELECT user_id,display_name,trade FROM vb.worker_profiles ORDER BY display_name'),
-   recentAuth?db.query('SELECT * FROM vb.wages WHERE id NOT IN (SELECT record_id FROM vb.operational_exclusions)'):Promise.resolve({rows:[] as any[]}),
-   db.query("SELECT DISTINCT worker_user_id FROM vb.leave_requests WHERE state='approved' AND starts_at<=now() AND ends_at>=now()"),
-   db.query('SELECT now() AS time')
+  const [agreementsRes,rowsRes,workersRes,wagesRes,leavesRes,nowRes]=await querySequence([
+   ()=>recentAuth?db.query('SELECT a.*,w.display_name,w.trade FROM vb.worker_wage_agreements a JOIN vb.worker_profiles w ON w.user_id=a.worker_user_id AND w.organization_id=a.organization_id AND w.site_id=a.site_id ORDER BY a.effective_date DESC,a.version DESC'):Promise.resolve({rows:[] as any[]}),
+   ()=>db.query('SELECT a.*,w.display_name,s.name site_name FROM vb.attendance a JOIN vb.worker_profiles w ON w.user_id=a.worker_user_id AND w.organization_id=a.organization_id AND w.site_id=a.site_id JOIN vb.sites s ON s.id=a.site_id ORDER BY a.work_date DESC LIMIT 100'),
+   ()=>db.query('SELECT user_id,display_name,trade FROM vb.worker_profiles ORDER BY display_name'),
+   ()=>recentAuth?db.query('SELECT * FROM vb.wages WHERE id NOT IN (SELECT record_id FROM vb.operational_exclusions)'):Promise.resolve({rows:[] as any[]}),
+   ()=>db.query("SELECT DISTINCT worker_user_id FROM vb.leave_requests WHERE state='approved' AND starts_at<=now() AND ends_at>=now()"),
+   ()=>db.query('SELECT now() AS time')
   ]);
   const agreements=agreementsRes.rows,rows=rowsRes.rows,workers=workersRes.rows,wages=wagesRes.rows,onLeave=new Set(leavesRes.rows.map((l:any)=>l.worker_user_id)),now=nowRes.rows[0].time;
   const ids=rows.map(r=>r.id);
-  const [eventsRes,allocsRes,adjRes]=ids.length?await Promise.all([
-   db.query('SELECT * FROM vb.attendance_events WHERE attendance_id=ANY($1::uuid[]) ORDER BY occurred_at,id',[ids]),
-   db.query("SELECT a.*,CASE WHEN a.state='approved' AND w.id IS NOT NULL AND w.attendance_id IS NOT DISTINCT FROM a.attendance_id THEN COALESCE(w.paid_recorded_paise,a.paid_recorded_paise) ELSE COALESCE(a.paid_recorded_paise,0) END AS paid_recorded_paise FROM vb.wage_allocations a LEFT JOIN vb.wages w ON w.id=a.wage_id WHERE a.attendance_id=ANY($1::uuid[])",[ids]),
-   db.query('SELECT * FROM vb.attendance_adjustments WHERE attendance_id=ANY($1::uuid[]) ORDER BY created_at',[ids])
+  const [eventsRes,allocsRes,adjRes]=ids.length?await querySequence([
+   ()=>db.query('SELECT * FROM vb.attendance_events WHERE attendance_id=ANY($1::uuid[]) ORDER BY occurred_at,id',[ids]),
+   ()=>db.query("SELECT a.*,CASE WHEN a.state='approved' AND w.id IS NOT NULL AND w.attendance_id IS NOT DISTINCT FROM a.attendance_id THEN COALESCE(w.paid_recorded_paise,a.paid_recorded_paise) ELSE COALESCE(a.paid_recorded_paise,0) END AS paid_recorded_paise FROM vb.wage_allocations a LEFT JOIN vb.wages w ON w.id=a.wage_id WHERE a.attendance_id=ANY($1::uuid[])",[ids]),
+   ()=>db.query('SELECT * FROM vb.attendance_adjustments WHERE attendance_id=ANY($1::uuid[]) ORDER BY created_at',[ids])
   ]):[{rows:[] as any[]},{rows:[] as any[]},{rows:[] as any[]}];
   const allEvents=eventsRes.rows,allocs=allocsRes.rows,adjustments=adjRes.rows;
   const isoDay=(v:any)=>v instanceof Date?new Intl.DateTimeFormat('en-CA',{timeZone:p.timezone||'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(v):String(v).slice(0,10);
