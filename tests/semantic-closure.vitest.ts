@@ -39,3 +39,5 @@ it('corrected evaluator accepts native facts and rejects wrong counts, duplicate
 });
 
 it('explicit names survive code-mixed conjunctions and a paid statement is not an unpaid-only list',()=>{const workers=[{user_id:'a',display_name:'Uday Sethi',worker_code:'A',trade:'painter'},{user_id:'b',display_name:'Ira Kapoor',worker_code:'B',trade:'mason'}];expect(resolveFinancialWorkers('Uday Sethi কত আয় করেছেন আর কত বাকি আছে?',workers).map(w=>w.user_id)).toEqual(['a']);const text='For Rehan Malik, explain the 2026-08-12 wage statement: total earnings, payment already recorded and the unpaid remainder.';expect(outstandingWorkersOnly(canonicalRead(deterministicRequest(text)!,text)!)).toBe(false);});
+
+it('inflected and base payment questions request factual reason, but pay now stays a mutation',()=>{expect(financialConcepts('Why did I pay Mira ₹725?').reason).toBe(true);expect(financialConcepts('Why was Mira paid ₹725?').reason).toBe(true);expect(financialQuestion('Pay now ₹725')).toBe(false);});

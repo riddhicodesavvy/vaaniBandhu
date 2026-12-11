@@ -78,7 +78,7 @@ export async function financialRead(p: Principal, text: string, allSites = false
     const namedWorker=matches[0];
     const snapshot=await financialSnapshot(p,allSites,isTodayQuery),wages=snapshot.wages;
     const workerWages = namedWorker ? wages.filter(r => r.worker_user_id === namedWorker.user_id) : wages;
-    const rows = workerWages.filter(r => { const bounds = wagePeriodBounds(r.period); return bounds && bounds.to >= period.from && bounds.from <= period.to; }).filter(r=>!outstandingWorkersOnly(text)||BigInt(r.balance_paise)>0n);
+    let rows = workerWages.filter(r => { const bounds = wagePeriodBounds(r.period); return bounds && bounds.to >= period.from && bounds.from <= period.to; }).filter(r=>!outstandingWorkersOnly(text)||BigInt(r.balance_paise)>0n);
     const allAllocs = snapshot.allocations;
     const workerAllocs = namedWorker ? allAllocs.filter(r => r.worker_user_id === namedWorker.user_id) : allAllocs;
     const allocations = workerAllocs.filter(r => { const bounds = wagePeriodBounds(r.period); return bounds && bounds.to >= period.from && bounds.from <= period.to; });
@@ -86,6 +86,7 @@ export async function financialRead(p: Principal, text: string, allSites = false
     // Explain proposed/pending wage allocations dynamically for any worker and amount
     const amountMatch = /₹\s*(\d+(?:\.\d{1,2})?)|\b(\d+(?:\.\d{1,2})?)\s*(?:rupees?|rs\.?|inr)\b|(?:pay|paid|wage|allocation|amount|of)\s+₹?\s*(\d+(?:\.\d{1,2})?)/i.exec(text);
     const mentionedPaise = amountMatch ? ((value:string)=>{const [whole,fraction='']=value.split('.');return (BigInt(whole)*100n+BigInt(fraction.padEnd(2,'0'))).toString();})(amountMatch[1]||amountMatch[2]||amountMatch[3]) : null;
+    if(concepts.reason&&mentionedPaise)rows=rows.filter(w=>String(w.paid_recorded_paise)===mentionedPaise);
     if (/proposed\s+(?:wage|allocation|amount)/i.test(text) && namedWorker) {
         const candidates=allocations.filter(a=>mentionedPaise?String(a.earned_paise)===mentionedPaise:['pending','needs_review','rejected'].includes(a.state));
         if(candidates.length>1)return {text:'More than one allocation matches. Specify its date or statement reference; no amount has changed.',records:candidates};
@@ -101,7 +102,7 @@ export async function financialRead(p: Principal, text: string, allSites = false
         const matched = mentionedPaise ? rows.filter(w => (String(w.paid_recorded_paise) === mentionedPaise || String(w.earned_paise) === mentionedPaise || String(w.balance_paise) === mentionedPaise)) : rows;
         if (matched.length) {
             const durationLabels={en:['regular','overtime'],hi:['सामान्य','अतिरिक्त'],bn:['নিয়মিত','অতিরিক্ত'],ta:['வழக்கமான','கூடுதல்']}[p.locale];
-            const summary = matched.map(w => namedWorker.display_name+' · '+w.period+': '+formatDuration(w.regular_minutes,p.locale)+' '+durationLabels[0]+' + '+formatDuration(w.overtime_minutes,p.locale)+' '+durationLabels[1]+' × '+w.overtime_multiplier_bps/10000+' ('+formatPaise(w.rate_paise,p.locale)+' / '+wageLabels[p.locale][w.basis as 'hourly'|'daily'|'task']+'); '+labels.earned+': '+formatPaise(w.earned_paise,p.locale)+'; '+labels.paid+': '+formatPaise(w.paid_recorded_paise,p.locale)+'; '+labels.balance+': '+formatPaise(w.balance_paise,p.locale)).join('; ');
+            const summary = matched.map(w => namedWorker.display_name+' · '+w.period.replace(/\s*·\s*fictional\s+/i,' · ')+': '+formatDuration(w.regular_minutes,p.locale)+' '+durationLabels[0]+' + '+formatDuration(w.overtime_minutes,p.locale)+' '+durationLabels[1]+' × '+w.overtime_multiplier_bps/10000+' ('+formatPaise(w.rate_paise,p.locale)+' / '+wageLabels[p.locale][w.basis as 'hourly'|'daily'|'task']+'); '+labels.earned+': '+formatPaise(w.earned_paise,p.locale)+'; '+labels.paid+': '+formatPaise(w.paid_recorded_paise,p.locale)+'; '+labels.balance+': '+formatPaise(w.balance_paise,p.locale)).join('; ');
             return {outputLocale:p.locale,text:summary+'. '+labels.approval,records:matched};
         }
     }

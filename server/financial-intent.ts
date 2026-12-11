@@ -5,7 +5,7 @@ export function financialConcepts(text:string){
  const finance=wageTerms.test(text)||/workforce\s+cost|hourly\s+rate|per\s+hour|प्रति.*घंट|প্রতি.*ঘণ্ট|மணி.*விகித/iu.test(text);
  const rates=finance&&/\brates?\b|per\s+hour|hourly|प्रति.*घंट|दर(?:ें)?(?![\p{L}\p{M}])|হার|ঘণ্টা.*মজুরি|விகித|மணி.*(?:ஊதிய|சம்பள)|ghant[ae]|ghont[ae]|mani.*kooli/iu.test(text);
  const outstanding=finance&&/outstanding|unpaid|\bowe\b|balance|remaining|unsettled|not.*settled|बकाया|बाकी|बची|বাকি|বকেয়া|পাওনা|நிலுவை|பாக்கி|baki|baaki|bakaya|varanum/iu.test(text);
- const paid=finance&&/\bpaid\b|payments?|भुगतान|दिए|दिया|মিটিয়|পে[য়য়]ে|পরিশোধ|செலுத்த|bhugtan|paisa.*mila/iu.test(text);
+ const paid=finance&&/\bpaid\b|\bpay\b|payments?|भुगतान|दिए|दिया|মিটিয়|পে[য়য়]ে|পরিশোধ|செலுத்த|bhugtan|paisa.*mila/iu.test(text);
  const earned=finance&&/earn|कमाई|कमाया|উপার্জন|আ[য়য়]|சம்பாதி|kamai|kamaya|kamaaya/iu.test(text);
  const reason=paid&&/\bwhy\b|\breason\b|क्यों|कारण|কেন|কারণ|ஏன்|காரண|kyun|keno/iu.test(text);
  const mutation=/\b(?:update|change|approve|reject|pay\s+now|set|edit|report|record|verify|mark|clock\s*(?:in|out)|start\s+today|finish\s+today)\b|बदल|बढ़ा|स्वीकृत|दर्ज\s*(?:करो|करें|करना)|अनुमोदित\s*कर|অনুমোদন\s*কর|নথিভুক্ত\s*কর|নথিভুক্ত\s*করুন|பதிவு\s*செய்|அங்கீகரி/iu.test(text);
