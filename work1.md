@@ -372,3 +372,10 @@ New authorized ledger: 5/8 Groq HTTP attempts, all HTTP 200, 3688 reported promp
 Measured current handler traces: 40 samples, median 2969.5 ms, p95 6794 ms, maximum 7657 ms; excludes preceding auth/network. Operator browser requests: 10 samples, median 10185 ms, maximum/p95 12776 ms. Production browser query 8137 ms and reset 39 ms; small separate-run samples, not an SLA. No larger pool, principal authorization cache or relaxed security/confirmation deadline.
 
 Normal localhost restored and independently verified: API3100/frontend5173/authenticated workspace HTTP200; 5 unique workers / 3 authorized scopes, one owned listener each, preview stopped, no delivery worker. Temporary awake guard automatically released at 08:00:39Z with no persistent power-policy change. Frozen files unchanged after operator execution. Final documentary checkpoint is recorded in ignored handover-health.json after secret scan/commit. No push/deployment. Requested remediation/verification handover is complete; full product acceptance is explicitly not complete.
+
+
+## Phase 0 — Principal Engineering Architecture Audit (11 December 2026)
+
+- **Mode & Baseline**: Read-only investigation on branch `codex/voice-first-workflow` at `17ceb74` (clean working tree; `update1.md` untouched).
+- **Deliverable**: Created [VAANIBANDHU_ARCHITECTURE_AUDIT.md](file:///C:/Users/riddh/Downloads/College/vaaniBandhu/docs/VAANIBANDHU_ARCHITECTURE_AUDIT.md) covering all 14 required sections: architecture map, 10-capability trace, root-cause taxonomy for `IND-02`–`IND-10`, hybrid LLM + deterministic domain target architecture, canonical operation model, conversation-state design, domain boundaries, testing pyramid, privacy-safe observability, and prioritized remediation roadmap.
+- **Next**: Awaiting user approval before modifying any application source code.
