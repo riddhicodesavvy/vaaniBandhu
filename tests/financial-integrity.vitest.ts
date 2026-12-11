@@ -1,4 +1,5 @@
-import { beforeAll, afterAll, it, expect } from 'vitest';
+import { beforeAll, beforeEach, afterAll, it, expect } from 'vitest';
+import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { ssl } from '../server/config.ts';
@@ -10,6 +11,7 @@ import { listAllocations } from '../server/leave-wages.ts';
 
 const org = randomUUID(), site = randomUUID(), site2 = randomUUID();
 let admin: pg.Client, c: Principal;
+let subminuteWorker:Principal;
 
 async function person(role: 'contractor' | 'worker', name = 'Financial Fixture', locale: Principal['locale'] = 'en') {
   const id = randomUUID(), uid = 'isolated-fin-' + id;
@@ -73,13 +75,18 @@ it('computes exact integer paise for 8h, 5h40m, 1m, overtime, and break deductio
   ], true).workingMinutes).toBe(360);
 });
 
-it('marks sub-minute clock-out with an active agreement as needs_review instead of a pending INR 0 allocation', async () => {
-  const w = await person('worker', 'Sub-minute Worker');
+beforeEach(async context=>{
+ if(!context.task.name.startsWith('marks sub-minute'))return;
+ const started=performance.now();subminuteWorker=await person('worker','Sub-minute Worker');
   await act(c, 'set_worker_wage_agreement', {
-    workerUserId: w.id, expectedVersion: 0, basis: 'hourly', ratePaise: 10625,
+    workerUserId: subminuteWorker.id, expectedVersion: 0, basis: 'hourly', ratePaise: 10625,
     standardDayMinutes: 480, overtimeMultiplierBps: 15000, paidBreaks: false,
     effectiveDate: attendanceDay(c), originalText: 'INR 106.25/hr'
   });
+ fs.mkdirSync('artifacts/remediation-20261210',{recursive:true});fs.appendFileSync('artifacts/remediation-20261210/financial-fixture-timing.jsonl',JSON.stringify({at:new Date().toISOString(),stage:'sub-minute worker and agreement setup',ms:performance.now()-started})+'\n');
+});
+it('marks sub-minute clock-out with an active agreement as needs_review instead of a pending INR 0 allocation', async () => {
+  const w=subminuteWorker;
   const clockedIn = (await act(w, 'clock_in_attendance', {})).body.record;
   await act(w, 'clock_out_attendance', { attendanceId: clockedIn.id, expectedVersion: clockedIn.version });
 

@@ -1,7 +1,8 @@
 import {transaction,type Principal,type Db} from './db.ts';
 import {requireCondition} from './errors.ts';
+import {turnCatalog} from './turn-catalog.ts';
 export type Site={id:string;name:string;timezone:string;city?:string|null;state?:string|null;country?:string|null;address?:string|null};
-export async function authorizedSites(p:Principal,connection?:Db):Promise<Site[]>{const read=async(db:Db)=>(await db.query('SELECT * FROM vb.authorized_site_locations($1) ORDER BY name,id',[p.role])).rows;return connection?read(connection):transaction(p,read);}
+export async function authorizedSites(p:Principal,connection?:Db):Promise<Site[]>{const read=async(db:Db)=>(await db.query('SELECT * FROM vb.authorized_site_locations($1) ORDER BY name,id',[p.role])).rows;if(connection)return read(connection);const key=JSON.stringify(['sites',p.id,p.firebaseUid,p.organizationId,p.siteId,p.facilityId,p.role,p.authTime]);return (await turnCatalog<Site[]>(key,()=>transaction(p,read))).map(site=>({...site}));}
 export async function principalAtSite(p:Principal,siteId:string,connection?:Db):Promise<Principal>{
  if(p.siteId===siteId)return p;
  const site=(await authorizedSites(p,connection)).find(s=>s.id===siteId);requireCondition(site,403,'SCOPE_FORBIDDEN','That site is not available in your authorized workspace.');return {...p,siteId:site.id,facilityId:null,name:site.name,timezone:site.timezone};

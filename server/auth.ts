@@ -1,4 +1,4 @@
-import {querySequence} from './query-sequence.ts';
+import pg from 'pg';
 import type {Request,Response,NextFunction} from 'express';
 import {z} from 'zod';
 import {verifyFirebaseIdToken} from '../infra/firebase-admin.ts';
@@ -14,17 +14,16 @@ export async function resolvePrincipal(firebaseUid:string,authTime:number,reques
  for(const value of Object.values(requested))if(value&&!uuid.safeParse(value).success)throw new AppError(400,'INVALID_SCOPE','Invalid scope selector.');
  const db=await acquireConnection();
  try{
-  await db.query('BEGIN');
-  await db.query("SELECT set_config('app.firebase_uid',$1,true),set_config('app.actor_id','',true),set_config('app.organization_id','',true),set_config('app.service','false',true)",[firebaseUid]);
+  await db.query("BEGIN; SELECT set_config('app.firebase_uid',"+pg.escapeLiteral(firebaseUid)+",true),set_config('app.actor_id','',true),set_config('app.organization_id','',true),set_config('app.service','false',true)");
   const user=(await db.query("SELECT id,locale,status FROM vb.users WHERE firebase_uid=$1",[firebaseUid])).rows[0];
   if(!user||user.status!=='active')throw new AppError(403,'ENROLLMENT_REQUIRED','This account needs an approved site or facility membership.');
   await db.query("SELECT set_config('app.actor_id',$1,true)",[user.id]);
-  const [sitesRes,facilitiesRes,directoryRes]=await querySequence([
-   ()=>db.query("SELECT s.organization_id,s.site_id,s.role FROM vb.site_memberships s JOIN vb.organization_memberships o USING(organization_id,user_id,role) WHERE s.user_id=$1 AND s.status='active' AND o.status='active'",[user.id]),
-   ()=>db.query("SELECT f.organization_id,f.facility_id,f.role FROM vb.facility_memberships f JOIN vb.organization_memberships o USING(organization_id,user_id,role) WHERE f.user_id=$1 AND f.status='active' AND o.status='active'",[user.id]),
-   ()=>db.query('SELECT * FROM vb.authorized_workspace_directory()')
-  ]);
-  const sites=sitesRes.rows,facilities=facilitiesRes.rows,directory=directoryRes.rows;
+  // Fresh RLS-scoped memberships and directory share one round trip. Actor
+  // scope was installed by the preceding statement; no authorization cache.
+  const {sites,facilities,directory}:{sites:any[];facilities:any[];directory:any[]}=(await db.query(`SELECT
+   COALESCE((SELECT json_agg(x) FROM (SELECT s.organization_id,s.site_id,s.role FROM vb.site_memberships s JOIN vb.organization_memberships o USING(organization_id,user_id,role) WHERE s.user_id=$1 AND s.status='active' AND o.status='active') x),'[]') sites,
+   COALESCE((SELECT json_agg(x) FROM (SELECT f.organization_id,f.facility_id,f.role FROM vb.facility_memberships f JOIN vb.organization_memberships o USING(organization_id,user_id,role) WHERE f.user_id=$1 AND f.status='active' AND o.status='active') x),'[]') facilities,
+   COALESCE((SELECT json_agg(x) FROM vb.authorized_workspace_directory() x),'[]') directory`,[user.id])).rows[0];
   const scopes:Scope[]=[];
   const rawScopes:Scope[]=[...sites.map(row=>({organizationId:row.organization_id,siteId:row.site_id,facilityId:null,role:row.role})),...facilities.map(row=>({organizationId:row.organization_id,siteId:null,facilityId:row.facility_id,role:row.role}))];
   for(const row of directory){const scope=rawScopes.find(s=>s.organizationId===row.organization_id&&s.siteId===row.site_id&&s.facilityId===row.facility_id&&s.role===row.role);if(scope){scope.name=row.name;scope.organizationName=row.organization_name;scope.timezone=row.timezone;scopes.push(scope);}}

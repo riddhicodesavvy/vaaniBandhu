@@ -23,7 +23,7 @@ export async function attendanceVoice(p:Principal,text:string,memory:AttendanceM
  const rate=p.role==='contractor'&&/(?:set|change|from tomorrow|दर|मजदूरी.*कर|মজুরি.*কর|ஊதிய.*மாற்ற).*(?:hourly|wage|rate|rupees|दर|रुपये|মজুরি|টাকা|ஊதிய|ரூபாய்)/iu.test(t);
  const review=p.role==='contractor'&&/(?:approve|verify|adjust|deduct|reject|away|extra.*break|worked.*instead|अनुमोद|कटौती|অনুমোদন|কাটুন|அங்கீகரி|கழி)/iu.test(t);
  const overview=p.role==='contractor'&&/workforce.*wage|worker.*wage overview|hourly rate|मजदूरी.*दर|মজুরি.*হার|ஊதிய.*விகித/iu.test(t);
- const read=(overview||/how long.*work|how much.*earn|why.*(?:wage|reduced|hours)|how much time.*deduct|attendance.*verified|attendance been verified|வருகை.*சரிபார்க்க|hourly rate|today.*attendance|not finished.*attendance|pending wage approvals|कितन.*(?:समय|कमाई)|घंटे.*कम.*क्यों|उपस्थिति.*सत्यापित|কত.*(?:কাজ|মজুরি|সময়)|ঘণ্টা.*কেন.*কমানো|হাজিরা.*যাচাই|எவ்வளவு.*(?:நேரம்|ஊதியம்)|மணி.*ஏன்.*குறைக்கப்பட்டது/iu.test(t))&&!(p.role==='contractor'&&/(?:december|dec)\s+\d+|1\.77|proposed wage|\b850\b/iu.test(t));
+ const read=(overview||/how long.*work|how much.*earn|why.*(?:wage|reduced|hours)|how much time.*deduct|attendance.*verified|attendance been verified|வருகை.*சரிபார்க்க|hourly rate|today.*attendance|not finished.*attendance|pending wage approvals|कितन.*(?:समय|कमाई)|घंटे.*कम.*क्यों|उपस्थिति.*सत्यापित|কত.*(?:কাজ|মজুরি|সময়)|ঘণ্টা.*কেন.*কমানো|হাজিরা.*যাচাই|எவ்வளவு.*(?:நேரம்|ஊதியம்)|மணி.*ஏன்.*குறைக்கப்பட்டது/iu.test(t));
  if(!start&&!pause&&!resume&&!finish&&!rate&&!review&&!read&&!pending)return null;
  const data=await attendanceData(p);
  if(p.role==='worker'&&(start||pause||resume||finish)){

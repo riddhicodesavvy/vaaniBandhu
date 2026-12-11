@@ -5,7 +5,7 @@ import type { Principal } from './db.ts';
 import * as domain from './domain.ts';
 import { listLeave } from './leave-wages.ts';
 import { p1Data, recommendWorkers } from './p1-operations.ts';
-import { workforceData } from './workforce-p1.ts';
+import { attendanceData } from './attendance-wages.ts';
 import { resolveWorkerCandidates } from './worker-resolution.ts';
 import { resolveSchedule } from './voice-schedule.ts';
 
@@ -32,6 +32,13 @@ const reasonLabel = (r: string) => ({ SITE_MEMBERSHIP_REQUIRED: 'not assigned to
 export async function operationalRead(p: Principal, text: string, selectedTaskId?: string, allSites = false) {
   const sites = p.role !== 'hospital' ? await authorizedSites(p) : []; const explicit = matchSites(text, sites); if (explicit.length === 1) p = await principalAtSite(p, explicit[0].id);
   const useAll = allSites && explicit.length !== 1;
+  if(p.role==='contractor'&&/\b(?:profile|about|details)\b/iu.test(text)&&!/\b(?:tasks?|assignments?|wages?|earnings?|salary)\b/iu.test(text)){
+    const catalog=(await organizationWorkers(p)).filter(w=>useAll||w.site_id===p.siteId);
+    const matches=[...new Map(resolveWorkerCandidates('',catalog,text,text).map(w=>[w.user_id,w])).values()];
+    if(matches.length!==1)return {clarification:true,records:[],text:'Which worker? '+matches.map(w=>w.display_name+' · '+w.trade+' · '+w.site_name).join('; ')};
+    const worker=matches[0],records=[{user_id:worker.user_id,display_name:worker.display_name,trade:worker.trade,site_name:worker.site_name}];
+    return {records,text:worker.display_name+' · '+worker.trade+' · '+worker.site_name};
+  }
 
   // T08: Worker questions inbox
   if (p.role === 'contractor' && /(?:what|which|show|list).*\bquestions?\b|\bworkers?\s+asked\b/iu.test(text)) {
@@ -71,10 +78,10 @@ export async function operationalRead(p: Principal, text: string, selectedTaskId
   const siteOverview=/\b(?:overview|summary|summarize|summarise|snapshot)\b/iu.test(text)&&(explicit.length>0||/\bsites?\b/iu.test(text));
   // C02, C03, C04: Today's attendance, who hasn't arrived, who is on break
   if (!siteOverview && /(?:attendance|present|working\s+(?:today|(?:right\s+)?now)|who\s+(?:is|are)\s+working|hasn['’]?t\s+arrived|not\s+arrived|clocked\s+in|showed\s+up|active\s+on\s+shift|on\s+(?:a\s+)?break|who\s+(?:is|are)\s+(?:at\s+work|on\s+site)|उपस्थिति|हाजिरी|उपस्थित|काम\s*कर\s*रहे|আছেন|উপস্থিত|হাজিরা|কাজ\s*করছে|வருகை|வந்திருக்க|வேலை\s*செய்க)/iu.test(text) && !/tomorrow|कल|আগামীকাল|நாளை/iu.test(text)) {
-    const data = await scopedData(p, useAll, workforceData);
+    const data = await scopedData(p, useAll, attendanceData);
     const zone = p.timezone || 'Asia/Kolkata';
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-    const todayRows = (data.statements || data.attendance || []).filter((a: any) => String(a.work_date).slice(0, 10) === today);
+    const todayRows = data.statements.filter((a: any) => String(a.work_date).slice(0, 10) === today);
     const working = todayRows.filter((a: any) => a.session_state === 'working');
     const onBreak = todayRows.filter((a: any) => a.session_state === 'on_break');
     const submitted = todayRows.filter((a: any) => a.session_state === 'submitted_for_verification');
@@ -137,7 +144,7 @@ export async function operationalRead(p: Principal, text: string, selectedTaskId
   let tasks = selectedTaskId && /this task|selected task|my deadline|its deadline|इस काम|এই কাজ|কাজটা|இந்தப் பணி/iu.test(text) ? [await domain.getTask(p, selectedTaskId)] : allSites && p.role !== 'hospital' ? (await Promise.all(sites.map(s => domain.listTasks({ ...p, siteId: s.id, name: s.name, timezone: s.timezone })))).flat() : await domain.listTasks(p); if (p.role === 'contractor' && /\bi\b.*assign|मैंने.*सौंप|আমার.*দেওয়া|நான்.*ஒதுக்/iu.test(text)) tasks = tasks.filter(t => t.creator_id === p.id);
   if (p.role === 'worker' && /where.*(?:work|supposed)|कहाँ.*काम|কোথায়.*কাজ|எங்கே.*வேலை/iu.test(text)) {
     const active = tasks.filter(t => !t.cancelled && t.assignments.some((a: any) => !['completed', 'cancelled'].includes(a.state)));
-    const noneText = { en: 'You have no active assigned work locations right now.', hi: 'अभी आपका कोई सक्रिय कार्यस्थल निर्धारित नहीं है।', bn: 'এই মুহূর্তে আপনার কোনো সক্রিয় কাজের স্থান নির্ধারিত নেই।', ta: 'தற்போது உங்களுக்கு செயலில் உள்ள பணி இடம் எதுவும் இல்லை.' }[p.locale];
+    const noneText = { en: 'You have no active assigned work locations right now.', hi: 'अभी आपका कोई सक्रिय काम या कार्यस्थल निर्धारित नहीं है।', bn: 'এই মুহূর্তে আপনার কোনো সক্রিয় কাজের স্থান নির্ধারিত নেই।', ta: 'தற்போது உங்களுக்கு செயலில் உள்ள பணி இடம் எதுவும் இல்லை.' }[p.locale];
     return { records: active, outputLocale: p.locale, text: active.length ? active.map(t => `${t.title}: ${t.site_name} — ${t.location}`).join('\n') : noneText };
   }
   if (p.role === 'contractor') {
