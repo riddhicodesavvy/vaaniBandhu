@@ -1,3 +1,5 @@
+> Historical artifact retained for traceability. Its success claims and spending proposals are superseded by the current evidence in [update1.md](update1.md); they are not current release sign-off or provider authorization.
+
 # VaaniBandhu — Multi-Viewport Visual Acceptance Report
 
 ## 1. Automated & Visual Inspection Coverage

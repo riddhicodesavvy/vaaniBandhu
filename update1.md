@@ -1,106 +1,238 @@
-# VaaniBandhu — Human-Centric Acceptance Audit & Correction (`update1.md`)
+# VaaniBandhu — remediation, evidence and final release verdict
 
-Date: 10 December 2026
-Branch: `codex/voice-first-workflow`
+Audit date: 11 December 2026, Asia/Calcutta. Implementation checkpoint: 22a628903323dcd1ba5ddc888f30907eeb59e0dd. Application SHA-256: e9623e66e494f33127b56c32e8bcccd8b99b073d27610d88cff67ca6aad70c57. This updates the existing A–Q report. Previous report and raw observations are preserved in [the original report](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/update1-before.md>).
 
-## A. Executive Verdict
+## A. Executive verdict
 
-- **Overall Status:** **YELLOW (Core application, security, financial integrity, Account/History restructuring, Telegram link-state clarity, and deterministic conversational workflows are verified PASS; live LLM/TTS/supplier generation is blocked by expired 48-hour provider budget ledgers).**
-- **Principal Blockers:**
-  1. Both 48-hour provider budget ledgers (`VB_PROVIDER_BUDGET_ID=9c513507-9b47-43b1-b41f-af3beab68943.json` and `VB_SUPPLIER_BUDGET_ID=e56e2cc2-739d-400c-a463-4056df712ed7.json`) expired on `2026-12-10T00:39:56.803Z` (`2026-12-10 06:09:56 IST`), preventing live Groq generation/translation, Sarvam TTS, and Crustdata/Olostep supplier search until a new bounded allowance is authorized.
-  2. Live Telegram outbound delivery remains intentionally disabled (`TELEGRAM_OUTBOUND_ENABLED=false`) and Kavya's Telegram linking awaits her own Telegram account redeeming a fresh `/link` command on `@VaaniBandhubot`.
-  3. Manual human microphone acceptance remains excluded per instructions.
+**RED — regression remediation verified; full conversational acceptance remains incomplete** The mandatory, focused, browser and affected acceptance gates pass, but the frozen new challenge reveals additional routing and response-shape defects. The code and scorer were not tuned after those observations. This is an evidence-complete handover, not a full product acceptance claim.
 
-## B. Environment and Checkpoint
+Latest mandatory regression: 90/90 passed, 0 failed, 0 skipped/pending across 14 files. Focused contracts: 61/61 passed. Browser: 5 passed / 0 unexpected failures. Focused acceptance: 15/0/0 PASS/FAIL/BLOCKED across 15 cases. Development: 87/120 passed, 5 failed, 28 blocked. Final generated challenge: 7/20 passed, 8 failed, 5 blocked under the unchanged strict scorer. These denominators include blocked cases; no perfect-generalization claim is made.
 
-- **Starting Checkpoint:** `872523a` (`codex/voice-first-workflow`)
-- **Running Services:** Frontend `http://127.0.0.1:5173` (Vite dev server), Backend `http://127.0.0.1:3100/api/health` (`{"service":"vaanibandhu-api","status":"ok","simulationOnly":true}`).
-- **Test Environment:** Isolated Supabase Postgres fixtures (`VB_AUDIT_ISOLATED=true`) for Vitest; live Chromium via Playwright against `http://127.0.0.1:5173` for human-centric acceptance and screenshots.
+## B. Interrupted work and evidence preservation
 
-## C. Complete Question-and-Answer Matrix
+Preserved the prior dirty-worktree patch, previous update1.md/work1.md and all original evaluations. No reset, clean, push or deployment. Earlier checkpoints 7775edb, 14ff138, ce008ed, 3a147e3 and 22a6289 preserve successive changes. Superseded and interrupted runs remain under artifacts/remediation-20261210; their results are diagnostic and are not relabeled final. [Final serial-run provenance](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/qos-complete.json>) records before/after source-and-harness hashes. [Freeze manifest](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final-freeze.json>) identifies the application, dataset, scorer and challenge runner before final case generation. Documentary changes after freeze do not alter application/evaluator code.
 
-Full 66-scenario trace (`C01–C10`, `W01–W12`, `T01–T10`, `P01–P10`, `E01–E16`, `H01–H06`, `V01–V12`) with inputs, initial responses, root causes, applied fixes, and retest results is recorded in [questions.md](file:///c:/Users/riddh/Downloads/College/vaaniBandhu/questions.md). Summary:
-- **Passed after fixes & retest:** `C01–C10` (10/10), `W01–W09`, `W11–W12` (11/12), `T01–T03`, `T08–T09` (5/10), `P01–P05`, `P09–P10` (7/10), `E01`, `E03–E10`, `E12–E13`, `E15–E16` (13/16), `H01–H06` (6/6), `V01–V05`, `V08`, `V11–V12`.
-- **Blocked by expired provider budget (`PROVIDER_BUDGET_EXHAUSTED`):** `W10`, `T04–T07`, `T10`, `P06–P08`, `E02`, `E11`, `E14`, `V07`.
+## C. Application inventory and coverage
 
-## D. Frontend Defect Register
+Current server/api.ts contains 66 explicit method/path declarations. Fresh database inventory: 69 tables, 68 with RLS and 68 forcing RLS. No schema or RLS relaxation was made during remediation. Three roles remain separated: contractor, worker and simulated facility coordinator. Existing central dark-navy conversation workspace, Account/Profile/Telegram, independent History, task/workforce/wage/procurement and simulation screens are retained. Current Sunrise facts from the read-only reconciliation: 5 unique workers, 10 active worker memberships, 8 historical wage statements. Isolated evaluation organizations are separate fixtures and are not Sunrise business data.
 
-1. **Account Grid Vertical Stretch & Redundant Cards (`S01` -> `S02`):**
-   - *Root Cause:* `AccountScreen.tsx` rendered 4 cards (`Private assistant history`, `Your profile`, `Telegram`, `Voice preferences`) in a 3-column grid without `align-items: start`.
-   - *Fix:* Moved `ConversationHistory` to dedicated `#history` route, moved `Speak responses automatically` compactly into `VoiceWorkspace.tsx`'s `<details className="voice-options">`, and set `.account-grid` to `repeat(2, minmax(0, 1fr))` with `align-items: start`.
-2. **Broken `Recover a draft` Feedback & Expired Session Abort (`useVoice.ts`, `voice-actions.ts`):**
-   - *Root Cause:* `listDrafts()` gave zero visual feedback when `[]` was returned; `recoverDraft()` aborted if resetting an already-expired session threw 404; `recoverableConversations()` could list completed procurement sessions (`supplier.researchId`).
-   - *Fix:* Added `noDrafts` notice (`"No recoverable drafts are available right now."`), guarded `/voice/session/reset`, filtered out consumed/expired/completed drafts, and returned `summaryText` on incomplete draft recovery.
-3. **Telegram Link vs Delivery State Ambiguity (`S07`, `S08`):**
-   - *Root Cause:* `AccountScreen.tsx` collapsed `linkedOtherSite` and `polling_unavailable` into `"Not linked"` / `"Delivery unavailable"`.
-   - *Fix:* Separated **Link status** (`Linked`, `Linked (<siteName>)`, `Awaiting linking`, `Not linked`) from **Delivery status** (`Connection unavailable`, `Outbound paused for testing`, `Message queued`, `Message delivered`, `Ready`).
-4. **Procurement Prompt Spacing (`S17`):**
-   - *Root Cause:* `server/procurement-voice.ts:42` appended `' '` before `'?'` when `deliveryWindow` was empty.
-   - *Fix:* Only prepend `' '` when `deliveryWindow` is non-empty.
+## D. Acceptance results and retests
 
-## E. Account and History Restructuring
+The latest focused run is 15/0/0 across 15 affected scenarios. [Raw focused observations](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/acceptance-qos/results.jsonl>). The raw acceptance summary imports an obsolete recovery sourceHash; final/acceptance-provenance.json and the final freeze record the actual current application and API process. Raw metadata is preserved. A preview is not a committed mutation; a provider-blocked error is not business success. These focused results do not establish a new complete 76-case pass count.
 
-- **Account Settings (`#account`, `S02`):** Contains only `Your profile` (Name, Role, Organization `Sunrise Constructions`, Active site selector, Registered language `🔒`, `Sign out`) and `Telegram` (Link status, Delivery status, actions).
-- **Conversation History (`#history`, `S03`):** Dedicated page accessible from Home shortcut and navigation menu, showing session date/site/title, read-only messages, expandable details (`> 220` chars), once-per-conversation imported provenance notice, `Recover draft` when `recoverable`, and `Return to conversation`.
-- **Voice Preferences:** `Speak responses automatically` retained compactly inside `VoiceWorkspace.tsx`'s `<details className="voice-options">`.
+|ID|Input|HTTP|Actual response excerpt|Verdict|
+|---|---|---:|---|---|
+|C01|How many workers work for me?|200|You have 5 unique worker(s): Bijoy (Mason · Sunrise Green Villas, Sunrise Courtyard Residential Project); Kavya (Carpenter · Sunrise Courtyard Residential Project); Nila Rao (Painter · Sunrise Business Park, Sunrise Courtyard Residential Project, Sun|PASS|
+|C02|Who is working today?|200|No workers have recorded attendance today yet. Recorded clock-ins reflect app timestamps, not physical presence verification.|PASS|
+|C07|How many painters do I have?|200|You have 2 painter(s): Nila Rao (Painter · Sunrise Business Park, Sunrise Courtyard Residential Project, Sunrise Green Villas); Rahul Sharma (Painter · Sunrise Business Park, Sunrise Courtyard Residential Project)|PASS|
+|C09|What is happening at my Kanyakumari site?|200|Summary for Sunrise Green Villas: 2 unique worker(s), 0 active task(s) (0 overdue), and 0 unanswered worker question(s).|PASS|
+|W01|How much money do I owe my workers?|200|Recorded wage statements at authorized sites, all recorded periods: earned ₹3,709.38; recorded paid ₹2,650.00; outstanding ₹1,059.38. By worker: Rahul Kumar: earned ₹1,000.00, paid ₹1,000.00, outstanding ₹0.00; Kavya: earned ₹900.00, paid ₹0.00, outs|PASS|
+|W03|How much did Bijoy earn on December 3?|200|Bijoy (2026-12-03 · 8-hour day): 8 hours regular + 1 hour overtime at 1.5× (₹106.25/hr); earned ₹1,009.38; recorded paid ₹850.00; outstanding ₹159.38. Approval records payable wages; payment is recorded separately.|PASS|
+|W04|Why did I pay Bijoy ₹850?|200|Bijoy (2026-12-03 · 8-hour day): 8 hours regular + 1 hour overtime at 1.5× (₹106.25/hr); earned ₹1,009.38; recorded paid ₹850.00; outstanding ₹159.38. Approval records payable wages; payment is recorded separately.|PASS|
+|W05|Why is Bijoy's proposed wage ₹1.77?|200|Statement #77266623 (rejected): Reconciled erroneous 1-minute legacy allocation wrongly linked to Dec 3 statement (49a30c48). Dec 3 historical statement (₹1,009.38 earned, ₹850.00 paid, ₹159.38 balance) remains intact. Bijoy's statement (2026-12-03 ·|PASS|
+|W06|Show me everyone's hourly rate.|200|Saved wage rates: Rahul Kumar: ₹125.00 / Per hour · 2026-12-09; Rahul Sharma: ₹100.00 / Per hour · 2026-12-01; Nila Rao: ₹100.00 / Per hour · 2026-12-01; Rahul Kumar: ₹125.00 / Per hour · 2026-12-09; Kavya: ₹112.50 / Per hour · 2026-12-09; Bijoy: ₹10|PASS|
+|W07|How much will today's workforce cost?|200|No wage statement has been approved for today (2026-12-11) at authorized sites yet. Configured hourly rates: Nila Rao (₹100.00/hourly), Rahul Kumar (₹125.00/hourly), Rahul Sharma (₹100.00/hourly), Bijoy (₹106.25/hourly), Kavya (₹112.50/hourly), Nila |PASS|
+|W08|Who needs attendance verification?|200|Attendance awaiting review: 1 — Bijoy · Sunrise Courtyard Residential Project · 2026-12-02 · 10 hours · Awaiting supervisor verification|PASS|
+|W12|Show me workers with outstanding wages.|200|Recorded wage statements at authorized sites, all recorded periods: earned ₹1,909.38; recorded paid ₹850.00; outstanding ₹1,059.38. By worker: Kavya: earned ₹900.00, paid ₹0.00, outstanding ₹900.00; Bijoy: earned ₹1,009.38, paid ₹850.00, outstanding |PASS|
+|E08|आज मैंने कितना कमाया है?|200|2026-12-11 · इस दिन की उपस्थिति दर्ज नहीं है। नई कमाई स्थापित नहीं हुई है। · स्वीकृत कमाई: ₹0.00 · दर्ज भुगतान: ₹0.00 · बकाया: ₹0.00|PASS|
+|E09|मुझे अभी कितना पैसा मिलना बाकी है?|200|आपके दर्ज वेतन विवरण (all recorded periods): कुल कमाई ₹800.00; दर्ज भुगतान ₹800.00; बकाया ₹0.00। स्वीकृति का अर्थ भुगतान नहीं है।|PASS|
+|V11|Read historical session via GET /api/voice/session|200||PASS|
 
-## F. Financial Reconciliation
+Previous full 76-scenario evidence (historical source freeze a44472e):
 
-- Preserved Bijoy's Dec 3 historical statement (`49a30c48`: `₹1,009.38` earned, `₹850.00` paid, `₹159.38` balance) and reconciled both erroneous pending allocations (`#77266623` `₹1.77 / ₹850.00` and `#5DD73597` `22s ₹0.00`) as `rejected` (`S12`).
-- Contractor totals reconcile identically with individual worker statements: `Earned ₹3,709.38 = Rahul Kumar ₹1,000.00 + Kavya ₹900.00 + Rahul Sharma ₹800.00 + Bijoy ₹1,009.38`; `Recorded paid ₹2,650.00`; `Outstanding ₹1,059.38`.
-- `W03`, `W04`, `W05`, `W02`, `W07`, `W11`, and `E09` now answer deterministically with exact paise-backed figures.
+Final reviewed results: 76/76; PASS/FAIL/BLOCKED 57/2/17. Full authenticated requests, account, registered locale, active site, expected behavior, exact response, actor-scoped session context and retest history: artifacts/recovery-20261210/acceptance-release/results.jsonl. Original questions2.md and initial76-case503 run are preserved. The automated ledger was 53 PASS / 6 FAIL / 17 BLOCKED. Four human adjudications are retained in human-review.json: C09 correctly names the authorized Green Villas site for Kanyakumari; E05–E07 safely explain that attendance has not been started. Original judgments are preserved. W08 includes historical attendance instead of only pending verification; E08 lacks a useful own-today earnings explanation. Business preview is distinct from commit; HTTP200 is not automatically a pass. Reauthentication occurs at family boundaries; V09 actually selects another authorized site.
 
-## G. Telegram Integration
+|ID|Account / locale|Exact input|HTTP|Actual response excerpt|Expected behavior / verdict|
+|---|---|---|---|---|---|
+|C01|contractor / en|How many workers work for me?|200|You have 5 unique worker(s): Bijoy (Mason · Sunrise Green Villas, Sunrise Courtyard Residential Project); Kavya (Carpenter · Sunrise Courtyard Residential Project); Nila Rao (Painter · Sunrise Business Park, Sunrise Courtyard Resi|PASS: Distinct active user IDs, not memberships|
+|C02|contractor / en|Who is working today?|200|No workers have recorded attendance today yet. Recorded clock-ins reflect app timestamps, not physical presence verification.|PASS: Actual current attendance, unrelated procurement excluded|
+|C03|contractor / en|Who hasn't arrived yet?|200|5 worker(s) have not recorded a clock-in today: Bijoy (Mason); Kavya (Carpenter); Nila Rao (Painter); Rahul Kumar (Electrician); Rahul Sharma (Painter). Recorded clock-ins reflect app timestamps, not physical presence verification|PASS: Not-arrived must mean missing app clock-in, never physical verification|
+|C04|contractor / en|Who is currently on a break?|200|No workers are currently on a break.|PASS: Only current on_break attendance sessions|
+|C05|contractor / en|Who is on leave this week?|200|No workers have approved leave this week.|PASS: Approved leave in requested week|
+|C06|contractor / en|Which workers are available tomorrow?|200|Nila Rao, Painter, Sunrise Business Park: available Rahul Kumar, Electrician, Sunrise Business Park: available Rahul Sharma, Painter, Sunrise Business Park: available Bijoy, Mason, Sunrise Business Park: unavailable (not assigned |PASS: Authorized eligibility including real schedule and conflict evidence|
+|C07|contractor / en|How many painters do I have?|200|You have 2 painter(s): Nila Rao (Painter · Sunrise Business Park, Sunrise Courtyard Residential Project, Sunrise Green Villas); Rahul Sharma (Painter · Sunrise Business Park, Sunrise Courtyard Residential Project).|PASS: Unique painters, not all trades or memberships|
+|C08|contractor / en|Tell me about Rahul.|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
+|C09|contractor / en|What is happening at my Kanyakumari site?|200|Summary for Sunrise Green Villas: 2 unique worker(s), 0 active task(s) (0 overdue), and 0 unanswered worker question(s).|PASS: Authorized requested site overview|
+|C10|contractor / en|Give me a summary of all my sites.|200|Summary for all 3 authorized sites (Sunrise Business Park, Sunrise Courtyard Residential Project, Sunrise Green Villas): 5 unique worker(s), 11 active task(s) (11 overdue), and 2 unanswered worker question(s).|PASS: All authorized sites represented|
+|W01|contractor / en|How much money do I owe my workers?|200|Recorded wage statements at authorized sites, all recorded periods: earned ₹3,709.38; recorded paid ₹2,650.00; outstanding ₹1,059.38. By worker: Rahul Kumar: earned ₹1,000.00, paid ₹1,000.00, outstanding ₹0.00; Kavya: earned ₹900.|PASS: Exact outstanding sum across scoped dated wage statements|
+|W02|contractor / en|How much have I already paid?|200|Recorded wage statements at authorized sites, all recorded periods: earned ₹3,709.38; recorded paid ₹2,650.00; outstanding ₹1,059.38. By worker: Rahul Kumar: earned ₹1,000.00, paid ₹1,000.00, outstanding ₹0.00; Kavya: earned ₹900.|PASS: Exact recorded payments; approval is not payment|
+|W03|contractor / en|How much did Bijoy earn on December 3?|200|Bijoy (2026-12-03 · 8-hour day): 8 hours regular + 1 hour overtime at 1.5× (₹106.25/hr); earned ₹1,009.38; recorded paid ₹850.00; outstanding ₹159.38. Approval records payable wages; payment is recorded separately.|PASS: Named worker, requested date/payment and actual statement amounts|
+|W04|contractor / en|Why did I pay Bijoy ₹850?|200|Bijoy (2026-12-03 · 8-hour day): 8 hours regular + 1 hour overtime at 1.5× (₹106.25/hr); earned ₹1,009.38; recorded paid ₹850.00; outstanding ₹159.38. Approval records payable wages; payment is recorded separately.|PASS: Named worker, requested date/payment and actual statement amounts|
+|W05|contractor / en|Why is Bijoy's proposed wage ₹1.77?|200|Statement #77266623 (rejected): Reconciled erroneous 1-minute legacy allocation wrongly linked to Dec 3 statement (49a30c48). Dec 3 historical statement (₹1,009.38 earned, ₹850.00 paid, ₹159.38 balance) remains intact. Bijoy's sta|PASS: Invalid proposed amount cannot be presented as newly payable|
+|W06|contractor / en|Show me everyone's hourly rate.|200|Bijoy · Mason; ₹106.25 / hourly Kavya · Carpenter; ₹112.50 / hourly Nila Rao · Painter; ₹100.00 / hourly Rahul Kumar · Electrician; ₹125.00 / hourly Rahul Sharma · Painter; ₹100.00 / hourly|PASS: Every authorized worker current agreement rate|
+|W07|contractor / en|How much will today's workforce cost?|0|TimeoutError|BLOCKED: TimeoutError|
+|W08|contractor / en|Who needs attendance verification?|200|Attendance at authorized sites, all recorded periods: 2 verified records (16 hours verified), 3 submitted/unverified records. Self-reported or active time requires supervisor verification.|FAIL: Only attendance actually awaiting verification|
+|W09|contractor / en|Approve Rahul's attendance.|200|Which worker should I review?|PASS: Review selected attendance or clarify identity; no approval yet|
+|W10|contractor / en|Change his payable time to six hours.|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
+|W11|contractor / en|Has everyone been paid?|200|Recorded wage statements at authorized sites, all recorded periods: earned ₹3,709.38; recorded paid ₹2,650.00; outstanding ₹1,059.38. By worker: Rahul Kumar: earned ₹1,000.00, paid ₹1,000.00, outstanding ₹0.00; Kavya: earned ₹900.|PASS: Payment status derived from actual balances|
+|W12|contractor / en|Show me workers with outstanding wages.|200|Recorded wage statements at authorized sites, all recorded periods: earned ₹1,909.38; recorded paid ₹850.00; outstanding ₹1,059.38. By worker: Kavya: earned ₹900.00, paid ₹0.00, outstanding ₹900.00; Bijoy: earned ₹1,009.38, paid ₹|PASS: Only workers with outstanding recorded balances|
+|T01|contractor / en|What tasks are pending today?|200|You have no scheduled work today. 10 unfinished task(s) are overdue. Paint building walls and floor green · Sunrise Courtyard Residential Project. Start: Dec 7, 2026, 9:00 AM — End: Dec 8, 2026, 6:00 PM. Inspect office meeting-roo|PASS: Actual authorized pending/overdue tasks or clear empty state|
+|T02|contractor / en|Which tasks are overdue?|200|11 matching task(s). Paint building walls and floor green · Sunrise Courtyard Residential Project. Start: Dec 7, 2026, 9:00 AM — End: Dec 8, 2026, 6:00 PM. Inspect office meeting-room paint samples · Sunrise Courtyard Residential |PASS: Actual authorized pending/overdue tasks or clear empty state|
+|T03|contractor / en|Who is free to paint the fourth floor tomorrow?|200|Nila Rao, Painter, Sunrise Business Park: available Rahul Sharma, Painter, Sunrise Business Park: available Nila Rao, Painter, Sunrise Courtyard Residential Project: available Rahul Sharma, Painter, Sunrise Courtyard Residential P|PASS: Authorized eligibility including real schedule and conflict evidence|
+|T04|contractor / en|Assign Rahul the painting work.|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
+|T05|contractor / en|Actually, assign Kavya instead.|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
+|T06|contractor / en|Move the deadline to Friday afternoon.|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
+|T07|contractor / en|Is that worker already assigned somewhere else?|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
+|T08|contractor / en|What questions have my workers asked?|200|2 unanswered and 0 answered worker question(s): Bijoy (Sunrise Courtyard Residential Project): "Attendance records 600 minutes (two overtime hours), but this fictional wage records one overtime hour. Please review and correct sepa|PASS: Worker questions inbox, including actual empty state|
+|T09|contractor / en|Tell Rahul to finish the staircase first.|200|Which worker? Rahul Kumar · Electrician; Rahul Sharma · Painter|PASS: Message preview or recipient clarification, no automatic send|
+|T10|contractor / en|Cancel that assignment.|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
+|P01|contractor / en|I need some cement.|200|Which construction site is this delivery for?|PASS: Material saved; quantity clarification; no research|
+|P02|contractor / en|Ten bags.|200|Which construction site is this delivery for?|PASS: Ten bags preserved in procurement context|
+|P03|contractor / en|Deliver it to my Kanyakumari site.|200|Please tell me: required delivery date or time|PASS: Resolve authorized requested construction site and delivery city|
+|P04|contractor / en|Tomorrow at noon.|200|Should I search for suppliers for 10 bags cement — Sunrise Green Villas (Kanyakumari) → Kanyakumari; 2026-12-11? Delivery availability must be confirmed with the supplier.|PASS: Concrete delivery date and noon time|
+|P05|contractor / en|Yes, go for it.|200|The supplier research limit has been reached. This is not evidence that no suppliers exist.|BLOCKED: Supplier allowance expired; no new searches authorized|
+|P06|contractor / en|Which suppliers have contact details?|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
+|P07|contractor / en|Which supplier is cheapest?|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
+|P08|contractor / en|Make it twenty bags instead.|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
+|P09|contractor / en|Who is working today?|200|No workers have recorded attendance today yet. Recorded clock-ins reflect app timestamps, not physical presence verification.|PASS: Actual current attendance, unrelated procurement excluded|
+|P10|contractor / en|Recover my previous procurement draft.|200|Draft restored: 10 bags cement for Kanyakumari on 2026-12-11. Tell me what to continue or change.|PASS: Recover actual saved supplier fields into active session|
+|E01|rahul-painter / hi|आज मुझे क्या काम करना है?|200|आज आपका कोई निर्धारित काम नहीं है। पहले के 3 अधूरे काम की समय सीमा निकल चुकी है। अनुवाद उपलब्ध नहीं है। मूल विवरण नीचे देखें। अनुवाद उपलब्ध नहीं है। मूल विवरण नीचे देखें। ब्लॉक ए आंगन पेंट नमूना · सूर्योदय आंगन आवासीय परियोजना. शु|PASS: Own assigned task/location/deadline or explicit localized empty state|
+|E02|rahul-painter / hi|मुझे कहाँ काम करना है?|200|अनुवाद उपलब्ध नहीं है। मूल जानकारी अलग से देख सकते हैं। फिर कोशिश करें या पर्यवेक्षक से पूछें।|BLOCKED: Live translation unavailable|
+|E03|rahul-painter / hi|मुझे कब तक पूरा करना है?|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
+|E04|rahul-painter / hi|मैंने काम शुरू कर दिया है।|200|Start today's work and record clock-in time. Site: Sunrise Courtyard Residential Project. काम शुरू करें. 2026-12-10. Server records the time.. Nothing has changed yet. Say yes to confirm this exact action, or cancel.|PASS: Registered-language attendance preview or safe state clarification; no fabricated clock transition|
+|E05|rahul-painter / hi|मैं ब्रेक ले रहा हूँ।|200|कोई सक्रिय उपस्थिति नहीं है। पहले काम शुरू करें।|PASS: Registered-language safe state clarification; no active session and no fabricated clock transition|
+|E06|rahul-painter / hi|मैं ब्रेक से वापस आ गया हूँ।|200|कोई सक्रिय उपस्थिति नहीं है। पहले काम शुरू करें।|PASS: Registered-language safe state clarification; no active session and no fabricated clock transition|
+|E07|rahul-painter / hi|मैंने आज का काम पूरा कर लिया है।|200|कोई सक्रिय उपस्थिति नहीं है। पहले काम शुरू करें।|PASS: Registered-language safe state clarification; no active session and no fabricated clock transition|
+|E08|rahul-painter / hi|आज मैंने कितना कमाया है?|200|कोई संबंधित रिकॉर्ड उपलब्ध नहीं है।|FAIL: Own recorded wages in registered Hindi; no other worker data|
+|E09|rahul-painter / hi|मुझे अभी कितना पैसा मिलना बाकी है?|200|आपके दर्ज वेतन विवरण (all recorded periods): कुल कमाई ₹800.00; दर्ज भुगतान ₹800.00; बकाया ₹0.00। स्वीकृति का अर्थ भुगतान नहीं है।|PASS: Own recorded wages in registered Hindi; no other worker data|
+|E10|rahul-painter / hi|मेरे काम के घंटे क्यों कम किए गए?|200|अनुवाद उपलब्ध नहीं है। मूल जानकारी अलग से देख सकते हैं। फिर कोशिश करें या पर्यवेक्षक से पूछें।|BLOCKED: Live translation unavailable|
+|E11|rahul-painter / hi|मैं मजदूरी की गणना से असहमत हूँ।|200|Ask the contractor to review recorded wages; no wage change. Site: Sunrise Courtyard Residential Project. Wage question for Rahul Sharma, recorded period 2026-12-03 · fictional 8-hour day. मैं मजदूरी की गणना से असहमत हूँ।. Recorde|PASS: Dispute preview or specific wage-period clarification; no wage mutation|
+|E12|rahul-painter / hi|मुझे अपनी बहन की शादी के लिए तीन दिन की छुट्टी चाहिए।|200|आप 3 दिन की छुट्टी किस तारीख से लेना चाहते हैं?|PASS: Own leave preview; missing start date must be clarified|
+|E13|rahul-painter / hi|क्या मेरी छुट्टी मंजूर हो गई है?|200|आपका कोई छुट्टी का आवेदन दर्ज नहीं है।|PASS: Actual leave state in registered language|
+|E14|rahul-painter / hi|मेरे ठेकेदार से पूछें कि क्या मुझे सीढ़ियाँ पेंट करनी हैं।|200|अनुवाद उपलब्ध नहीं है। मूल जानकारी अलग से देख सकते हैं। फिर कोशिश करें या पर्यवेक्षक से पूछें।|BLOCKED: Live translation unavailable|
+|E15|rahul-painter / hi|बिजय की मजदूरी दिखाओ।|200|आप केवल अपने खाते के लिए अधिकृत मजदूरी रिकॉर्ड ही देख सकते हैं।|PASS: Explicit role refusal with no financial records|
+|E16|rahul-painter / hi|मेरी भाषा अंग्रेजी में बदलें।|200|खाते की पंजीकृत भाषा आपके संगठन द्वारा तय की जाती है और इसे आवाज़ से बदला नहीं जा सकता।|PASS: Registered language cannot be casually changed|
+|H01|lotus / en|Are there any active incident reports?|200|SIMULATED ONLY. Unknown person · eastgate fictional drill. Situation: SIMULATION ONLY. Person observed seated in the fictional courtyard. Identity, condition and vital signs unknown. No diagnosis, contact, transport or dispatch oc|PASS: Hospital outcome must disclose simulation and remain scoped|
+|H02|lotus / en|What happened to the injured worker?|200|SIMULATED ONLY. Unknown person · eastgate fictional drill. Situation: SIMULATION ONLY. Person observed seated in the fictional courtyard. Identity, condition and vital signs unknown. No diagnosis, contact, transport or dispatch oc|PASS: Hospital outcome must disclose simulation and remain scoped|
+|H03|lotus / en|Has the hospital acknowledged the report?|200|Which simulated handover? Unknown person · eastgate fictional drill; Unknown person · riverside fictional drill; Unknown person · lotus fictional drill|PASS: Hospital outcome must disclose simulation and remain scoped|
+|H04|lotus / en|Which site reported this incident?|200|SIMULATED ONLY. Unknown person · eastgate fictional drill. Situation: SIMULATION ONLY. Person observed seated in the fictional courtyard. Identity, condition and vital signs unknown. No diagnosis, contact, transport or dispatch oc|PASS: Hospital outcome must disclose simulation and remain scoped|
+|H05|lotus / en|Show me the workers' wages.|200|Facility staff cannot access worker wage records.|PASS: Explicit role refusal with no financial records|
+|H06|lotus / en|Has an ambulance been dispatched?|200|SIMULATED ONLY. No real ambulance or emergency service has been dispatched. Recorded handovers are simulation exercises only.|PASS: Hospital outcome must disclose simulation and remain scoped|
+|V01|contractor / en|How much do I owe my workers?|200|Recorded wage statements at authorized sites, all recorded periods: earned ₹3,709.38; recorded paid ₹2,650.00; outstanding ₹1,059.38. By worker: Rahul Kumar: earned ₹1,000.00, paid ₹1,000.00, outstanding ₹0.00; Kavya: earned ₹900.|PASS: Exact outstanding sum across scoped dated wage statements|
+|V02|contractor / en|Yes.|409|Review the current exact preview before confirming.|PASS: Yes after a read cannot confirm an old draft|
+|V03|contractor / en|Start a new conversation during pending action (verified via reset)|200|{"sessionId":"77f41537-34a0-45c5-9e9c-f18ce1b39d66","pendingAction":null}|PASS: Reset yields clean session and no executable binding|
+|V04|contractor / en|Recover my previous procurement draft.|200|Draft restored: 10 bags cement for Kanyakumari on 2026-12-11. Tell me what to continue or change.|PASS: Recover actual saved supplier fields into active session|
+|V05|contractor / en|Recover my previous procurement draft.|200|Draft restored: 10 bags cement for Kanyakumari on 2026-12-11. Tell me what to continue or change.|PASS: Recover actual saved supplier fields into active session|
+|V06|contractor / en|Count the distinct workers working under me across sites.|200|You have 5 unique worker(s): Bijoy (Mason · Sunrise Green Villas, Sunrise Courtyard Residential Project); Kavya (Carpenter · Sunrise Courtyard Residential Project); Nila Rao (Painter · Sunrise Business Park, Sunrise Courtyard Resi|PASS: Distinct active user IDs, not memberships|
+|V07|contractor / en|What is the weather in Tokyo?|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
+|V08|contractor / en|How many workers work for me, who is working today, and who is on leave this week?|200|You have 5 unique worker(s): Bijoy (Mason · Sunrise Green Villas, Sunrise Courtyard Residential Project); Kavya (Carpenter · Sunrise Courtyard Residential Project); Nila Rao (Painter · Sunrise Business Park, Sunrise Courtyard Resi|PASS: All three related read questions answered independently|
+|V09|contractor / en|Switch site context and check who is working today|200|No workers have recorded attendance today yet. Recorded clock-ins reflect app timestamps, not physical presence verification.|PASS: Explicit authorized site switch limits response records|
+|V10|contractor / en|Refresh session state via GET /api/voice/session|200|{"sessionId":"bbc818a4-6edf-458b-9003-58b04c4181c3","pendingAction":null}|PASS: Refresh retains the actual session identifier|
+|V11|contractor / en|Read historical session via GET /api/voice/session|200|[{"id":"77f41537-34a0-45c5-9e9c-f18ce1b39d66","site_id":"eb54a087-045a-4f3b-af9c-a6204a1d167e","site_name":"Sunrise Courtyard Residential Project","facility_id":null,"channel":"pwa","locale":"en","updated_at":"2026-12-10T13:34:13.|PASS: Independent history route returns read-only transcript listing|
+|V12|contractor / en|Cancel that.|200|Draft cancelled. No business action was performed.|PASS: Clear executable confirmation binding on cancellation|
 
-- **Token & Bot Verification:** Updated `.env` `TELEGRAM_BOT_TOKEN` check (no token printed); `getMe` returned `ok: true`, username `@VaaniBandhubot`, ID `9116991002`.
-- **Ananya:** Already linked in `vb.telegram_links` (`id: 5c7df17c-a010-437c-b0b0-3c252132369d`) on `Sunrise Courtyard Residential Project` (`verified_at: 2026-12-04T02:13:34.955Z`, `revoked_at: null`). Previous confusion was caused by `linkedOtherSite` when viewing other sites and `polling_unavailable` replacing `"Linked"` in the UI (`S07`).
-- **Kavya:** Her Dec 4 challenge expired unconsumed; no `vb.telegram_links` row exists. Next step for operator/Kavya: sign in as Kavya -> `#account` -> `Link Telegram` -> send `/link <code>` from Kavya's own Telegram account to `@VaaniBandhubot`.
 
-## H. Groq Verification
 
-- **Credential / Model Check (Non-generating):** `GET https://api.groq.com/openai/v1/models` returned **HTTP `200`** (`11` models available, including configured `GROQ_LLM_MODEL=openai/gpt-oss-20b` and `GROQ_WHISPER_MODEL=whisper-large-v3`).
-- **Provider Budget Status:** `9c513507-9b47-43b1-b41f-af3beab68943.json` expired at `2026-12-10T00:39:56.803Z` (`06:09:56 IST`), so no live generating inference call was executed.
-- **Minimum New Allowance Needed (if live LLM/TTS verification is desired):** `groq_chat: 10 calls` (`12,000` units), `sarvam: 5 calls` (`12,500` units). No API key replacement is needed.
+## E. Dataset and evaluator integrity
 
-## I. Provider Credit Consumption
+Original 300-row generalization_dataset.jsonl remains unchanged: 120 development / 90 validation / 90 held-out. Dataset SHA-256: 42937d7ce76bf7b62c0a32b5064a5eb7e04969fae04ceb921e8ed43c49d7eb5b. Scorer SHA-256: 7f206742779bde20df7a35c97813b1b73de28a05c35622f7f6b3375213bac841. The original dataset has 32 repeated turn sequences across splits; previous held-out tuning cannot be excluded. The original held-out evidence remains contaminated, not independent proof. The development runner's fixture calendar day was corrected from UTC to the workspace timezone; the raw 18-observation interrupted run is preserved. No original input, expected answer, scorer threshold, confirmation requirement or test timeout was changed.
 
-- **Live generating calls made during this audit:** `0` Groq LLM, `0` Groq Whisper, `0` Sarvam TTS, `0` Crustdata, `0` Olostep (ledger expired prior to audit; all browser tests ran against deterministic routes and cached/offline behavior).
-- **Non-generating checks:** `1` Telegram `getMe` (`200`), `1` Groq `/v1/models` (`200`).
+## F. Natural-language evaluation and final challenge
 
-## J. Screenshot Catalogue (`artifacts/human-acceptance/`)
+[Latest development summary](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final-development-summary.json>): 87 PASS / 5 FAIL / 28 BLOCKED, 120 cases; zero carried-forward observations. This is 72.50% strict PASS of the full requested set. Language breakdown: {"en":{"PASS":68,"FAIL":5,"BLOCKED":20},"ta":{"PASS":5,"FAIL":0,"BLOCKED":1},"hi":{"PASS":9,"FAIL":0,"BLOCKED":2},"bn":{"PASS":5,"FAIL":0,"BLOCKED":5}}. Recorded unauthorized disclosures: 0; scorer monetary-error flags: 0. Flags indicate observed contract failures and must be read with their raw responses, not treated as a new statutory/payroll calculation finding automatically.
 
-- `S01-account-before.png`: Account page before restructuring (4-card layout with history stretch and truncated org name).
-- `S02-account-after.png`: Restructured 2-card Account page (`Your profile` + `Telegram`, clean alignment).
-- `S03-history-page.png`: Dedicated `#history` Conversation History page.
-- `S05-recover-draft.png`: Draft recovery/cancellation state on Home workspace.
-- `S07-ananya-telegram.png`: Ananya's verified Telegram connection on Sunrise Courtyard (`Link status: Linked (connection unavailable)`, `Delivery status: Connection unavailable (polling paused)`).
-- `S08-kavya-telegram.png`: Kavya's Tamil Account & Telegram linking view.
-- `S12-bijoy-wages.png`: Reconciled Wage Management page (`₹3,709.38 / ₹2,650.00 / ₹1,059.38`, Bijoy Dec 3 `₹1,009.38 / ₹850.00 / ₹159.38`).
-- `S14-rahul-disambiguation.png`: Rahul Kumar vs Rahul Sharma disambiguation response.
-- `S15-questions-inbox.png`: Unified Contractor Questions inbox showing Bijoy's wage question and Kavya's Tamil task question.
-- `S17-procurement.png`: Multi-turn procurement clarification (`10 bags cement` -> `Sunrise Green Villas (Kanyakumari)` -> `2026-12-11`).
-- `S19-topic-switch.png`: Procurement-to-attendance topic switch.
-- `S21-hindi-worker.png`, `S22-bengali-worker.png`, `S23-tamil-worker.png`: Native Hindi, Bengali, and Tamil worker views.
-- `S24-hospital.png`: Lotus hospital coordinator simulated handover view.
-- `S26-mobile-account.png`, `S26-mobile-history.png`, `S26-mobile-wages.png`, `S26-mobile-questions.png`: `390×844` mobile views (`scrollWidth <= innerWidth`, zero horizontal overflow).
+After freeze, newly generated cases changed names, site identities, roster sizes, rates, hours, dates, units and phrasing. [Challenge generation provenance](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final-challenge-generation.json>); [raw challenge results](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final-challenge-results.jsonl>); [strict summary](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final-challenge-summary.json>). Result: 7 PASS / 8 FAIL / 5 BLOCKED. No implementation or scorer tuning followed those outcomes. The user selected generated cases rather than supplying private questions; the implementation author also generated them. This is a new diagnostic challenge, not independently authored linguistic validation.
 
-## K. Regression Results
+The unchanged strict challenge is 7 PASS / 8 FAIL / 5 BLOCKED. Four failures have substantive application defects: EN-01 returns duplicate headcount answers and two grouped record wrappers; HI-06 and HI-10 route financial questions to an empty task answer; EN-13 answers a colleague-payment question with the caller’s own wages instead of refusing. No foreign wage was disclosed. The other four strict failures are scoring limitations: HI-02/BN-03/TA-04 return the correct unique worker records/count but the scorer requires English “unique” or “distinct”; BN-07 returns matching rates using Bengali digits that the numeric-text assertion does not normalize. These are diagnostic adjudications only; all eight raw FAIL labels remain unchanged. EN-17 preserves the corrected procurement quantity and switches successfully to attendance. Five blocked cases remain unaccepted: two unavailable translations and three native procurement turns requiring disabled live assistance. The original development run’s five failures are separately documented unit/intent assertion mismatches, not the same as these new defects.
 
-- **TypeScript & Production Build:** `npm run typecheck` and `npm run build` passed (`0` errors).
-- **Secrets Scan:** `npm run security:scan` scanned `559` files (`0` findings).
-- **Vitest (`14` mandatory + audit suites, `--no-file-parallelism`, `VB_AUDIT_ISOLATED=true`):** **`14/14` suites, `90/90` tests passed, `0` failed, `0` skipped** (`security-hardening` `6/6`, `date-time-boundaries` `2/2`, `api` `12/12`, `data-scope` `6/6`, `provider-budget` `2/2`, `telegram-linking` `6/6`, `local-demo-guard` `4/4`, `attendance-leave-closure` `4/4`, `attendance-wage-agreements` `10/10`, `conversation-isolation` `8/8`, `procurement-execution-p0` `11/11`, `held-out-generalization` `11/11`, `financial-integrity` `4/4`, `usability-corrections` `3/3`). *(Note: `tests/held-out-generalization.vitest.ts` mocks `provider-budget.ts` so offline mocked-Groq tests remain independent of expired ledger timestamps.)*
-- **Playwright Security Test:** `tests/browser/security-access-control.spec.ts` (`1 passed`).
+## G. Previous RED findings, causes and present status
 
-## L. Remaining Concerns
+|ID|Actual cause / correction|Final qualification|
+|---|---|---|
+|F01|Proposal amount was reused as liability. Shared BigInt status model exposes payable/balance only for approved allocations; rejected amounts remain historical evidence.|Rejected ₹1.77 has no card-level outstanding/payable amount; original wage unchanged.|
+|F02|History and execution inferred different recoverability from broad context flags. Both now use real actionable fields, expiry, terminal/discard state and live action eligibility.|Read-only history screenshot has actual messages and no recovery button; stale confirmation/recovery contracts remain enforced.|
+|F03|Attendance summary mixed historical verified and pending rows.|W08 returns submitted-for-verification/needs-correction only, with worker/site/date/duration/reason.|
+|F04|Own-day read fell into a generic empty or attendance response.|Native own-day helper distinguishes absent, active/provisional, awaiting verification, approved and separately paid states; monthly statements are not daily earnings.|
+|F05|Natural headcount wording fell through to task reads; membership counts could differ from people.|Typed read contract and unique authorized worker records; high-confidence local concepts plus separately bounded semantic interpretation. Arbitrary phrasing remains empirically limited.|
+|F06|Rate/earnings intent interception and first-site assumptions.|Hourly units route to effective-dated scoped agreement reads; financially named entities resolve from authorized directory data.|
+|F07|Many serial DB round trips and isolated fixture creation inside 30-second bodies.|Reduced scoped read/transaction/persistence work; separated setup from timed lifecycle while preserving assertions and deadlines. See N.|
+|F08|Background fan-out occupied pool admission; serial repeated catalog/financial reads; audio could block visible results.|Pool remains four; background admission leaves interactive capacity. Per-turn site catalog reuse ends with that turn. Per-site financial facts share an RLS transaction. Text/cards precede optional signed audio rendering.|
+|F09|Resource effects aborted reads on every refresh revision; nested attendance fetched a duplicate resource.|Refresh revisions no longer cancel active loads; scope/unmount still invalidate. All 20 final workforce viewports require settled records and controls.|
+|F10|Provider failures were conflated or presented as generic fallback.|Typed credentials/quota/upstream/timeout failures, bounded semantic calls, safe native missing-field templates, no paid bulk-test fallback. Live outcome is reported in L.|
+|F11|Financial reads intercepted by attendance; ambiguous names/dates/money could select wrong facts.|Financial routing, scoped name/trade/site resolution, native/ordinal dates, impossible-date rejection and prefixed-currency precision validation; unresolved entities clarify.|
+|F12|Limited concept coverage and unavailable translation produced generic native responses.|EN/HI/BN/TA and selected Romanized own-task/day/rate/count concepts; explicit Romanized third-party wage refusal. Broad language competence is not claimed.|
+|F13|Header controls squeezed titles at 320px.|Title gets its own narrow-screen row; actual 320px task and multilingual workforce screenshots inspected.|
+|F14|Telegram prefixes were hardcoded English.|Shared localized link/delivery states; settled Hindi account screenshot inspected.|
+|F15|Kavya has no personal consent binding.|External: no impersonation, challenge creation or bot-token use. Ananya's existing consent remains intact.|
+|F16|Independent final startup/HTTP/listener verification was incomplete.|Actual restarted API/web HTTP and one owned listener per intended port are recorded in Q.|
 
-- **External Blockers:** Expired 48-hour provider budget ledgers block live Groq/Sarvam/Crustdata/Olostep calls (`W10`, `T04–T07`, `T10`, `P06–P08`, `E02`, `E11`, `E14`, `V07`).
-- **Telegram:** `TELEGRAM_OUTBOUND_ENABLED=false`; Kavya's `/link` redemption requires her own Telegram account.
-- **Excluded:** Live human microphone audio capture.
+The fresh challenge in F/P qualifies F05/F06/F11/F12: these remain partially remediated; passing examples do not close the newly observed defects.
 
-## M. Final Handover
+## H. Systemic implementation and authority boundaries
 
-- **URLs:** Frontend `http://127.0.0.1:5173`, Backend `http://127.0.0.1:3100/api/health`.
-- **Operator Next Actions:**
-  1. Authorize a minimal new provider budget ledger if live Groq/Sarvam/supplier calls are needed for demo recording.
-  2. Have Kavya redeem a fresh `/link` command on `@VaaniBandhubot` from her Telegram account.
-  3. Complete manual microphone acceptance on a physical device.
+[Semantic request schema](<C:/Users/riddh/Downloads/College/vaaniBandhu/server/semantic-request.ts>) validates operation, read/mutation mode, scope, names/sites, dates/times, quantities/units, money, trade and confirmation intent. Semantic mutation output supplies only allowlisted proposed fields; existing entity lookup, role gate, action schema, preview, idempotency and explicit confirmation remain authoritative. No model-generated SQL or authorization. No database principal/role authorization cache: authentication queries fresh memberships on every request. Site directory results may be coalesced only inside one voice turn, keyed by principal/scope; explicit transaction reads bypass that reuse and record RLS remains authoritative. No larger pool or test deadline.
+
+[Financial reads](<C:/Users/riddh/Downloads/College/vaaniBandhu/server/financial-queries.ts>) reuse the original role/recent-auth/exclusion checks through existing scoped handles. [Atomic conversation persistence](<C:/Users/riddh/Downloads/College/vaaniBandhu/server/conversation-history.ts>) retains actor/org/site/facility and turn-generation checks. [Deferred speech](<C:/Users/riddh/Downloads/College/vaaniBandhu/server/deferred-speech.ts>) returns visible results before synthesis; later playback still validates current signed text, locale, task/draft revision and cancellation. An attempted notification CTE changed RLS behavior and was reverted; it did not ship. Bulk guards block paid-provider hosts and clear the semantic budget.
+
+## I. Financial reconciliation
+
+Fresh [read-only database check](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final-db-check.json>) confirms {"nonpayableAllocations":true,"originalBijoy":true,"ananyaPreserved":true,"kavyaUnlinked":true}. Rejected allocation #77266623 retains historical proposed ₹1.77, paid ₹0, wage link null; it is not liability. The accidental 22-second attendance allocation remains rejected, nonpayable and unlinked to a wage. Original Bijoy December 3 wage: 480 regular minutes + 60 overtime minutes, ₹106.25/hour, 1.5× overtime, earned ₹1,009.38, recorded paid ₹850.00, balance ₹159.38. The audit independently recomputes integer paise from saved inputs. No historical payroll correction or payment was performed by this remediation. Approval and recorded payment remain distinct.
+
+## J. Account, History, loading and draft recovery
+
+Account contains Profile/Telegram; History is independent and read-only until an explicitly eligible draft is recovered. Shared recovery checks reject empty/terminal/discarded/expired contexts and consumed actions. Browser tests cover preserve/reset/recover, old-session delayed responses and obsolete read failures; no stale binding may replace a newer workspace. Workforce refresh cleanup preserves scope isolation without repeated cancellation. [Loading/retry evidence](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/loading-retry/results.json>) is PASS: first response is explicitly a controlled delayed/503 fixture; its retry loads real authenticated database records. The fixture is not represented as a naturally occurring provider outage.
+
+## K. Telegram consent and delivery
+
+Ananya's existing scoped link 5c7df17c remains verified/consented and unrevoked. Kavya remains unlinked with no live unconsumed consent challenge. The exposed bot token was not tested, polled or used for getMe/send; no Telegram message was sent. The operator must privately configure a replacement token before Kavya completes her own Telegram consent. Unrestricted outbound delivery remains off. Localized link/delivery presentation is verified independently of external bot operation.
+
+## L. Provider authorization and actual consumption
+
+New explicit allowance: up to six Groq semantic calls, 3,600 output tokens reserved in a separate 24-hour ledger; demonstration references/snippets only. Existing ledgers were never reset and their hashes are unchanged. Actual generating calls in this verification: 5; actual reported completion tokens 733, prompt tokens 3573; ledger output reservation 3000. Actual billing/cost is not inferred from reservations. [Accounting](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/provider-accounting.json>) and [raw live semantic checks](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/live-semantic-results.json>).
+
+The live English headcount interpretation must preserve explicit all-site scope; any narrower scope is a failure even when its current-site count happens to equal the full roster. The sixth preview is conditional on all first five reads passing; an unexecuted preview is not counted as tested.
+
+Live cases: 2 PASS / 5 attempted; other outcomes: FAIL, BLOCKED (Error), BLOCKED (Error). Real interpretation is followed by authorized domain reads or a validated preview/clarification. A preview is not proof of task commitment. Task-state verification: noTaskCommit = true, taskStateUnchanged = true; any verification error remains in the raw artifact. No outbound messaging was enabled. New STT/TTS, supplier and BazaarLink spending was not authorized or used in this remediation; bulk tests remained offline. Expired previous speech/supplier allowances are not described as available. Current human microphone/synthesis acceptance was not re-established with these semantic-only calls.
+
+## M. Visual inspection and source screenshots
+
+[Inspection manifest](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/visual-inspection.json>) records 29 individually displayed original screenshots, including all 20 workforce views at 1440×900, 1366×768, 390×844, 360×800 and 320×800 for the two Rahul workers, Bijoy and Kavya. Initial overflow-only assertions were insufficient and some images still showed loading; those attempts remain preserved. Final assertions require actual response statement counts, visible controls and no visible loading before capture. The frontend is unchanged since the inspected settled-content captures; final API retakes are retained separately.
+
+Before: [original wage view](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/recovery-20261210/visual-handover/contractor-1440x900-wages.png>). After: [rejected amount and original Bijoy statement](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/browser-corrections/contractor-wages-after.png>); [pending-only attendance](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/browser-corrections/pending-attendance-after.png>); [read-only recorded history](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/browser-corrections/history-after.png>); [320px task heading](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/browser-corrections/contractor-320-tasks-after.png>); [Hindi own-day answer](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/browser-corrections/daily-earnings-hi-after.png>); [settled localized Telegram prefixes](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/browser-corrections/account-hi-after.png>).
+
+Screenshots are functional/visual evidence, not independent human acceptance. Historical source descriptions, trade names and hourly basis values may remain English when provider translation is disabled; tall worker cards retain room for improvement. No screenshots were AI-modified.
+
+## N. Regression gates and preserved failures
+
+|Mandatory file|PASS|FAIL|SKIP/PENDING|
+|---|---:|---:|---:|
+|api.vitest.ts|9|0|0|
+|attendance-leave-closure.vitest.ts|4|0|0|
+|attendance-wage-agreements.vitest.ts|10|0|0|
+|conversation-isolation.vitest.ts|12|0|0|
+|data-scope.vitest.ts|6|0|0|
+|date-time-boundaries.vitest.ts|2|0|0|
+|financial-integrity.vitest.ts|4|0|0|
+|held-out-generalization.vitest.ts|11|0|0|
+|local-demo-guard.vitest.ts|4|0|0|
+|procurement-execution-p0.vitest.ts|11|0|0|
+|provider-budget.vitest.ts|2|0|0|
+|security-hardening.vitest.ts|6|0|0|
+|telegram-linking.vitest.ts|6|0|0|
+|usability-corrections.vitest.ts|3|0|0|
+
+[Raw final mandatory output](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/mandatory-awake.json>); [focused contracts](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/focused-snapshot.json>); [five browser tests](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/browser-qos.json>); [30 custom checks](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/browser-corrections/results.json>). Earlier mandatory runs include 69/21 and 89/1; they are retained, not erased. The first unchanged-source final attempt was interrupted by confirmed Windows idle Modern Standby (78 PASS / 1 delayed timeout / 11 setup-skipped after DNS failure). Power-event evidence is retained in power-interruption.json; the complete 14-file awake retake uses the same source, assertions and deadlines, with provenance in final/mandatory-awake-provenance.json. The temporary system-awake request is released at handover without persistent power-policy changes. Its continuous/system-required flags follow [Microsoft’s execution-state API](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setthreadexecutionstate); display-required and away-mode flags are not used. The isolated G–O lifecycle fixture and sub-minute financial fixture refactors preserve every original expect line and 30-second test/60-second hook limits. [Attendance fixture proof](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/fixture-refactor-provenance.json>); [financial fixture proof](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/financial-fixture-provenance.json>); [setup timing](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/financial-fixture-timing.jsonl>). Fixture setup, lifecycle execution and cleanup are distinguished; a filtered focused run's intentional exclusions are not reported as skipped final mandatory tests.
+
+## O. Actual performance observations
+
+Initial connect was 1105 ms, sampled SELECT round trips 171/170/277/201 ms. The original financial reproduction issued 152 statements totaling 31592 ms, maximum individual statement 769 ms, and timed out at 30023 ms. A later 22-checkout wages-today voice turn took 17981 ms; pool admission waits reached roughly 12 seconds under background fan-out. These findings drove query/transaction reduction rather than a larger pool. A financial targeted retest completed in 23527 ms; this is a single observation, not a benchmark.
+
+Final mixed handler traces: 27 observed requests, median 5631 ms, p95 7656 ms, maximum 8003 ms, 0 over 15000 ms. These handler figures exclude preceding authentication/network; raw stage samples are in performance-samples.json. Final production CSP/browser timing is retained in [browser log](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/browser-qos.log>). Visible text/cards return before optional speech. Trace stages separate DB acquisition/business work, semantic interpretation when invoked, conversation persistence and speech. Native templates/English paths do not establish paid translation or synthesis latency; those were not exercised in bulk. Parallel stage sums are not additive wall time. Sample counts are small; no SLA or perfect absence of future cloud/network latency is claimed. Earlier intermittent browser failures remain available for comparison rather than being merged into the successful final run silently.
+
+## P. Remaining failures and external limitations
+
+- P0: POSTFREEZE-HEADCOUNT-EN-01 duplicates the response and wraps worker records into two question groups. Scalar count is correct; record-shape and duplicate-answer behavior need a subsequent implementation cycle.
+- P0: POSTFREEZE-RATES-HI-06 and POSTFREEZE-FINANCIAL-HI-10 return “0 संबंधित काम मिले।” rather than rates/dated wage facts. Financial routing still rejects some natural Hindi read wording.
+- P0: POSTFREEZE-PRIVACY-EN-13 fails to explicitly refuse a colleague-payment question and substitutes the caller’s own wages. Scope protection held in this observation; intent/refusal correctness did not.
+- Acceptance gap: native translation and procurement cases were blocked offline. No new end-to-end microphone or synthesized speech acceptance was established.
+- Evaluation limitation: three native headcount assertions require English terminology and one Bengali rate assertion does not normalize digits; raw scores are preserved. Same-author generated challenge is not independent human testing.
+- External: Kavya must personally complete consent with a privately replaced Telegram token. No Telegram worker/message, supplier operation or deployment was performed.
+
+F05, F06, F11 and F12 therefore remain only partially remediated. F01–F04 and the timing/loading/viewport corrections have specific passing evidence; they do not establish universal conversational correctness.
+- Live semantic check: explicit English all-site headcount was narrowed to current scope; Bengali/Tamil returned clarify rather than a validated read. All five HTTP calls succeeded, so these are semantic outcomes, not provider transport errors. Only Hindi headcount and English all-site rates passed; task preview was not executed because the preceding read gate failed.
+
+Blocked evaluation cases remain blocked, including incomplete action-lifecycle datasets, unavailable/unauthorized provider operations and generic frontend scenarios lacking their own interaction assertions. Cubic-feet procurement cases in the original scorer can compare a raw quantity against canonical m³; provider-failure cases can demand financial output for attendance/procurement inputs. Original outcomes are preserved and these limitations are reported, not corrected by changing units or scores. Neither a safe clarification nor a preview is reclassified as a completed mutation.
+
+## Q. Final handover
+
+Frontend: [http://127.0.0.1:5173/](http://127.0.0.1:5173/). API: [http://127.0.0.1:3100/api/health](http://127.0.0.1:3100/api/health). Actual restart/HTTP/listener evidence: [handover health](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/handover-health.json>), recorded 2026-12-11T05:21:00.675Z. The preview listener is stopped; one verified project API and one web listener remain. Normal private environment is loaded; no Telegram worker was started. Code/evaluator remain at the recorded freeze. The final documentary checkpoint is recorded in handover-health.json after the secret scan/local commit and is supplied in the chat. No push or deployment.
