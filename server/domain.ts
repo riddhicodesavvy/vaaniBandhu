@@ -106,11 +106,11 @@ export function wageCalculation(row:{rate_paise:number;regular_minutes:number;ov
  const earned=Number(rounded);
  return {earned_paise:earned,balance_paise:earned-row.paid_recorded_paise,currency:'INR',calculation:'Integer paise; '+basis+' saved rate; overtime multiplier in basis points; nearest-paisa rounding'};
 }
-export async function listWages(p:Principal){return transaction(p,async db=>{
+export async function listWages(p:Principal,existingDb?:Db){const read=async(db:Db)=>{
  requireCondition(p.role!=='hospital',403,'WAGES_FORBIDDEN','Facility staff cannot access wage records.');
  requireCondition(Date.now()/1000-p.authTime<600,403,'RECENT_AUTH_REQUIRED','Sign in again to view wages securely.');
  return (await demoListQuery(db,p,'SELECT w.*,s.name site_name FROM vb.wages w JOIN vb.sites s ON s.id=w.site_id AND s.organization_id=w.organization_id WHERE w.organization_id=$1 AND w.site_id=$2 ORDER BY w.period DESC,w.id',[p.organizationId,p.siteId])).rows.map(row=>({...row,...wageCalculation(row)}));
-}).then(data=>visibleDemoData(p,data));}
+};return visibleDemoData(p,await(existingDb?read(existingDb):transaction(p,read)));}
 export async function draftAction(p:Principal,type:ActionType,input:unknown,requestId:string){
  if(input&&typeof input==='object'&&'taskId' in input&&typeof input.taskId==='string'){const resolved=await getTaskAcrossSites(p,input.taskId);p=resolved.principal;}
  if(type==='send_task_message'){

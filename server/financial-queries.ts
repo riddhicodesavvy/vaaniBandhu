@@ -8,7 +8,7 @@ import {wageDisagreement,outstandingWorkersOnly,unsettledWorkers} from './financ
 import { attendanceData } from './attendance-wages.ts';
 import { formatDuration } from '../web/src/services/duration.ts';
 import { periodBounds as wagePeriodBounds } from '../web/src/services/wage-period.ts';
-import type { Principal } from './db.ts';
+import {transaction,type Principal} from './db.ts';
 import { listWages } from './domain.ts';
 import { organizationWorkers } from './sites.ts';
 import { listAllocations } from './leave-wages.ts';
@@ -35,6 +35,15 @@ export function financialPeriod(text: string, zone = 'Asia/Kolkata', now = new D
     return { from: '0000-01-01', to: '9999-12-31' };
 }
 export { periodBounds as wagePeriodBounds } from '../web/src/services/wage-period.ts';
+async function financialSnapshot(p:Principal,allSites:boolean,includeAttendance:boolean){
+ return scopedData(p,allSites,at=>transaction(at,async db=>{
+  // Keep the original readers' role, recent-auth, exclusion and RLS checks.
+  // One site's related financial facts share its existing scoped transaction.
+  const wages=await listWages(at,db),allocations=await listAllocations(at,db);
+  const attendance=includeAttendance?await attendanceData(at,db):{statements:[],overview:[],agreements:[]};
+  return {wages,allocations,...attendance};
+ }));
+}
 
 export async function financialRead(p: Principal, text: string, allSites = false) {
     if(p.role==='hospital')throw new AppError(403,'WAGES_FORBIDDEN','Facility accounts cannot access workforce or financial records.');
@@ -42,7 +51,7 @@ export async function financialRead(p: Principal, text: string, allSites = false
     const zone = p.timezone || 'Asia/Kolkata', today = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     const period = financialPeriod(text, zone), attendance = /attendance|उपस्थिति|हाजिरी|হাজিরা|வருகை/iu.test(text) && !/\b(?:cost|owe|paid|earn|wage|salary|payment)\b/i.test(text), scope = allSites ? 'authorized sites' : p.name, range = period.from === '0000-01-01' ? 'all recorded periods' : period.from + ' to ' + period.to;
     const isTodayQuery = period.from === today && period.to === today;
-    if(p.role==='worker'&&isTodayQuery&&!attendance){const [data,wages]=await Promise.all([scopedRows(p,allSites,async at=>(await attendanceData(at)).statements),scopedRows(p,allSites,listWages)]);return dailyEarnings(p,today,data,wages.filter(w=>{const b=wagePeriodBounds(w.period);return b&&b.from<=today&&b.to>=today;}));}
+    if(p.role==='worker'&&isTodayQuery&&!attendance){const data=await financialSnapshot(p,allSites,true);return dailyEarnings(p,today,data.statements,data.wages.filter(w=>{const b=wagePeriodBounds(w.period);return b&&b.from<=today&&b.to>=today;}));}
     if (attendance) {
         const rows = await scopedRows(p, allSites, async at => (await attendanceData(at)).statements), filtered = rows.filter(r => String(r.work_date).slice(0, 10) >= period.from && String(r.work_date).slice(0, 10) <= period.to);
         if(/verificat|pending|awaiting.*review|सत्यापन|जाँच|যাচাই|சரிபார்ப்ப/iu.test(text)){const pending=filtered.filter(r=>['submitted_for_verification','needs_correction'].includes(r.session_state)&&r.verification!=='supervisor_verified');return {outputLocale:p.locale,text:({en:'Attendance awaiting review',hi:'समीक्षा की प्रतीक्षा में उपस्थिति',bn:'পর্যালোচনার অপেক্ষায় হাজিরা',ta:'மதிப்பாய்வுக்காக காத்திருக்கும் வருகை'}[p.locale])+': '+pending.length+(pending.length?' — '+pending.map(r=>[r.display_name||r.worker_user_id,r.site_name,String(r.work_date).slice(0,10),formatDuration(Number(r.reported_minutes||0),p.locale),r.review_reason||({en:'Awaiting supervisor verification',hi:'पर्यवेक्षक सत्यापन बाकी है',bn:'তত্ত্বাবধায়কের যাচাই বাকি',ta:'மேற்பார்வையாளர் சரிபார்ப்பு நிலுவை'}[p.locale])].join(' · ')).join('; '):''),records:pending};}
@@ -63,10 +72,10 @@ export async function financialRead(p: Principal, text: string, allSites = false
     const catalog=[...new Map(workersList.map(w=>[w.user_id,w])).values()];const matches=p.role==='contractor'?resolveWorkerCandidates(text,catalog,text,text):[];
     if(matches.length>1)return {text:'Which worker? '+matches.map(w=>w.display_name+' · '+w.trade).join('; '),records:[]};
     const namedWorker=matches[0];
-    const wages = await scopedRows(p, allSites, listWages);
+    const snapshot=await financialSnapshot(p,allSites,isTodayQuery),wages=snapshot.wages;
     const workerWages = namedWorker ? wages.filter(r => r.worker_user_id === namedWorker.user_id) : wages;
     const rows = workerWages.filter(r => { const bounds = wagePeriodBounds(r.period); return bounds && bounds.to >= period.from && bounds.from <= period.to; }).filter(r=>!outstandingWorkersOnly(text)||BigInt(r.balance_paise)>0n);
-    const allAllocs = await scopedRows(p, allSites, listAllocations);
+    const allAllocs = snapshot.allocations;
     const workerAllocs = namedWorker ? allAllocs.filter(r => r.worker_user_id === namedWorker.user_id) : allAllocs;
     const allocations = workerAllocs.filter(r => { const bounds = wagePeriodBounds(r.period); return bounds && bounds.to >= period.from && bounds.from <= period.to; });
 
@@ -93,7 +102,7 @@ export async function financialRead(p: Principal, text: string, allSites = false
     }
 
     if (isTodayQuery && !rows.length) {
-        const attData = await scopedData(p,allSites,attendanceData);
+        const attData = snapshot;
         const attRows = attData.statements.filter(r=>String(r.work_date).slice(0,10)===today&&(!namedWorker||r.worker_user_id===namedWorker.user_id));
         const provisional=attRows.filter(r=>['working','on_break','submitted_for_verification'].includes(r.session_state));
         let estimateNote = '';
