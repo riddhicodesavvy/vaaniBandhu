@@ -379,3 +379,19 @@ Normal localhost restored and independently verified: API3100/frontend5173/authe
 - **Mode & Baseline**: Read-only investigation on branch `codex/voice-first-workflow` at `17ceb74` (clean working tree; `update1.md` untouched).
 - **Deliverable**: Created [VAANIBANDHU_ARCHITECTURE_AUDIT.md](file:///C:/Users/riddh/Downloads/College/vaaniBandhu/docs/VAANIBANDHU_ARCHITECTURE_AUDIT.md) covering all 14 required sections: architecture map, 10-capability trace, root-cause taxonomy for `IND-02`–`IND-10`, hybrid LLM + deterministic domain target architecture, canonical operation model, conversation-state design, domain boundaries, testing pyramid, privacy-safe observability, and prioritized remediation roadmap.
 - **Next**: Awaiting user approval before modifying any application source code.
+
+
+## Architectural Reconstruction & Generalization Remediation (Phases 0–5, 11 December 2026)
+
+- **Baseline & Rollback**: Committed Phase 0 audit at `a65075f` (baseline source SHA-256 `881f7a8912a372da7eadb56cc2836fb5f4fdd1f3ff1734bc95203c9121c2e295`, restored `server/procurement-voice.ts` from `17ceb74`).
+- **Phases 1–3 Implemented**:
+  - [server/canonical-plan.ts](file:///C:/Users/riddh/Downloads/College/vaaniBandhu/server/canonical-plan.ts): Versioned `CanonicalOperationPlan` (`1.0`) Zod schema with `subIntents`, `excludedFacets`, `temporal` (`conditional_if_empty`), `thirdPartyScope`, and `corrections`.
+  - [server/canonical-orchestrator.ts](file:///C:/Users/riddh/Downloads/College/vaaniBandhu/server/canonical-orchestrator.ts) & [server/voice.ts](file:///C:/Users/riddh/Downloads/College/vaaniBandhu/server/voice.ts): Unified canonical orchestrator with safe failure path (no regex fallback).
+  - [server/correction-reducer.ts](file:///C:/Users/riddh/Downloads/College/vaaniBandhu/server/correction-reducer.ts): Ordered field-level correction reducer and plural worker resolver.
+  - [server/attendance-adjustments.ts](file:///C:/Users/riddh/Downloads/College/vaaniBandhu/server/attendance-adjustments.ts), [server/financial-queries.ts](file:///C:/Users/riddh/Downloads/College/vaaniBandhu/server/financial-queries.ts), [server/voice-queries.ts](file:///C:/Users/riddh/Downloads/College/vaaniBandhu/server/voice-queries.ts), [web/src/services/wage-period.ts](file:///C:/Users/riddh/Downloads/College/vaaniBandhu/web/src/services/wage-period.ts): Typed domain readers (`financialReadTyped`, `operationalReadTyped`, `attendanceAdjustmentRead`) and generalized `periodBounds`.
+- **Phase 4–5 Verification (Final Source SHA-256 `bcf924a52194dfb61e34c0c050ad9c400495afb2d477f07c429f6e3625976ef7`)**:
+  - `npm run typecheck`, `npm run build` (`5.15s`), `npm run security:scan` (`614` files, `0` findings): **PASS**.
+  - `11/11` offline/isolated Vitest suites (`70/70` tests, `0` skipped): **PASS** (including `tests/canonical-architecture.vitest.ts` `12/12` with `VB_TRACE_REQUESTS=true` privacy-safe logs).
+  - `tests/browser/security-access-control.spec.ts`: **1/1 PASS**.
+  - Split leakage audit (`scripts/eval/audit-split-leakage.mjs`): `84` cross-split duplicates quantified, `161` grouped splits written to `artifacts/eval/grouped_splits.json`.
+  - **0 live paid provider calls** executed. Verdict: **YELLOW**.

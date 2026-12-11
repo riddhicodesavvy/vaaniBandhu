@@ -5,9 +5,12 @@ import type { Principal } from './db.ts';
 import * as domain from './domain.ts';
 import { listLeave } from './leave-wages.ts';
 import { p1Data, recommendWorkers } from './p1-operations.ts';
+import { workforceData } from './workforce-p1.ts';
 import { attendanceData } from './attendance-wages.ts';
 import { resolveWorkerCandidates } from './worker-resolution.ts';
 import { resolveSchedule } from './voice-schedule.ts';
+import { resolvePluralWorkers } from './correction-reducer.ts';
+import { attendanceAdjustmentRead } from './attendance-adjustments.ts';
 
 // High-confidence reads run against authorized services, never conversation
 // history. Unrecognized paraphrases still use the constrained read tools.
@@ -154,4 +157,130 @@ export async function operationalRead(p: Principal, text: string, selectedTaskId
   const rows = taskQueryFilter(tasks, text, p.timezone || 'Asia/Kolkata');
   const today = /today|आज|আজ|இன்ற/iu.test(text), overdue = today ? tasks.filter(t => !t.cancelled && Date.parse(t.scheduled_end) < Date.now() && t.assignments.some((a: any) => !['completed', 'cancelled', 'submitted'].includes(a.state))) : [];
   return taskReadAnswer(p, rows, overdue, today);
+}
+
+export interface OperationalQueryInput {
+  operation: 'workforce_count' | 'attendance_current' | 'attendance_adjustments' | 'task_query' | 'availability' | 'site_overview' | 'clarifications_inbox';
+  allSites?: boolean;
+  workerRefs?: string[];
+  pluralGroupRef?: string | null;
+  siteRefs?: string[];
+  trade?: string | null;
+  temporalKind?: 'today' | 'yesterday' | 'historical' | 'range' | 'future' | 'relative' | 'conditional_if_empty' | 'all';
+  includeOverdueWhenTodayEmpty?: boolean;
+  unfinishedOnly?: boolean;
+  taskId?: string;
+}
+
+export async function operationalReadTyped(p: Principal, query: OperationalQueryInput) {
+  const sites = p.role !== 'hospital' ? await authorizedSites(p) : [];
+  const explicit = query.siteRefs?.length ? matchSites(query.siteRefs.join(' '), sites) : [];
+  if (explicit.length === 1) p = await principalAtSite(p, explicit[0].id);
+  const useAll = (query.allSites ?? false) && explicit.length !== 1;
+  const zone = p.timezone || 'Asia/Kolkata';
+
+  if (query.operation === 'attendance_adjustments') {
+    return attendanceAdjustmentRead(p, { allSites: useAll });
+  }
+
+  if (query.operation === 'workforce_count' && p.role === 'contractor') {
+    const catalog = await organizationWorkers(p);
+    const unique = new Map<string, { display_name: string; trade: string; sites: string[] }>();
+    for (const w of catalog) {
+      const cur = unique.get(w.user_id) || { display_name: w.display_name, trade: w.trade, sites: [] as string[] };
+      if (w.site_name && !cur.sites.includes(w.site_name)) cur.sites.push(w.site_name);
+      unique.set(w.user_id, cur);
+    }
+    const trade = query.trade?.toLowerCase();
+    const list = [...unique.values()].filter(w => !trade || w.trade.toLowerCase().includes(trade));
+    const label = trade ? `${trade}(s)` : 'unique worker(s)';
+    return { records: list, text: `You have ${list.length} ${label}: ${list.map(w => `${w.display_name} (${w.trade} · ${w.sites.join(', ')})`).join('; ')}.` };
+  }
+
+  if (query.operation === 'attendance_current') {
+    const data = await scopedData(p, useAll, workforceData) as any;
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const todayRows = (data.statements || data.attendance || []).filter((a: any) => String(a.work_date).slice(0, 10) === today);
+
+    if (p.role === 'contractor' && (query.pluralGroupRef || (query.workerRefs && query.workerRefs.length > 0))) {
+      const catalog = await organizationWorkers(p);
+      const uniqueCatalog = [...new Map(catalog.map(w => [w.user_id, w])).values()];
+      const candidates = query.pluralGroupRef
+        ? resolvePluralWorkers(query.pluralGroupRef, uniqueCatalog)
+        : resolvePluralWorkers(query.workerRefs!.join(' '), uniqueCatalog);
+      if (candidates.length > 0) {
+        const lines = candidates.map(c => {
+          const row = todayRows.find((a: any) => a.worker_user_id === c.user_id);
+          const status = row
+            ? row.session_state === 'working'
+              ? 'currently working (app clock-in recorded)'
+              : row.session_state === 'on_break'
+                ? 'currently on a break'
+                : `recorded (${row.session_state.replaceAll('_', ' ')})`
+            : 'no active clock-in recorded today';
+          return `${c.display_name} (${c.trade}): ${status}`;
+        });
+        return {
+          records: todayRows.filter((a: any) => candidates.some(c => c.user_id === a.worker_user_id)),
+          text: `${candidates.length} matching worker(s): ${lines.join('; ')}. Recorded clock-ins reflect app timestamps, not physical presence verification.`,
+        };
+      }
+    }
+
+    const working = todayRows.filter((a: any) => a.session_state === 'working');
+    const onBreak = todayRows.filter((a: any) => a.session_state === 'on_break');
+    if (!todayRows.length) return { records: [], text: 'No workers have recorded attendance today yet. Recorded clock-ins reflect app timestamps, not physical presence verification.' };
+    return {
+      records: todayRows,
+      text: `${todayRows.length} worker(s) recorded today: ${working.length} working, ${onBreak.length} on break. Recorded clock-ins reflect app timestamps, not physical presence verification.`,
+    };
+  }
+
+  if (query.operation === 'site_overview' && p.role === 'contractor') {
+    const targetSites = explicit.length === 1 ? [explicit[0]] : sites;
+    const catalog = await organizationWorkers(p);
+    const allTasks = useAll ? (await Promise.all(targetSites.map(s => domain.listTasks({ ...p, siteId: s.id, name: s.name, timezone: s.timezone })))).flat() : await domain.listTasks(p);
+    const allQs = await scopedRows(p, useAll, domain.listClarifications);
+    const openTasks = allTasks.filter(t => !t.cancelled && t.assignments.some((a: any) => !['completed', 'cancelled'].includes(a.state)));
+    const overdue = openTasks.filter(t => Date.parse(t.scheduled_end) < Date.now());
+    const openQs = allQs.filter((q: any) => q.state === 'open');
+    const uniqueWorkers = new Set(catalog.filter(w => targetSites.some(s => s.id === w.site_id)).map(w => w.user_id));
+    const scopeLabel = explicit.length === 1 ? explicit[0].name : `all ${targetSites.length} authorized sites (${targetSites.map(s => s.name).join(', ')})`;
+    return { records: openTasks.slice(0, 6), text: `Summary for ${scopeLabel}: ${uniqueWorkers.size} unique worker(s), ${openTasks.length} active task(s) (${overdue.length} overdue), and ${openQs.length} unanswered worker question(s).` };
+  }
+
+  if (query.operation === 'clarifications_inbox' && p.role === 'contractor') {
+    const qs = await scopedRows(p, useAll, domain.listClarifications);
+    const open = qs.filter((q: any) => q.state === 'open');
+    if (!qs.length) return { records: [], text: 'No unanswered worker questions for this site.' };
+    return { records: qs, text: `${open.length} unanswered and ${qs.length - open.length} answered worker question(s): ` + qs.slice(0, 5).map((q: any) => `${q.requester_name || 'Worker'}: "${q.question}" (${q.state})`).join(' | ') };
+  }
+
+  // task_query (supports IND-07 conditional today + unfinished historical overdue tasks)
+  let tasks = query.taskId
+    ? [await domain.getTask(p, query.taskId)]
+    : useAll && p.role !== 'hospital'
+      ? (await Promise.all(sites.map(s => domain.listTasks({ ...p, siteId: s.id, name: s.name, timezone: s.timezone })))).flat()
+      : await domain.listTasks(p);
+  tasks = tasks.filter(t => !t.cancelled);
+  const active = (a: any) => !['completed', 'cancelled'].includes(a.state);
+  const todayDay = new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date());
+  const dayOf = (v: string | Date) => new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date(v));
+
+  if (query.unfinishedOnly || query.temporalKind === 'conditional_if_empty' || query.includeOverdueWhenTodayEmpty) {
+    const todayRows = tasks.filter(t => t.assignments.some(active) && dayOf(t.scheduled_start) <= todayDay && dayOf(t.scheduled_end) >= todayDay);
+    const overdue = tasks.filter(t => Date.parse(t.scheduled_end) < Date.now() && t.assignments.some((a: any) => !['completed', 'cancelled', 'submitted'].includes(a.state)));
+    if (todayRows.length === 0 && overdue.length > 0) {
+      return taskReadAnswer(p, [], overdue, true);
+    }
+    return taskReadAnswer(p, todayRows, overdue, query.temporalKind === 'today' || query.temporalKind === 'conditional_if_empty');
+  }
+
+  if (query.temporalKind === 'today') {
+    const todayRows = tasks.filter(t => t.assignments.some(active) && dayOf(t.scheduled_start) <= todayDay && dayOf(t.scheduled_end) >= todayDay);
+    const overdue = tasks.filter(t => Date.parse(t.scheduled_end) < Date.now() && t.assignments.some((a: any) => !['completed', 'cancelled', 'submitted'].includes(a.state)));
+    return taskReadAnswer(p, todayRows, overdue, true);
+  }
+
+  return taskReadAnswer(p, tasks, [], false);
 }

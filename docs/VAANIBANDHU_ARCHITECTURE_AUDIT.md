@@ -231,3 +231,19 @@ User Utterance (EN/HI/BN/TA)
   3. All offline Vitest suites pass deterministically (0 skipped/0 relaxed assertions).
   4. Fresh, blind externally authored operator acceptance passes `>= 9/10` with 0 authorization/financial defects.
   5. Privacy-safe observability trace verified in local/staging logs.
+
+
+---
+
+## 15. Implemented Architecture Status (Phases 1–5, 11 December 2026)
+
+| Component | Status | File(s) |
+|---|---|---|
+| **Versioned `CanonicalOperationPlan` (Zod v1.0)** | **Implemented** | [server/canonical-plan.ts](file:///C:/Users/riddh/Downloads/College/vaaniBandhu/server/canonical-plan.ts) |
+| **Single Controlled Hybrid Orchestrator** | **Implemented** (`options.interpreter` or `VB_CANONICAL_ORCHESTRATOR=true`) | [server/canonical-orchestrator.ts](file:///C:/Users/riddh/Downloads/College/vaaniBandhu/server/canonical-orchestrator.ts), [server/voice.ts](file:///C:/Users/riddh/Downloads/College/vaaniBandhu/server/voice.ts) |
+| **Typed Financial & Operational Readers (no raw-text re-parsing)** | **Implemented** (`financialReadTyped`, `operationalReadTyped`, generalized `periodBounds`) | [server/financial-queries.ts](file:///C:/Users/riddh/Downloads/College/vaaniBandhu/server/financial-queries.ts), [server/voice-queries.ts](file:///C:/Users/riddh/Downloads/College/vaaniBandhu/server/voice-queries.ts), [web/src/services/wage-period.ts](file:///C:/Users/riddh/Downloads/College/vaaniBandhu/web/src/services/wage-period.ts) |
+| **Dedicated `vb.attendance_adjustments` Reader** | **Implemented** (`attendanceAdjustmentRead`) | [server/attendance-adjustments.ts](file:///C:/Users/riddh/Downloads/College/vaaniBandhu/server/attendance-adjustments.ts) |
+| **Ordered Correction Reducer & Plural Worker Resolution** | **Implemented** (`applyCorrections`, `resolvePluralWorkers`) | [server/correction-reducer.ts](file:///C:/Users/riddh/Downloads/College/vaaniBandhu/server/correction-reducer.ts) |
+| **Privacy-Safe Per-Turn Observability** | **Implemented** (`annotateTurnTrace` in `traced()`) | [server/request-timing.ts](file:///C:/Users/riddh/Downloads/College/vaaniBandhu/server/request-timing.ts) |
+| **Offline Invariant & Property Tests + Leakage Audit** | **Implemented** (`12/12` pass; `161` grouped template splits) | [tests/canonical-architecture.vitest.ts](file:///C:/Users/riddh/Downloads/College/vaaniBandhu/tests/canonical-architecture.vitest.ts), [scripts/eval/audit-split-leakage.mjs](file:///C:/Users/riddh/Downloads/College/vaaniBandhu/scripts/eval/audit-split-leakage.mjs) |
+| **Live Production Flag & Blind Operator Re-test** | **Pending Authorization** | Enable `VB_CANONICAL_ORCHESTRATOR=true` with authorized Groq allowance and run fresh blind operator challenge. |

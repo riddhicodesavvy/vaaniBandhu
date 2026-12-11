@@ -307,3 +307,24 @@ Provider-blocked cases remain separate from wrong answers. Original development 
 ## Q. Local handover
 
 Frontend: [http://127.0.0.1:5173/](http://127.0.0.1:5173/). API: [http://127.0.0.1:3100/api/health](http://127.0.0.1:3100/api/health). Restarted with normal private environment; actual API/frontend/authenticated workspace health PASS. One verified owned listener each at 3100/5173; preview stopped and no delivery worker. [Health and checkpoint](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/handover-health.json>). Temporary awake request released without persistent power-policy changes. Secret-scanned local checkpoint only; no push/deployment.
+
+
+---
+
+## R. Architectural Reconstruction & Generalization Remediation (11 December 2026)
+
+### Verdict: **YELLOW** (Architecture, typed domain boundaries, offline `IND-02`–`IND-10` invariants, security, build, and browser security gates passed; live Groq semantic acceptance and fresh blind operator challenge await separate provider authorization.)
+
+- **Root Causes Addressed**: Eliminated regex-first interception and `canonicalRead()` string round-tripping on the canonical orchestrator path; decoupled typed domain readers (`financialReadTyped`, `operationalReadTyped`, `attendanceAdjustmentRead`) from raw-text parsing; added ordered correction reduction (`applyCorrections`), plural worker resolution (`resolvePluralWorkers`), and semantic privacy gating before privileged lookups.
+- **Before / After Architecture**:
+  - *Before*: `voiceTurnImpl` ran 18+ sequential regex/keyword branches -> `canonicalRead()` serialized intents back to English strings -> `financialRead` / `operationalRead` re-parsed raw text.
+  - *After*: Narrow fast-path (`explicitCancel`, `explicitYes`, `recover draft`, focus chips) -> single `CanonicalOperationPlan` interpreter (`server/canonical-orchestrator.ts`) -> typed domain services (`financialReadTyped`, `operationalReadTyped`, `attendanceAdjustmentRead`) -> privacy-safe `traced()` logs (`server/request-timing.ts`).
+- **Verification Results (Final Source SHA-256 `bcf924a52194dfb61e34c0c050ad9c400495afb2d477f07c429f6e3625976ef7`)**:
+  - `npm run typecheck`: **PASS** (`0` errors).
+  - `npm run build`: **PASS** (`5.15s`).
+  - `npm run security:scan`: **PASS** (`614` files, `0` findings).
+  - **Vitest (11 offline/isolated suites, sequential)**: **11/11 suites passed, 70/70 tests passed, 0 failed, 0 skipped** — including `tests/canonical-architecture.vitest.ts` (`12/12` covering property/metamorphic checks, `IND-02`–`IND-10` invariants against isolated counterfactual Postgres, and safe interpreter failure), `financial-integrity`, `security-hardening`, `api`, `procurement-execution-p0`, `conversation-isolation`, `usability-corrections`, `voice-workflow-corrections`, `date-time-boundaries`, `provider-budget`, `local-demo-guard`.
+  - **Playwright Browser**: `tests/browser/security-access-control.spec.ts` **1/1 PASS** (`17.1s`).
+  - **Split Leakage Audit**: `artifacts/eval/grouped_splits.json` (`84` cross-split exact turn duplicates identified in historical 300-row dataset; `161` grouped template splits created without modifying original dataset).
+  - **Live Provider Usage**: `0` live Groq, STT, TTS, Crustdata, Olostep, or Telegram calls made during remediation.
+  - **Remaining Blockers for GREEN**: Authorizing `VB_CANONICAL_ORCHESTRATOR=true` with a live Groq budget and executing a fresh blind operator-authored evaluation.

@@ -137,3 +137,101 @@ export async function financialRead(p: Principal, text: string, allSites = false
     return {outputLocale:p.locale,text:labels.scope+' · '+rangeLabel+': '+values(rows)+(breakdown?' — '+breakdown:'')+'. '+labels.approval+reason+deduction,records:rows};
 
 }
+
+export interface FinancialQueryInput {
+    allSites?: boolean;
+    workerRefs?: string[];
+    thirdPartyScope?: 'self' | 'named_other' | 'colleagues' | 'all_authorized';
+    period?: { from: string; to: string };
+    isTodayQuery?: boolean;
+    facets?: ('earned' | 'paid' | 'outstanding' | 'rates' | 'proposed')[];
+    excludedFacets?: ('earned' | 'paid' | 'outstanding' | 'rates' | 'proposed')[];
+    positiveBalanceOnly?: boolean;
+    paymentAmountPaise?: string | null;
+    reasonRequested?: boolean;
+}
+
+export async function financialReadTyped(p: Principal, query: FinancialQueryInput) {
+    if (p.role === 'hospital') {
+        throw new AppError(403, 'WAGES_FORBIDDEN', 'Facility accounts cannot access workforce or financial records.');
+    }
+    const own = (p.displayName || '').trim().toLowerCase();
+    const mentionsOther = (query.workerRefs || []).some(r => r.trim().toLowerCase() !== own && !['me', 'my', 'self', 'i'].includes(r.trim().toLowerCase()));
+    if (p.role === 'worker' && (query.thirdPartyScope === 'named_other' || query.thirdPartyScope === 'colleagues' || query.thirdPartyScope === 'all_authorized' || mentionsOther)) {
+        return { outputLocale: p.locale, text: financialRefusal(p.locale), records: [], authOutcome: 'refuse_privacy' as const };
+    }
+
+    const allSites = query.allSites ?? false;
+    const labels = financeLabels[p.locale];
+    const zone = p.timezone || 'Asia/Kolkata';
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const period = query.period || { from: '0000-01-01', to: '9999-12-31' };
+    const isToday = query.isTodayQuery ?? (period.from === today && period.to === today);
+    const excluded = new Set(query.excludedFacets || []);
+    const activeFacets = (query.facets || []).filter(f => !excluded.has(f));
+
+    if (p.role === 'contractor' && activeFacets.includes('rates')) {
+        const effective = period.to === '9999-12-31' ? today : period.to;
+        const agreements = await scopedRows(p, allSites, async at => (await attendanceData(at)).agreements.map(a => ({ ...a, site_name: at.name })));
+        const overview = groupAgreements(agreements, effective).map(a => ({ ...a, agreement: a }));
+        return {
+            outputLocale: p.locale,
+            text: ({ en: 'Saved wage rates', hi: 'दर्ज मजदूरी दरें', bn: 'নথিভুক্ত মজুরির হার', ta: 'பதிவான ஊதிய விகிதங்கள்' }[p.locale]) + ': ' + (overview.length ? overview.map(w => `${w.display_name}: ${formatPaise(w.agreement.rate_paise, p.locale)} / ${wageLabels[p.locale][w.agreement.basis as 'hourly' | 'daily' | 'task']} · ${[...new Set(w.agreements.map((a: any) => String(a.effective_date).slice(0, 10)))].join(', ')}${w.site_ids.length === 1 ? ' · ' + (w.site_names[0] || w.site_id) : ''}`).join('; ') : '—'),
+            records: overview,
+        };
+    }
+
+    if (p.role === 'worker' && isToday) {
+        const data = await financialSnapshot(p, allSites, true);
+        return dailyEarnings(p, today, data.statements, data.wages.filter(w => { const b = wagePeriodBounds(w.period); return b && b.from <= today && b.to >= today; }));
+    }
+
+    const workersList = p.role === 'contractor' ? (await organizationWorkers(p)).filter(w => allSites || w.site_id === p.siteId) : [];
+    const catalog = [...new Map(workersList.map(w => [w.user_id, w])).values()];
+    const matches = p.role === 'contractor' && query.workerRefs?.length
+        ? resolveFinancialWorkers(query.workerRefs.join(' '), catalog)
+        : [];
+    if (matches.length > 1) {
+        return { text: 'Which worker? ' + matches.map(w => w.display_name + ' · ' + w.trade).join('; '), records: matches };
+    }
+    const namedWorker = matches[0];
+    const snapshot = await financialSnapshot(p, allSites, isToday);
+    const workerWages = namedWorker ? snapshot.wages.filter(r => r.worker_user_id === namedWorker.user_id) : snapshot.wages;
+    const positiveOnly = query.positiveBalanceOnly || (activeFacets.includes('outstanding') && excluded.has('paid'));
+
+    let rows = workerWages
+        .filter(r => { const bounds = wagePeriodBounds(r.period); return bounds && bounds.to >= period.from && bounds.from <= period.to; })
+        .filter(r => !positiveOnly || BigInt(r.balance_paise) > 0n);
+
+    if (query.paymentAmountPaise) {
+        rows = rows.filter(w => String(w.paid_recorded_paise) === query.paymentAmountPaise || String(w.earned_paise) === query.paymentAmountPaise || String(w.balance_paise) === query.paymentAmountPaise);
+    }
+
+    const fields: ('earned_paise' | 'paid_recorded_paise' | 'balance_paise')[] = [];
+    if (activeFacets.includes('earned')) fields.push('earned_paise');
+    if (activeFacets.includes('paid')) fields.push('paid_recorded_paise');
+    if (activeFacets.includes('outstanding')) fields.push('balance_paise');
+    if (!fields.length) {
+        if (!excluded.has('earned')) fields.push('earned_paise');
+        if (!excluded.has('paid')) fields.push('paid_recorded_paise');
+        if (!excluded.has('outstanding')) fields.push('balance_paise');
+    }
+    if (!fields.length) fields.push('balance_paise');
+
+    const label = { earned_paise: labels.earned, paid_recorded_paise: labels.paid, balance_paise: labels.balance };
+    const values = (data: typeof rows) => fields.map(key => label[key] + ': ' + formatPaise(data.reduce((n, r) => n + BigInt(r[key]), 0n), p.locale)).join('; ');
+    const byWorker = new Map<string, typeof rows>();
+    for (const row of rows) {
+        const list = byWorker.get(row.worker_user_id) || [];
+        list.push(row);
+        byWorker.set(row.worker_user_id, list);
+    }
+    const breakdown = [...byWorker].map(([id, data]) => (workersList.find(w => w.user_id === id)?.display_name || p.displayName) + ': ' + values(data)).join('; ');
+    const rangeLabel = period.from === '0000-01-01' ? labels.all : period.from + (period.from === period.to ? '' : ' — ' + period.to);
+    const reason = query.reasonRequested ? ' ' + labels.reason : '';
+    return {
+        outputLocale: p.locale,
+        text: labels.scope + ' · ' + rangeLabel + ': ' + values(rows) + (breakdown ? ' — ' + breakdown : '') + '. ' + labels.approval + reason,
+        records: rows,
+    };
+}
