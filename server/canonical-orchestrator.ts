@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { env } from './config.ts';
 import { AppError, requireCondition } from './errors.ts';
-import { reserveProvider } from './provider-budget.ts';
+import { reserveInterpretation } from './interpretation-budget.ts';
 import type { Principal } from './db.ts';
 import type { Locale } from './media.ts';
 import * as domain from './domain.ts';
@@ -34,8 +34,7 @@ export async function groqCanonicalInterpreter(
   text: string,
   context: Parameters<CanonicalInterpreter>[1],
 ): Promise<CanonicalOperationPlan> {
-  requireCondition(env.GROQ_API_KEY, 503, 'ASSISTANT_UNAVAILABLE', 'The voice assistant is unavailable. Use the manual controls.');
-  await reserveProvider('groq_chat', 1000);
+  await reserveInterpretation();
   let response: Response;
   try {
     response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
@@ -45,7 +44,7 @@ export async function groqCanonicalInterpreter(
       body: JSON.stringify({
         model: env.GROQ_LLM_MODEL || 'openai/gpt-oss-20b',
         temperature: 0,
-        max_completion_tokens: 1000,
+        max_completion_tokens: 600,
         messages: [
           {
             role: 'system',
@@ -113,9 +112,21 @@ export async function executeCanonicalPlan(
   authOutcome: string;
   domainOperation: string;
 }> {
+  plan=validateCanonicalPlan(plan);
+  const clarify=(question?:string)=>({replyText:question||({en:'Please clarify the missing operation, person or site. Nothing has changed.',hi:'काम, व्यक्ति या साइट की अधूरी जानकारी स्पष्ट करें। कोई बदलाव नहीं हुआ।',bn:'কাজ, ব্যক্তি বা কর্মস্থলের অসম্পূর্ণ তথ্য স্পষ্ট করুন। কিছু বদলায়নি।',ta:'செயல், நபர் அல்லது தளத்தின் விடுபட்ட தகவலைத் தெளிவாக்குங்கள். மாற்றம் இல்லை.'}[origin.locale]),outputLocale:origin.locale,records:[],authOutcome:'needs_clarification',domainOperation:'clarify'});
+  if(plan.mode==='clarify'||plan.missingParams.length||plan.confidence<0.5)return clarify(plan.clarificationQuestion||undefined);
+  if(plan.mode==='refuse')return {replyText:financialRefusal(origin.locale),outputLocale:origin.locale,records:[],authOutcome:'refuse_privacy',domainOperation:'refuse'};
+  const operations=[{intent:plan.primaryIntent,entities:plan.entities},...plan.subIntents];
+  if(origin.role==='worker'&&operations.some(op=>op.intent==='financial_query'&&(op.entities.thirdPartyScope!=='self'||op.entities.workerRefs.some(ref=>![(origin.displayName||'').trim().toLocaleLowerCase(),'self','me','my','i'].includes(ref.trim().toLocaleLowerCase())))))return {replyText:financialRefusal(origin.locale),outputLocale:origin.locale,records:[],authOutcome:'refuse_privacy',domainOperation:'financial_query'};
+  if(origin.role==='hospital'&&operations.some(op=>!['hospital_handover','safety_incident','clarify','out_of_scope'].includes(op.intent)))return {replyText:({en:'This account cannot access workforce or wage records.',hi:'इस खाते को कर्मचारियों या वेतन के रिकॉर्ड देखने की अनुमति नहीं है।',bn:'এই অ্যাকাউন্ট কর্মী বা মজুরির নথি দেখতে পারে না।',ta:'இந்தக் கணக்கிற்கு தொழிலாளர் அல்லது ஊதியப் பதிவுகளை அணுக அனுமதி இல்லை.'}[origin.locale]),outputLocale:origin.locale,records:[],authOutcome:'refuse_privacy',domainOperation:'refuse'};
   let p = origin;
   const zone = p.timezone || 'Asia/Kolkata';
-  const useAll = allSites || plan.scope === 'all_authorized';
+  let useAll = allSites || plan.scope === 'all_authorized';
+  if(plan.entities.siteRefs.length){
+    const sites=await authorizedSites(origin),matched=plan.entities.siteRefs.map(ref=>matchSites(ref,sites));
+    if(matched.some(rows=>rows.length!==1)||new Set(matched.map(rows=>rows[0].id)).size!==1)return clarify();
+    p=await principalAtSite(origin,matched[0][0].id);useAll=false;
+  }
 
   // Semantic privacy gate before any privileged data retrieval
   if (

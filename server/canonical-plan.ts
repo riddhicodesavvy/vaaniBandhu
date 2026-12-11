@@ -22,14 +22,20 @@ export const canonicalIntentEnum = z.enum([
 ]);
 
 export type CanonicalIntent = z.infer<typeof canonicalIntentEnum>;
+export const canonicalReadIntents=new Set<CanonicalIntent>(['financial_query','attendance_query','attendance_adjustment_query','task_query','leave_status','workforce_query','availability_query']);
+export const canonicalWriteIntents=new Set<CanonicalIntent>(['task_create','task_revise','task_cancel','task_message','leave_apply','procurement_request','procurement_research','safety_incident','hospital_handover']);
+const calendarDate=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value=>{const date=new Date(value+'T12:00:00Z');return Number.isFinite(+date)&&date.toISOString().slice(0,10)===value;},'Use an actual ISO calendar date');
 
 export const temporalSpecSchema = z.object({
   kind: z.enum(['today', 'yesterday', 'historical', 'range', 'future', 'relative', 'conditional_if_empty', 'all']).default('all'),
-  from: z.string().max(40).nullable().optional(),
-  to: z.string().max(40).nullable().optional(),
+  from: calendarDate.nullable().optional(),
+  to: calendarDate.nullable().optional(),
   rawExpression: z.string().max(160).nullable().optional(),
   includeOverdueWhenTodayEmpty: z.boolean().default(false),
-}).strict();
+}).strict().superRefine((value,ctx)=>{
+ if(value.from&&value.to&&value.to<value.from)ctx.addIssue({code:'custom',path:['to'],message:'End date precedes start date'});
+ if(value.kind==='range'&&(!value.from||!value.to))ctx.addIssue({code:'custom',message:'A range requires both calendar dates'});
+});
 
 export const entityRefsSchema = z.object({
   workerRefs: z.array(z.string().max(160)).max(10).default([]),
@@ -50,13 +56,16 @@ export const entityRefsSchema = z.object({
   paymentAmountPaise: z.number().int().nonnegative().nullable().optional(),
 }).strict();
 
+const correctionValues={material:z.string().min(1).max(80),quantity:z.number().positive().finite(),unit:z.string().min(1).max(40),location:z.string().min(1).max(200),deliveryWindow:z.enum(['morning','afternoon','evening','']),requiredDate:calendarDate,specification:z.string().max(1000),notes:z.string().max(2000),startsAt:z.iso.datetime({offset:true}),endsAt:z.iso.datetime({offset:true}),reason:z.string().min(1).max(1000),scope:z.enum(['site','organization']),durationKind:z.enum(['full_day','partial_day'])};
 export const correctionPatchSchema = z.object({
-  field: z.string().min(1).max(60),
+  field: z.enum(Object.keys(correctionValues) as [keyof typeof correctionValues,...(keyof typeof correctionValues)[]]),
   previousValue: z.unknown().optional(),
   newValue: z.unknown().optional(),
   mode: z.enum(['replace', 'remove']).default('replace'),
   sequence: z.number().int().nonnegative(),
-}).strict();
+}).strict().superRefine((value,ctx)=>{
+ if(value.mode==='replace'&&!correctionValues[value.field].safeParse(value.newValue).success)ctx.addIssue({code:'custom',path:['newValue'],message:'Correction value does not match its field'});
+});
 
 export const subIntentSchema = z.object({
   intent: canonicalIntentEnum,
@@ -96,7 +105,13 @@ export const canonicalOperationPlanSchema = z.object({
   requiresConfirmation: z.boolean().default(false),
   clarificationQuestion: z.string().max(800).nullable().optional(),
   confidence: z.number().min(0).max(1).default(0.9),
-}).strict();
+}).strict().superRefine((plan,ctx)=>{
+ if(plan.mode==='read'&&!canonicalReadIntents.has(plan.primaryIntent))ctx.addIssue({code:'custom',path:['mode'],message:'A read requires a read intent'});
+ if(plan.mode==='write'&&!canonicalWriteIntents.has(plan.primaryIntent))ctx.addIssue({code:'custom',path:['mode'],message:'A write requires a supported mutation intent'});
+ if(plan.subIntents.some(sub=>!canonicalReadIntents.has(sub.intent)))ctx.addIssue({code:'custom',path:['subIntents'],message:'Compound plans contain read operations only'});
+ if(plan.subIntents.length&&plan.mode==='write')ctx.addIssue({code:'custom',path:['subIntents'],message:'Compound mutations require separate confirmation boundaries'});
+ if(new Set(plan.corrections.map(p=>p.sequence)).size!==plan.corrections.length)ctx.addIssue({code:'custom',path:['corrections'],message:'Correction sequence numbers must be unique'});
+});
 
 export type CanonicalOperationPlan = z.infer<typeof canonicalOperationPlanSchema>;
 export type CorrectionPatch = z.infer<typeof correctionPatchSchema>;

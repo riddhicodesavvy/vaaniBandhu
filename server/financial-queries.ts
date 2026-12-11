@@ -169,11 +169,20 @@ export async function financialReadTyped(p: Principal, query: FinancialQueryInpu
     const isToday = query.isTodayQuery ?? (period.from === today && period.to === today);
     const excluded = new Set(query.excludedFacets || []);
     const activeFacets = (query.facets || []).filter(f => !excluded.has(f));
+    const clarification=()=>({outputLocale:p.locale,text:({en:'Please specify the authorized worker and financial information you want to view.',hi:'अधिकृत कर्मचारी और आवश्यक वित्तीय जानकारी स्पष्ट करें।',bn:'অনুমোদিত কর্মী এবং প্রয়োজনীয় আর্থিক তথ্য স্পষ্ট করুন।',ta:'அனுமதிக்கப்பட்ட தொழிலாளர் மற்றும் தேவையான நிதித் தகவலைத் தெளிவாக்குங்கள்.'}[p.locale]),records:[],authOutcome:'needs_clarification' as const});
+    if(query.facets?.length&&!activeFacets.length||!query.facets?.length&&['earned','paid','outstanding'].every(f=>excluded.has(f as 'earned'|'paid'|'outstanding')))return clarification();
+    let workersList:Awaited<ReturnType<typeof organizationWorkers>>=[];
+    const selectedWorkers=new Set<string>();
+    if(p.role==='contractor'&&query.workerRefs?.length){
+        workersList=(await organizationWorkers(p)).filter(w=>allSites||w.site_id===p.siteId);
+        const catalog=[...new Map(workersList.map(w=>[w.user_id,w])).values()];
+        for(const ref of query.workerRefs){const matches=resolveFinancialWorkers(ref,catalog);if(matches.length!==1)return clarification();selectedWorkers.add(matches[0].user_id);}
+    }
 
     if (p.role === 'contractor' && activeFacets.includes('rates')) {
         const effective = period.to === '9999-12-31' ? today : period.to;
         const agreements = await scopedRows(p, allSites, async at => (await attendanceData(at)).agreements.map(a => ({ ...a, site_name: at.name })));
-        const overview = groupAgreements(agreements, effective).map(a => ({ ...a, agreement: a }));
+        const overview = groupAgreements(agreements.filter(a=>!selectedWorkers.size||selectedWorkers.has(a.worker_user_id)), effective).map(a => ({ ...a, agreement: a }));
         return {
             outputLocale: p.locale,
             text: ({ en: 'Saved wage rates', hi: 'दर्ज मजदूरी दरें', bn: 'নথিভুক্ত মজুরির হার', ta: 'பதிவான ஊதிய விகிதங்கள்' }[p.locale]) + ': ' + (overview.length ? overview.map(w => `${w.display_name}: ${formatPaise(w.agreement.rate_paise, p.locale)} / ${wageLabels[p.locale][w.agreement.basis as 'hourly' | 'daily' | 'task']} · ${[...new Set(w.agreements.map((a: any) => String(a.effective_date).slice(0, 10)))].join(', ')}${w.site_ids.length === 1 ? ' · ' + (w.site_names[0] || w.site_id) : ''}`).join('; ') : '—'),
@@ -186,17 +195,9 @@ export async function financialReadTyped(p: Principal, query: FinancialQueryInpu
         return dailyEarnings(p, today, data.statements, data.wages.filter(w => { const b = wagePeriodBounds(w.period); return b && b.from <= today && b.to >= today; }));
     }
 
-    const workersList = p.role === 'contractor' ? (await organizationWorkers(p)).filter(w => allSites || w.site_id === p.siteId) : [];
-    const catalog = [...new Map(workersList.map(w => [w.user_id, w])).values()];
-    const matches = p.role === 'contractor' && query.workerRefs?.length
-        ? resolveFinancialWorkers(query.workerRefs.join(' '), catalog)
-        : [];
-    if (matches.length > 1) {
-        return { text: 'Which worker? ' + matches.map(w => w.display_name + ' · ' + w.trade).join('; '), records: matches };
-    }
-    const namedWorker = matches[0];
+    if(p.role==='contractor'&&!workersList.length)workersList=(await organizationWorkers(p)).filter(w=>allSites||w.site_id===p.siteId);
     const snapshot = await financialSnapshot(p, allSites, isToday);
-    const workerWages = namedWorker ? snapshot.wages.filter(r => r.worker_user_id === namedWorker.user_id) : snapshot.wages;
+    const workerWages = selectedWorkers.size ? snapshot.wages.filter(r => selectedWorkers.has(r.worker_user_id)) : snapshot.wages;
     const positiveOnly = query.positiveBalanceOnly || (activeFacets.includes('outstanding') && excluded.has('paid'));
 
     let rows = workerWages

@@ -1,4 +1,4 @@
-import type { CorrectionPatch } from './canonical-plan.ts';
+import {correctionPatchSchema,type CorrectionPatch} from './canonical-plan.ts';
 
 /**
  * Applies ordered field-level corrections to a mutable slot bag.
@@ -10,7 +10,7 @@ export function applyCorrections<T extends Record<string, unknown>>(
 ): { slots: T; changedFields: string[] } {
   const next = { ...base } as Record<string, unknown>;
   const changed = new Set<string>();
-  const ordered = [...corrections].sort((a, b) => a.sequence - b.sequence);
+  const ordered = corrections.map(patch=>correctionPatchSchema.parse(patch)).sort((a, b) => a.sequence - b.sequence);
   for (const patch of ordered) {
     if (patch.mode === 'remove') {
       if (patch.field in next) {

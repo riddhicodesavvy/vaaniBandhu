@@ -184,10 +184,10 @@ export async function operationalReadTyped(p: Principal, query: OperationalQuery
   }
 
   if (query.operation === 'workforce_count' && p.role === 'contractor') {
-    const catalog = await organizationWorkers(p);
-    const unique = new Map<string, { display_name: string; trade: string; sites: string[] }>();
+    const catalog = (await organizationWorkers(p)).filter(w=>useAll||w.site_id===p.siteId);
+    const unique = new Map<string, { user_id:string; display_name: string; trade: string; sites: string[] }>();
     for (const w of catalog) {
-      const cur = unique.get(w.user_id) || { display_name: w.display_name, trade: w.trade, sites: [] as string[] };
+      const cur = unique.get(w.user_id) || { user_id:w.user_id,display_name: w.display_name, trade: w.trade, sites: [] as string[] };
       if (w.site_name && !cur.sites.includes(w.site_name)) cur.sites.push(w.site_name);
       unique.set(w.user_id, cur);
     }
