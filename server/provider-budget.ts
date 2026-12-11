@@ -17,12 +17,14 @@ export class ProviderBudgetLedger{
  }
 }
 export async function reserveProvider(provider:BudgetProvider,units:number){
- const id=process.env.VB_PROVIDER_BUDGET_ID;if(!id)return;
+ const id=process.env.VB_PROVIDER_BUDGET_ID;
+ requireCondition(id,503,'PROVIDER_BUDGET_REQUIRED','A separately authorized provider allowance is required.');
  requireCondition(/^[a-f0-9-]{36}$/.test(id),503,'PROVIDER_BUDGET_UNAVAILABLE','The provider budget configuration is invalid.');
  return new ProviderBudgetLedger(path.resolve('artifacts/private-provider-budgets',id+'.json')).reserve(provider,units);
 }
 export async function reserveSupplierProvider(provider:BudgetProvider,units:number){
- const id=process.env.VB_SUPPLIER_BUDGET_ID;if(!id)return;
+ const id=process.env.VB_SUPPLIER_BUDGET_ID;
+ requireCondition(id,503,'PROVIDER_BUDGET_REQUIRED','A separately authorized supplier allowance is required.');
  requireCondition(/^[a-f0-9-]{36}$/.test(id),503,'PROVIDER_BUDGET_UNAVAILABLE','The supplier budget configuration is invalid.');
  return new ProviderBudgetLedger(path.resolve('artifacts/private-provider-budgets',id+'.json')).reserve(provider,units);
 }

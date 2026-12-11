@@ -29,3 +29,7 @@ it('valid typed tool response is accepted with one reserved request',async()=>{
  const fetch=vi.fn(async()=>({ok:true,json:async()=>({choices:[{message:{tool_calls:[tool()]}}]})}));vi.stubGlobal('fetch',fetch);
  await expect(groqCanonicalInterpreter('Read my tasks',context as any)).resolves.toMatchObject(plan);expect(fetch).toHaveBeenCalledTimes(1);expect(fx.reserve).toHaveBeenCalledTimes(1);
 });
+it('provider-side schema rejection is reported as invalid interpretation',async()=>{
+ vi.stubGlobal('fetch',vi.fn(async()=>({ok:false,status:400,json:async()=>({error:{code:'tool_use_failed'}})})));
+ await expect(groqCanonicalInterpreter('Read my tasks',context as any)).rejects.toMatchObject({code:'INVALID_SEMANTIC_RESPONSE',status:422});
+});

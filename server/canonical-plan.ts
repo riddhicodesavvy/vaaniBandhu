@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {actionSchemas,type ActionType} from './contracts.ts';
+
+export type CanonicalAction = {[K in ActionType]:{type:K;payload:Partial<z.input<typeof actionSchemas[K]>>}}[ActionType];
+// Partial typed slots permit clarification. The full domain schema is mandatory
+// before a preview is created; model output is never an authorization decision.
+export const canonicalActionSchema = z.discriminatedUnion('type',Object.entries(actionSchemas).map(([type,schema])=>z.object({type:z.literal(type),payload:z.object(schema.shape).partial().strict()}).strict()) as any) as unknown as z.ZodType<CanonicalAction>;
 
 export const canonicalIntentEnum = z.enum([
   'financial_query',
@@ -19,11 +25,12 @@ export const canonicalIntentEnum = z.enum([
   'availability_query',
   'out_of_scope',
   'clarify',
+  'domain_action',
 ]);
 
 export type CanonicalIntent = z.infer<typeof canonicalIntentEnum>;
 export const canonicalReadIntents=new Set<CanonicalIntent>(['financial_query','attendance_query','attendance_adjustment_query','task_query','leave_status','workforce_query','availability_query']);
-export const canonicalWriteIntents=new Set<CanonicalIntent>(['task_create','task_revise','task_cancel','task_message','leave_apply','procurement_request','procurement_research','safety_incident','hospital_handover']);
+export const canonicalWriteIntents=new Set<CanonicalIntent>(['task_create','task_revise','task_cancel','task_message','leave_apply','procurement_request','procurement_research','safety_incident','hospital_handover','domain_action']);
 const calendarDate=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value=>{const date=new Date(value+'T12:00:00Z');return Number.isFinite(+date)&&date.toISOString().slice(0,10)===value;},'Use an actual ISO calendar date');
 
 export const temporalSpecSchema = z.object({
@@ -105,7 +112,12 @@ export const canonicalOperationPlanSchema = z.object({
   requiresConfirmation: z.boolean().default(false),
   clarificationQuestion: z.string().max(800).nullable().optional(),
   confidence: z.number().min(0).max(1).default(0.9),
+  action: canonicalActionSchema.optional(),
 }).strict().superRefine((plan,ctx)=>{
+ const expectedAction:Record<string,string[]>={task_create:['create_task','create_group_task'],task_revise:['revise_task'],task_cancel:['cancel_task'],task_message:['send_task_message'],leave_apply:['apply_leave'],safety_incident:['report_incident'],hospital_handover:['handover_event','transfer_handover']};
+ if(plan.action&&plan.primaryIntent!=='domain_action'&&!expectedAction[plan.primaryIntent]?.includes(plan.action.type))ctx.addIssue({code:'custom',path:['action'],message:'Action type does not match primary intent'});
+ if(plan.action&&plan.mode!=='write'&&plan.mode!=='clarify')ctx.addIssue({code:'custom',path:['action'],message:'Actions require a write or clarification plan'});
+ if(plan.primaryIntent==='domain_action'&&!plan.action)ctx.addIssue({code:'custom',path:['action'],message:'A domain action requires typed action slots'});
  if(plan.mode==='read'&&!canonicalReadIntents.has(plan.primaryIntent))ctx.addIssue({code:'custom',path:['mode'],message:'A read requires a read intent'});
  if(plan.mode==='write'&&!canonicalWriteIntents.has(plan.primaryIntent))ctx.addIssue({code:'custom',path:['mode'],message:'A write requires a supported mutation intent'});
  if(plan.subIntents.some(sub=>!canonicalReadIntents.has(sub.intent)))ctx.addIssue({code:'custom',path:['subIntents'],message:'Compound plans contain read operations only'});
