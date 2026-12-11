@@ -1,10 +1,12 @@
+import {financialRefusal,groupAgreements,financeLabels} from './financial-response.ts';
 import {calendarLanguage} from './calendar-language.ts';
 import {moneyReferences} from './money-reference.ts';
 import {wageLabels} from '../web/src/services/business-labels.ts';
 import {AppError} from './errors.ts';
 import {resolveWorkerCandidates} from './worker-resolution.ts';
+import {resolveFinancialWorkers} from './financial-worker-resolution.ts';
 import {dailyEarnings} from './daily-earnings.ts';
-import {wageDisagreement,outstandingWorkersOnly,unsettledWorkers} from './financial-intent.ts';
+import {financialConcepts,thirdPartyWages,wageDisagreement,outstandingWorkersOnly,unsettledWorkers} from './financial-intent.ts';
 import { attendanceData } from './attendance-wages.ts';
 import { formatDuration } from '../web/src/services/duration.ts';
 import { periodBounds as wagePeriodBounds } from '../web/src/services/wage-period.ts';
@@ -15,7 +17,7 @@ import { listAllocations } from './leave-wages.ts';
 import { scopedRows,scopedData } from './scoped-read.ts';
 import { formatPaise } from '../web/src/services/money.ts';
 
-export const financialQuestion = (text: string) => !wageDisagreement(text) && (unsettledWorkers(text)||/wages?|earnings?|salary|pay\s+rates?|hourly\s+rates?|attendance|\bowe\b|\bpaid\b|earn(?:ed)?|\bcost\b|proposed\s+(?:wage|allocation|amount)|payment\s+(?:reason|of)|why\s+did\s+i\s+pay|payable|pending\s+dues|remaining\s+balance|\b(?:paisa|paise|taka|sambalam|kooli|mazdoori|beton|kamai|varanum)\b|baki\s+(?:hai|ache)|पैसे|पैसा|बकाया|भुगतान|कमाई|कमाया|खर्च|वेतन|मजदूरी|उपस्थिति|हाजिरी|টাকা|পাওনা|হাজিরা|মজুরি|উপার্জন|பணம்|ஊதிய|வருகை/iu.test(text)) && !/(?:overview|summary|summarize|summarise|what\s+is\s+happening|snapshot)\b/iu.test(text) && !/\b(?:update|change|approve|pay\s+now|set|edit|report|record|verify|mark|clock\s*(?:in|out)|start\s+today|finish\s+today)\b|बदल|बढ़ा|दर्ज|स्वीकृत|অনুমোদন|নথিভুক্ত|பதிவு|அங்கீகரி|dispute|incorrect|विवाद|गलत|ভুল|புகா/iu.test(text);
+export const financialQuestion = (text:string) => {const c=financialConcepts(text);return !c.dispute&&!c.mutation&&(c.finance||unsettledWorkers(text)||/attendance|उपस्थिति|हाजिरी|হাজিরা|வருகை/iu.test(text))&&!/(?:overview|summary|summarize|summarise|what\s+is\s+happening|snapshot)\b/iu.test(text);};
 
 const MONTHS: Record<string, string> = { jan: '01', january: '01', feb: '02', february: '02', mar: '03', march: '03', apr: '04', april: '04', may: '05', jun: '06', june: '06', jul: '07', july: '07', aug: '08', august: '08', sep: '09', september: '09', oct: '10', october: '10', nov: '11', november: '11', dec: '12', december: '12' };
 
@@ -47,7 +49,9 @@ async function financialSnapshot(p:Principal,allSites:boolean,includeAttendance:
 
 export async function financialRead(p: Principal, text: string, allSites = false) {
     if(p.role==='hospital')throw new AppError(403,'WAGES_FORBIDDEN','Facility accounts cannot access workforce or financial records.');
-    text=moneyReferences(text);
+    if(p.role==='worker'&&thirdPartyWages(text,p.displayName))return {outputLocale:p.locale,text:financialRefusal(p.locale),records:[]};
+    text=moneyReferences(text);const concepts=financialConcepts(text);
+    const labels=financeLabels[p.locale];
     const zone = p.timezone || 'Asia/Kolkata', today = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     const period = financialPeriod(text, zone), attendance = /attendance|उपस्थिति|हाजिरी|হাজিরা|வருகை/iu.test(text) && !/\b(?:cost|owe|paid|earn|wage|salary|payment)\b/i.test(text), scope = allSites ? 'authorized sites' : p.name, range = period.from === '0000-01-01' ? 'all recorded periods' : period.from + ' to ' + period.to;
     const isTodayQuery = period.from === today && period.to === today;
@@ -62,14 +66,14 @@ export async function financialRead(p: Principal, text: string, allSites = false
         return { text: `Attendance at ${scope}, ${range}: ${verified.length} verified records (${formatDuration(totalMins, p.locale)} verified), ${self.length} submitted/unverified records.${active ? ' Active working session started at ' + new Intl.DateTimeFormat('en-IN', { timeZone: zone, timeStyle: 'short' }).format(new Date(active.clock_in_at)) + '.' : ''} Self-reported or active time requires supervisor verification.`, records: filtered };
     }
 
-    if(p.role==='contractor'&&/hourly\s+rates?|pay\s+rates?|wage\s+rates?/iu.test(text)){
+    if(p.role==='contractor'&&concepts.rates){
         const effective=period.to==='9999-12-31'?today:period.to;
-        const agreements=await scopedRows(p,allSites,async at=>(await attendanceData(at)).agreements);
-        const seen=new Set<string>();const overview=agreements.filter(a=>String(a.effective_date).slice(0,10)<=effective).filter(a=>{const k=a.worker_user_id+':'+a.site_id;if(seen.has(k))return false;seen.add(k);return true;}).map(a=>({...a,agreement:a}));
-        return {outputLocale:p.locale,text:({en:'Saved wage rates',hi:'दर्ज मजदूरी दरें',bn:'নথিভুক্ত মজুরির হার',ta:'பதிவான ஊதிய விகிதங்கள்'}[p.locale])+': '+(overview.length?overview.map(w=>`${w.display_name}: ${formatPaise(w.agreement.rate_paise,p.locale)} / ${wageLabels[p.locale][w.agreement.basis as 'hourly'|'daily'|'task']} · ${w.agreement.effective_date}`).join('; '):'—'),records:overview};
+        const agreements=await scopedRows(p,allSites,async at=>(await attendanceData(at)).agreements.map(a=>({...a,site_name:at.name})));
+        const overview=groupAgreements(agreements,effective).map(a=>({...a,agreement:a}));
+        return {outputLocale:p.locale,text:({en:'Saved wage rates',hi:'दर्ज मजदूरी दरें',bn:'নথিভুক্ত মজুরির হার',ta:'பதிவான ஊதிய விகிதங்கள்'}[p.locale])+': '+(overview.length?overview.map(w=>`${w.display_name}: ${formatPaise(w.agreement.rate_paise,p.locale)} / ${wageLabels[p.locale][w.agreement.basis as 'hourly'|'daily'|'task']} · ${[...new Set(w.agreements.map((a:any)=>String(a.effective_date).slice(0,10)))].join(', ')}${w.site_ids.length===1?' · '+(w.site_names[0]||w.site_id):''}`).join('; '):'—'),records:overview};
     }
     const workersList=p.role==='contractor'?(await organizationWorkers(p)).filter(w=>allSites||w.site_id===p.siteId):[];
-    const catalog=[...new Map(workersList.map(w=>[w.user_id,w])).values()];const matches=p.role==='contractor'?resolveWorkerCandidates(text,catalog,text,text):[];
+    const catalog=[...new Map(workersList.map(w=>[w.user_id,w])).values()];const matches=p.role==='contractor'?resolveFinancialWorkers(text,catalog):[];
     if(matches.length>1)return {text:'Which worker? '+matches.map(w=>w.display_name+' · '+w.trade).join('; '),records:[]};
     const namedWorker=matches[0];
     const snapshot=await financialSnapshot(p,allSites,isTodayQuery),wages=snapshot.wages;
@@ -93,11 +97,12 @@ export async function financialRead(p: Principal, text: string, allSites = false
     }
 
     // Specific worker + date or specific recorded payment/earned amount explanation
-    if (namedWorker && (period.from !== '0000-01-01' || (mentionedPaise && /paid|pay|payment|earn|owe|balance/i.test(text)))) {
+    if (!concepts.reason && namedWorker && (period.from !== '0000-01-01' || (mentionedPaise && /paid|pay|payment|earn|owe|balance/i.test(text)))) {
         const matched = mentionedPaise ? rows.filter(w => (String(w.paid_recorded_paise) === mentionedPaise || String(w.earned_paise) === mentionedPaise || String(w.balance_paise) === mentionedPaise)) : rows;
         if (matched.length) {
-            const summary = matched.map(w => `${namedWorker.display_name} (${w.period.replace(/\s*·\s*fictional\s+/i, ' · ')}): ${formatDuration(w.regular_minutes, 'en')} regular + ${formatDuration(w.overtime_minutes, 'en')} overtime at ${w.overtime_multiplier_bps / 10000}× (${formatPaise(w.rate_paise, 'en-IN')}/hr); earned ${formatPaise(w.earned_paise, 'en-IN')}; recorded paid ${formatPaise(w.paid_recorded_paise, 'en-IN')}; outstanding ${formatPaise(w.balance_paise, 'en-IN')}.`).join(' ');
-            return { text: summary + ' Approval records payable wages; payment is recorded separately.', records: matched };
+            const durationLabels={en:['regular','overtime'],hi:['सामान्य','अतिरिक्त'],bn:['নিয়মিত','অতিরিক্ত'],ta:['வழக்கமான','கூடுதல்']}[p.locale];
+            const summary = matched.map(w => namedWorker.display_name+' · '+w.period+': '+formatDuration(w.regular_minutes,p.locale)+' '+durationLabels[0]+' + '+formatDuration(w.overtime_minutes,p.locale)+' '+durationLabels[1]+' × '+w.overtime_multiplier_bps/10000+' ('+formatPaise(w.rate_paise,p.locale)+' / '+wageLabels[p.locale][w.basis as 'hourly'|'daily'|'task']+'); '+labels.earned+': '+formatPaise(w.earned_paise,p.locale)+'; '+labels.paid+': '+formatPaise(w.paid_recorded_paise,p.locale)+'; '+labels.balance+': '+formatPaise(w.balance_paise,p.locale)).join('; ');
+            return {outputLocale:p.locale,text:summary+'. '+labels.approval,records:matched};
         }
     }
 
@@ -111,24 +116,23 @@ export async function financialRead(p: Principal, text: string, allSites = false
             const total=known.reduce((n,r)=>n+BigInt(r.proposed_paise!),0n);
             estimateNote=` Provisional estimates from today's attendance: ${formatPaise(total,'en-IN')} across ${known.length} record(s) with saved rate evidence — not yet verified or approved.${known.length<provisional.length?' Other attendance needs rate/evidence review; no amount is assumed.':''}`;
         }
-        const ratesNote = /\bcost\b/i.test(text) && attData.overview?.length ? ' Configured hourly rates: ' + attData.overview.filter((o: any) => o.agreement).map((o: any) => `${o.display_name} (${formatPaise(o.agreement.rate_paise, 'en-IN')}/${o.agreement.basis})`).join(', ') + '.' : '';
+        const ratesNote = /cost|खर्च|খরচ|செலவு/iu.test(text)?' '+({en:'A reliable total needs recorded payable duration and the applicable saved rate for each worker. No planned hours are assumed.',hi:'विश्वसनीय कुल के लिए हर कर्मचारी की दर्ज देय अवधि और लागू दर चाहिए। नियोजित घंटे मानकर नहीं जोड़े गए हैं।',bn:'নির্ভরযোগ্য মোটের জন্য প্রত্যেক কর্মীর নথিভুক্ত প্রদেয় সময় ও প্রযোজ্য হার দরকার। নির্ধারিত ঘণ্টা ধরে নেওয়া হয়নি।',ta:'நம்பகமான மொத்தத்திற்கு ஒவ்வொரு தொழிலாளரின் பதிவான செலுத்தத்தக்க நேரமும் பொருந்தும் விகிதமும் தேவை. திட்டமிட்ட நேரம் ஊகிக்கப்படவில்லை.'}[p.locale]):'';
         const pendingAlloc = allocations.filter(a => a.state === 'pending').length, approvedAlloc = allocations.filter(a => a.state === 'approved').length;
         return { text: `No wage statement has been approved for today (${today}) at ${scope} yet.${estimateNote}${ratesNote} Pending allocations today: ${pendingAlloc}; approved allocations today: ${approvedAlloc}. Historical statements are not substituted for today's earnings.`, records: [...allocations] };
     }
 
-    const sum = (key: 'earned_paise' | 'paid_recorded_paise' | 'balance_paise') => formatPaise(rows.reduce((n, r) => n + BigInt(r[key]), 0n), 'en-IN');
-    const byWorker = new Map<string, { name: string; earned: bigint; paid: bigint; bal: bigint }>();
-    for (const r of rows) {
-        const name = workersList.find((w: any) => w.user_id === r.worker_user_id)?.display_name || p.displayName;
-        const cur = byWorker.get(r.worker_user_id) || { name, earned: 0n, paid: 0n, bal: 0n };
-        cur.earned += BigInt(r.earned_paise); cur.paid += BigInt(r.paid_recorded_paise); cur.bal += BigInt(r.balance_paise);
-        byWorker.set(r.worker_user_id, cur);
-    }
-    const breakdown = [...byWorker.values()].map(v => `${v.name}: earned ${formatPaise(v.earned, 'en-IN')}, paid ${formatPaise(v.paid, 'en-IN')}, outstanding ${formatPaise(v.bal, 'en-IN')}`).join('; ');
-    if (p.role === 'worker' && p.locale !== 'en') {
-        const e = sum('earned_paise'), pd = sum('paid_recorded_paise'), b = sum('balance_paise');
-        const native = { hi: `आपके दर्ज वेतन विवरण (${range}): कुल कमाई ${e}; दर्ज भुगतान ${pd}; बकाया ${b}। स्वीकृति का अर्थ भुगतान नहीं है।`, bn: `আপনার নথিভুক্ত মজুরি (${range}): মোট উপার্জন ${e}; নথিভুক্ত পরিশোধ ${pd}; বাকি ${b}। অনুমোদন মানে পরিশোধ নয়।`, ta: `உங்கள் பதிவான ஊதியம் (${range}): மொத்த வருவாய் ${e}; பதிவான செலுத்தல் ${pd}; நிலுவை ${b}. ஒப்புதல் என்பது பணம் செலுத்துதல் அல்ல.` }[p.locale];
-        return { outputLocale: p.locale, text: native, records: rows };
-    }
-    return { text: `Recorded wage statements at ${scope}, ${range}: earned ${sum('earned_paise')}; recorded paid ${sum('paid_recorded_paise')}; outstanding ${sum('balance_paise')}.${breakdown ? ' By worker: ' + breakdown + '.' : ''} Related allocation requests: ${allocations.filter(r => r.state === 'pending').length} pending approval; ${allocations.filter(r => r.state === 'needs_review').length} need evidence; ${allocations.filter(r => r.state === 'approved').length} approved. Approval is not payment.${wages.some(r => !wagePeriodBounds(r.period)) ? ' Statements without a verifiable calendar period are excluded from these date totals.' : ''}`, records: rows };
+
+    const fields:('earned_paise'|'paid_recorded_paise'|'balance_paise')[]=[];
+    if(concepts.earned)fields.push('earned_paise');if(concepts.paid)fields.push('paid_recorded_paise');if(concepts.outstanding)fields.push('balance_paise');
+    if(!fields.length)fields.push('earned_paise','paid_recorded_paise','balance_paise');
+    const label={earned_paise:labels.earned,paid_recorded_paise:labels.paid,balance_paise:labels.balance};
+    const values=(data:typeof rows)=>fields.map(key=>label[key]+': '+formatPaise(data.reduce((n,r)=>n+BigInt(r[key]),0n),p.locale)).join('; ');
+    const byWorker=new Map<string,typeof rows>();
+    for(const row of rows){const list=byWorker.get(row.worker_user_id)||[];list.push(row);byWorker.set(row.worker_user_id,list);}
+    const breakdown=[...byWorker].map(([id,data])=>(workersList.find(w=>w.user_id===id)?.display_name||p.displayName)+': '+values(data)).join('; ');
+    const rangeLabel=period.from==='0000-01-01'?labels.all:period.from+(period.from===period.to?'':' — '+period.to);
+    const deduction=/deduct|कटौती|কাটতি|பிடித்தம்/iu.test(text)?' '+labels.deduction:'';
+    const reason=concepts.reason?' '+labels.reason:'';
+    return {outputLocale:p.locale,text:labels.scope+' · '+rangeLabel+': '+values(rows)+(breakdown?' — '+breakdown:'')+'. '+labels.approval+reason+deduction,records:rows};
+
 }
