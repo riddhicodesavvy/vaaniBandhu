@@ -1,0 +1,16 @@
+import {it,expect,vi,beforeEach} from 'vitest';
+const fx=vi.hoisted(()=>({memory:{} as any,draft:vi.fn(),queue:[] as any[]}));
+const id=(n:number)=>'00000000-0000-4000-a000-'+String(n).padStart(12,'0');
+vi.mock('../server/db.ts',()=>({transaction:async(_p:any,work:any)=>work({query:async(sql:string,values:any[])=>sql.startsWith('SELECT * FROM vb.conversation_sessions')?{rows:[{id:'00000000-0000-4000-a000-000000000050',context:fx.memory}]}:sql.startsWith('UPDATE vb.conversation_sessions')?(fx.memory=JSON.parse(values[0]),{rowCount:1,rows:[]}):{rows:[],rowCount:1}})}));
+vi.mock('../server/sites.ts',()=>({authorizedSites:async()=>[{id:'00000000-0000-4000-a000-000000000011',name:'New site',timezone:'Asia/Kolkata'}],principalAtSite:async(p:any,siteId:string)=>({...p,siteId,name:'New site'}),organizationWorkers:async()=>[{user_id:'00000000-0000-4000-a000-000000000002',site_id:'00000000-0000-4000-a000-000000000011',worker_code:'NEW-2',display_name:'Meera Iyer',trade:'Painter',available:true,membership_active:true}],uniqueWorkers:(v:any)=>v,matchSites:()=>[]}));
+vi.mock('../server/domain.ts',()=>({listTasks:async()=>[],listWorkers:async()=>[{user_id:'00000000-0000-4000-a000-000000000002',worker_code:'NEW-2',display_name:'Meera Iyer',trade:'Painter',available:true,membership_active:true}],listChecklists:async()=>[],listIncidents:async()=>({incidents:[],handovers:[]}),roleGate:()=>{},draftAction:fx.draft}));
+vi.mock('../server/worker-availability.ts',()=>({workerAvailability:async(_p:any,userId:string)=>({userId,eligible:true,reasons:['AVAILABLE'],evidence:[]}),availabilityExplanation:()=>'',canonicalTrade:(v:string)=>v.toLowerCase()}));
+vi.mock('../server/media.ts',()=>({synthesize:async()=>null}));
+import {voiceTurn} from '../server/voice.ts';
+beforeEach(()=>{fx.memory={messages:[]};fx.draft.mockReset();fx.draft.mockImplementation(async(p,type,payload)=>({id:id(70),action_type:type,site_id:p.siteId,payload,version:1,payload_hash:'a'.repeat(64)}));});
+it('W: manual-to-voice focus binds actual worker and selected site despite an invented model recipient',async()=>{
+ const originalFetch=globalThis.fetch,oldKey=process.env.GROQ_API_KEY;process.env.GROQ_API_KEY='mock-only';
+ globalThis.fetch=async()=>Response.json({choices:[{message:{tool_calls:[{function:{name:'prepare_create_task',arguments:JSON.stringify({workerUserId:id(999),workerQuery:'Invented Person',contextMode:'new',title:'Paint review',instructions:'Inspect the paint sample',location:'New site review room',scheduledStart:'2031-01-01T09:00:00+05:30',scheduledEnd:'2031-01-01T10:00:00+05:30'})}}]}}]});
+ try{const result=await voiceTurn({id:id(1),firebaseUid:'isolated',organizationId:id(10),siteId:id(11),facilityId:null,role:'contractor',locale:'en',authTime:Date.now()/1000,timezone:'Asia/Kolkata'},{text:'Inspect the paint sample in the review room.',locale:'en',sessionId:id(50),focus:{workerUserId:id(2),siteId:id(11)}},id(90));expect(result.pendingAction.payload.workerUserId).toBe(id(2));expect(result.pendingAction.site_id).toBe(id(11));expect(result.actionStatus).toBe('awaiting_confirmation');}
+ finally{globalThis.fetch=originalFetch;if(oldKey===undefined)delete process.env.GROQ_API_KEY;else process.env.GROQ_API_KEY=oldKey;}
+});

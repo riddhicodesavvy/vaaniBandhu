@@ -1,0 +1,25 @@
+export type Locale='en'|'hi'|'bn'|'ta';
+export type Role='worker'|'contractor'|'hospital';
+export type VoiceState='ready'|'listening'|'transcribing'|'understanding'|'clarifying'|'confirming'|'executing'|'speaking'|'completed'|'error';
+export interface Scope{organizationId:string;siteId:string|null;facilityId:string|null;role:Role;organizationName:string;name:string;timezone?:string}
+export interface Principal extends Scope{id:string;displayName:string;locale:Locale;timezone:string;authTime:number}
+export interface Identity{principal:Principal;scopes:Scope[]}
+export interface Worker{site_name?:string;site_id?:string;id:string;user_id:string;worker_code:string;display_name:string;trade:string;locale:Locale;available:boolean;membership_active:boolean;membership_status:string;qualifications?:string[];availability_code?:string;availability_checked_at?:string;memberships?:Worker[]}
+export interface Assignment{id:string;worker_user_id:string;display_name:string;trade:string;worker_code:string;state:string;acknowledged_version:number|null;version:number}
+export interface Checklist{id:string;name:string;instructions:string;required_concepts:string[];version:number}
+export interface Assessment{id:string;assignment_id:string;task_revision_id:string;checklist_version_id:string;result:string;review_status:string;concepts_found:string[]}
+export interface Clearance{id:string;assignment_id:string;task_revision_id:string;checklist_version_id:string;status:string;supervisor_active:boolean}
+export interface Task{timezone?:string;site_id?:string;site_name?:string;creator_id?:string;id:string;title:string;instructions:string;location:string;scheduled_start:string;scheduled_end:string;version:number;current_revision_id:string;checklist_version_id:string|null;clearance_required:boolean;cancelled:boolean;assignments:Assignment[];checklist:Checklist|null;assessments:Assessment[];clearances:Clearance[]}
+export interface Incident{id:string;kind:string;patient_label:string;reported_facts:string;created_at:string;simulated:boolean}
+export interface Handover{facility_name?:string;events?:{id:string;event_type:string;payload:{note?:string};created_at:string}[];transfers?:{id:string;reason:string;created_at:string}[];id:string;incident_id:string;version:number;summary:{patient:string;situation:string;background:string;assessment:string;recommendation:string;site:string};acknowledgement:string;acceptance:string;transport:string;arrival:string}
+export interface Question{id:string;task_id:string|null;incident_id:string|null;question:string;response:string|null;state:string;created_at:string;source_kind?:'clarification'|'task_message'|'wage_dispute';requester_id?:string|null;requester_name?:string|null;site_id?:string|null;site_name?:string|null;task_title?:string|null;task_version?:number|null;task_revision_id?:string|null;dispute_version?:number|null;recording_id?:string|null;reply_id?:string|null}
+export interface Wage{basis?:'hourly'|'daily'|'task';standard_day_minutes?:number;agreed_task_id?:string;site_id:string;site_name?:string;id:string;version:number;rate_paise:number;worker_user_id:string;period:string;regular_minutes:number;overtime_minutes:number;overtime_multiplier_bps:number;earned_paise:number;paid_recorded_paise:number;balance_paise:number;policy_label:string}
+export interface Notification{id:string;event_type:string;message:string|null;created_at:string;delivery_status:string}
+export interface Delivery{id:string;event_type:string;dispatch_status:string;delivery_status:string;last_error:string|null}
+export interface WorkspaceSummary{siteMemberships?:number;authorizedSites?:number;availableWorkers?:number;todayTasks:number;activeTasks:number;workers:number;questions:number;attention:number;incomingHandovers:number}
+export interface WorkspaceData{tasks:Task[];workers:Worker[];questions:Question[];incidents:Incident[];handovers:Handover[];checklists:Checklist[];notifications:Notification[];deliveries:Delivery[];summary:WorkspaceSummary}
+export interface Draft{site_id?:string;site_name?:string;timezone?:string;id:string;action_type:string;payload:Record<string,unknown>;payload_hash:string;version:number;expires_at:string;confirmationKey?:string}
+export interface Focus{attendanceId?:string;leaveId?:string;allocationId?:string;workerUserId?:string;siteId?:string;taskId?:string;taskRevisionId?:string;handoverId?:string;mode?:'normal'|'teachback'|'message'}
+export interface VoiceReply{procurementPhase?:string;contextFocus?:Focus;audioSiteId?:string|null;speechAvailability?:{primaryEnabled:boolean;browserEnabled:boolean;generatedAudio:boolean};speechTicket?:string;sessionId:string;transcript:string;replyText:string;audioRef:string|null;pendingAction:Draft|null;records:unknown;actionStatus:string;sourceText?:string;translationStatus?:string;result?:{result?:string;missingConcepts?:string[];reviewStatus?:string}}
+export type Api=<T>(path:string,options?:RequestInit)=>Promise<T>;
+export type Stage=(type:string,payload:Record<string,unknown>)=>Promise<Draft|null>;

@@ -1,0 +1,3 @@
+import {ChevronRight,type LucideIcon} from 'lucide-react';
+import {useId} from 'react';
+export function ActionCard({icon:Icon,title,detail,onClick,tone='graphite'}:{icon:LucideIcon;title:string;detail?:string;onClick:()=>void;tone?:'graphite'|'blue'|'urgent'}){const descriptionId=useId();return <button className={'action-card '+tone} onClick={onClick} aria-label={title} aria-describedby={detail?descriptionId:undefined}><span className="action-icon"><Icon aria-hidden="true" size={28}/></span><span className="action-copy"><strong>{title}</strong>{detail&&<span id={descriptionId}>{detail}</span>}</span><ChevronRight size={22} aria-hidden="true"/></button>;}

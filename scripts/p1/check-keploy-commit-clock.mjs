@@ -1,0 +1,6 @@
+import fs from 'node:fs';
+import yaml from 'js-yaml';
+const root='artifacts/p1/docker/recordings/keploy/reports',set=process.argv[2];if(!/^test-set-[0-9]+$/.test(set||''))throw Error('Exact test set required');
+const reports=fs.readdirSync(root).map(run=>root+'/'+run+'/'+set+'-report.yaml').filter(f=>fs.existsSync(f)).sort((a,b)=>fs.statSync(b).mtimeMs-fs.statSync(a).mtimeMs);if(!reports.length)throw Error('No replay report');const report=yaml.load(fs.readFileSync(reports[0],'utf8')),checks=[];
+for(const test of report.tests){const header=(test.result.headers_result||[]).find(h=>h.actual?.key==='X-Commit-Observed-At');if(!header)continue;const value=Number(header.actual.value[0]);if(!Number.isSafeInteger(value)||value<test.started*1000||value>test.completed*1000+1000)throw Error('Commit observation timestamp is outside this request: '+test.test_case_id);checks.push({test:test.test_case_id,withinRequest:true});}
+if(checks.length!==6)throw Error('Expected all six confirmed actions');fs.writeFileSync('artifacts/p1/docker/commit-clock-policy-proof.json',JSON.stringify({report:reports[0],checks},null,2));console.log(checks.length+' commit observation timestamps are valid and within their replay request.');

@@ -1,0 +1,79 @@
+name: Security Hardening & Verification
+
+on:
+  push:
+    branches: [main, codex/voice-first-workflow]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  static-and-dependency-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - run: npm ci --ignore-scripts
+
+      - name: TypeScript & production build
+        run: npm run typecheck && npm run build
+
+      - name: Repo secret scan
+        run: npm run security:scan
+
+      - name: Production dependency audit (fail on high/critical)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Authorization & security unit tests
+        run: npx vitest run tests/security-hardening.vitest.ts tests/data-scope.vitest.ts tests/provider-budget.vitest.ts tests/telegram-linking.vitest.ts tests/local-demo-guard.vitest.ts
+
+      - name: Gitleaks full-history secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Semgrep SAST scan
+        uses: semgrep/semgrep-action@v1
+        with:
+          config: >-
+            p/typescript
+            p/nodejs
+            p/react
+            p/owasp-top-ten
+
+      - name: OSV-Scanner lockfile check
+        uses: google/osv-scanner-action/osv-scanner-action@v1.9.2
+        with:
+          scan-args: --lockfile=package-lock.json
+
+      - name: Trivy filesystem & Dockerfile misconfiguration scan
+        uses: aquasecurity/trivy-action@0.29.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig,secret
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+  zap-staging-dast:
+    if: github.event_name == 'workflow_dispatch' && vars.STAGING_TARGET_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: OWASP ZAP passive baseline scan (isolated staging only)
+        uses: zaproxy/action-baseline@v0.14.0
+        with:
+          target: ${{ vars.STAGING_TARGET_URL }}
+          cmd_options: '-m 5'
+          fail_action: true

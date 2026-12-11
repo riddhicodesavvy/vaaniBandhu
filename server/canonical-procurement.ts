@@ -1,0 +1,46 @@
+import type {Principal} from './db.ts';
+import type {CanonicalOperationPlan} from './canonical-plan.ts';
+import {applyCorrections} from './correction-reducer.ts';
+import {authorizedSites,principalAtSite} from './sites.ts';
+import {requirementsSchema} from './sponsors/providers.ts';
+import {missingProcurement} from './procurement-state.ts';
+import {executeSupplierResearch} from './procurement.ts';
+import {hash} from './idempotency.ts';
+import {requireCondition} from './errors.ts';
+import {enterOperation} from './conversation-context.ts';
+
+/** No natural-language parsing. Destination, timing and corrections are typed. */
+export async function canonicalProcurement(p:Principal,plan:CanonicalOperationPlan,memory:Record<string,any>,requestId:string){
+ requireCondition(p.role==='contractor',403,'CONTRACTOR_REQUIRED','Only contractors can prepare supplier research.');
+ enterOperation(memory,{mode:plan.conversationRef==='resume'?'resume':'operation',operation:'procurement'});
+ const continued=plan.conversationRef!=='new';
+ const previous=continued?memory.supplier:undefined;
+ if(plan.primaryIntent==='procurement_research'){
+  const parsed=requirementsSchema.safeParse(previous?.requirements);
+  const ready=parsed.success&&!missingProcurement(parsed.data).length;
+  const binding=previous?.researchBinding;
+  requireCondition(ready&&binding?.requirementsHash===hash(parsed.data)&&binding.siteId===previous.siteId&&!plan.corrections.length,409,'RESEARCH_CHANGED','Review the complete current supplier requirements before authorizing research.');
+  p=await principalAtSite(p,binding.siteId);
+  const outcome=await executeSupplierResearch(p,parsed.data,'canonical-research:'+hash({actor:p.id,site:p.siteId,requirements:parsed.data,version:previous.operationVersion||0}),requestId);
+  if(!outcome.result){previous.phase='SEARCHING';return {replyText:({en:'Supplier research is already in progress.',hi:'आपूर्तिकर्ता खोज चल रही है।',bn:'সরবরাহকারী অনুসন্ধান চলছে।',ta:'வழங்குநர் தேடல் நடைபெறுகிறது.'}[p.locale]),outputLocale:p.locale,records:[],authOutcome:'allow',domainOperation:'procurement_research'};}
+  const result=outcome.result;previous.researchId=result.id;previous.lastResult=result;previous.awaitingResearch=false;
+  previous.phase=result.providerErrors.length?'FAILED':result.suppliers.length?'RESULTS':'NO_RESULTS';
+  const text=result.providerErrors.length?({en:'Supplier research did not fully complete. This does not establish that no suppliers exist.',hi:'आपूर्तिकर्ता खोज पूरी नहीं हुई। इससे आपूर्तिकर्ता न होने का निष्कर्ष नहीं निकलता।',bn:'সরবরাহকারী অনুসন্ধান সম্পূর্ণ হয়নি। এর অর্থ সরবরাহকারী নেই এমন নয়।',ta:'வழங்குநர் தேடல் முழுமையாக முடியவில்லை. வழங்குநர்கள் இல்லை என இதனால் கூற முடியாது.'}[p.locale]):({en:'Review the supplier evidence and limitations. No order or payment has been made.',hi:'आपूर्तिकर्ता के साक्ष्य और सीमाएं देखें। कोई ऑर्डर या भुगतान नहीं हुआ है।',bn:'সরবরাহকারীর প্রমাণ ও সীমাবদ্ধতা দেখুন। কোনও অর্ডার বা অর্থপ্রদান হয়নি।',ta:'வழங்குநர் ஆதாரங்களையும் வரம்புகளையும் மதிப்பாய்வு செய்யுங்கள். ஆர்டர் அல்லது பணம் செலுத்தப்படவில்லை.'}[p.locale]);
+  return {replyText:text,outputLocale:p.locale,records:result,authOutcome:result.providerErrors.length?'provider_incomplete':'allow',domainOperation:'procurement_research'};
+ }
+ const base={...(previous?.requirements||{}),country:'India',...(plan.entities.material?{material:plan.entities.material}:{}),...(plan.entities.quantity?{quantity:plan.entities.quantity}:{}),...(plan.entities.unit?{unit:plan.entities.unit}:{}),...(plan.entities.deliveryDestination?{location:plan.entities.deliveryDestination}:{}),...(plan.entities.deliveryWindow?{deliveryWindow:plan.entities.deliveryWindow}:{}),...(plan.temporal.from?{requiredDate:plan.temporal.from}:{})};
+ const reduced=applyCorrections(base,plan.corrections).slots;
+ const sites=await authorizedSites(p);
+ const site=sites.find(site=>site.id===p.siteId);
+ if(!reduced.location&&site?.city)reduced.location=site.city;
+ const parsed=requirementsSchema.safeParse(reduced);
+ const missing=missingProcurement(reduced);
+ const ready=parsed.success&&!missing.length&&!!site;
+ const requirements=parsed.success?parsed.data:reduced;
+ const changed=!previous||hash(previous.requirements)!==hash(requirements)||previous.siteId!==p.siteId;
+ memory.supplier={...(changed?{}:previous),siteId:p.siteId,requirements,phase:ready?'READY_TO_SEARCH':'AWAITING_CLARIFICATION',awaitingResearch:ready,operationVersion:(previous?.operationVersion||0)+(changed?1:0),...(ready?{researchBinding:{siteId:p.siteId,requirementsHash:hash(requirements)}}:{})};
+ memory.activeOperation='procurement';
+ const text=ready?({en:'Review these delivery requirements. Should I search for suppliers?',hi:'डिलीवरी की इन शर्तों की समीक्षा करें। क्या मैं आपूर्तिकर्ता खोजूँ?',bn:'এই ডেলিভারির শর্তগুলি দেখুন। সরবরাহকারী খুঁজব কি?',ta:'இந்த விநியோகத் தேவைகளை மதிப்பாய்வு செய்யுங்கள். வழங்குநர்களைத் தேடவா?'}[p.locale]):({en:'Please provide the missing or invalid material, quantity, unit, destination and delivery date.',hi:'सामग्री, मात्रा, इकाई, गंतव्य और डिलीवरी की तारीख की अधूरी या गलत जानकारी स्पष्ट करें।',bn:'সামগ্রী, পরিমাণ, একক, গন্তব্য ও ডেলিভারির তারিখের অসম্পূর্ণ বা ভুল তথ্য স্পষ্ট করুন।',ta:'பொருள், அளவு, அலகு, இலக்கு மற்றும் விநியோகத் தேதியில் விடுபட்ட அல்லது தவறான தகவலைத் தெளிவாக்குங்கள்.'}[p.locale]);
+ const summary=[site?.name,[requirements.quantity,requirements.unit,requirements.material].filter(value=>value!==undefined&&value!==null&&value!=='').join(' '),requirements.location,requirements.requiredDate||requirements.requiredAt,requirements.deliveryWindow].filter(Boolean).join(' · ');
+ return {replyText:text+(summary?' '+summary:''),outputLocale:p.locale,records:[{requirements,missing}],authOutcome:ready?'allow':'needs_clarification',domainOperation:'procurement_request'};
+}

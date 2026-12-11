@@ -1,0 +1,6 @@
+import fs from 'node:fs';
+import {parse} from 'dotenv';
+import {env,ssl} from '../../server/config.ts';
+const local=parse(fs.readFileSync('.env'));
+const evidence={olostepServerKeyMatchesLocalFile:!!env.OLOSTEP_API_KEY&&env.OLOSTEP_API_KEY===local.OLOSTEP_API_KEY,crustdataServerKeyMatchesLocalFile:!!env.CRUSTDATA_API_KEY&&env.CRUSTDATA_API_KEY===local.CRUSTDATA_API_KEY,providerKeysAbsentFromViteVariables:!Object.keys(env).some(k=>k.startsWith('VITE_')&&/OLOSTEP|CRUSTDATA|SARVAM|GROQ|TELEGRAM/.test(k)),sarvamSynthesisEnabled:env.SARVAM_SYNTHESIS_ENABLED==='true',telegramOutboundEnabled:env.TELEGRAM_OUTBOUND_ENABLED==='true',postgresRejectUnauthorized:ssl.rejectUnauthorized,nodeTlsVerificationDisabled:env.NODE_TLS_REJECT_UNAUTHORIZED==='0',secretsPrinted:false};
+fs.writeFileSync('artifacts/p1/final-config-verification.json',JSON.stringify(evidence,null,2));console.log(JSON.stringify(evidence));if(!evidence.olostepServerKeyMatchesLocalFile||!evidence.crustdataServerKeyMatchesLocalFile||!evidence.providerKeysAbsentFromViteVariables||evidence.sarvamSynthesisEnabled||evidence.telegramOutboundEnabled||!evidence.postgresRejectUnauthorized||evidence.nodeTlsVerificationDisabled)process.exitCode=1;

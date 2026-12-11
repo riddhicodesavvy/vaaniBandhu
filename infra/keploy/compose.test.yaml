@@ -1,0 +1,102 @@
+name: vaanibandhu-keploy-isolated
+x-app: &app
+  image: vaanibandhu-keploy-app:local
+services:
+  tls:
+    <<: *app
+    user: root
+    command: ["/bin/sh", "/app/tests/docker/tls-init.sh"]
+    tmpfs: [/tmp]
+    volumes:
+      - fixture_ca:/fixture-ca
+      - db_tls:/db-tls
+      - mock_tls:/mock-tls
+    networks: [keploy]
+  db:
+    image: vaanibandhu-keploy-postgres:local
+    build:
+      context: ../..
+      dockerfile: tests/docker/Dockerfile.postgres
+    environment:
+      POSTGRES_USER: fixture_admin
+      POSTGRES_DB: vaani_fixture
+      POSTGRES_HOST_AUTH_METHOD: trust
+    command: ["postgres", "-c", "ssl=on", "-c", "ssl_cert_file=/db-tls/server.crt", "-c", "ssl_key_file=/db-tls/server.key", "-c", "hba_file=/etc/postgresql/fixture-hba.conf"]
+    volumes:
+      - fixture_pgdata:/var/lib/postgresql/data
+      - db_tls:/db-tls:ro
+    depends_on:
+      tls: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fixture_admin -d vaani_fixture"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    networks: [keploy]
+  mock:
+    <<: *app
+    container_name: vaanibandhu-keploy-mock
+    command: ["node", "tests/docker/providers.mjs"]
+    volumes:
+      - mock_tls:/mock-tls:ro
+    depends_on:
+      tls: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    networks: [keploy]
+  seed:
+    <<: *app
+    user: root
+    command: ["node", "--import", "tsx", "tests/docker/seed.ts"]
+    environment:
+      VB_DOCKER_FIXTURE: "true"
+      SUPABASE_SSL_ROOT_CERT: /fixture-ca/ca.pem
+      APP_DATABASE_URL: postgresql://vb_runtime@db:5432/vaani_fixture
+    volumes:
+      - fixture_ca:/fixture-ca:ro
+      - fixture_private:/fixtures
+    depends_on:
+      db: {condition: service_healthy}
+      mock: {condition: service_healthy}
+    networks: [keploy]
+  app:
+    <<: *app
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    container_name: vaanibandhu-keploy-app
+    environment:
+      VB_DOCKER_FIXTURE: "true"
+      FIREBASE_PROJECT_ID: demo-vaanibandhu-keploy
+      FIREBASE_AUTH_EMULATOR_HOST: mock:9099
+      APP_DATABASE_URL: postgresql://vb_runtime@db:5432/vaani_fixture
+      SARVAM_API_KEY: ""
+      SARVAM_SYNTHESIS_ENABLED: "false"
+      TELEGRAM_OUTBOUND_ENABLED: "false"
+      TELEGRAM_AI_ENABLED: "false"
+      TELEGRAM_APPROVED_OUTBOX_IDS: ""
+      SPONSOR_CACHE_TTL_SECONDS: "0"
+      CRUSTDATA_DAILY_REQUEST_LIMIT: "50"
+      OLOSTEP_DAILY_REQUEST_LIMIT: "50"
+      SPONSOR_TIMEOUT_MS: "10000"
+    volumes:
+      - fixture_ca:/fixture-ca:ro
+      - fixture_private:/fixtures:ro
+    tmpfs: [/tmp]
+    ports: ["127.0.0.1:3131:3131"]
+    depends_on:
+      seed: {condition: service_completed_successfully}
+    networks: [keploy]
+networks:
+  keploy:
+    external: true
+    name: vaanibandhu-keploy-bridge
+volumes:
+  fixture_pgdata:
+  fixture_ca:
+  fixture_private:
+  db_tls:
+  mock_tls:

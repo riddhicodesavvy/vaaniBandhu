@@ -1,0 +1,20 @@
+import {tradeLabel} from '../../services/business-labels.ts';
+import {BusinessText} from './BusinessText.tsx';
+
+import {useEffect,useState} from 'react';
+import type {Workspace} from '../../hooks/useWorkspace.ts';
+import type {Worker} from '../../types/index.ts';
+import type {Copy} from '../../i18n-v2.ts';
+export function availabilityLabel(code:string|undefined,c:Copy){return code==='AVAILABLE'?c.availableNow:code==='EXISTING_TASK_CONFLICT'||code==='CROSS_SITE_CONFLICT'?c.busyNow:code==='OUTSIDE_WORK_SHIFT'?c.outsideShift:code==='EXPLICITLY_UNAVAILABLE'?c.unavailable:c.unknownAvailability;}
+function WorkerRow({worker,w,c,assign}:{worker:Worker;w:Workspace;c:Copy;assign:(id:string)=>void}){
+ const [expanded,setExpanded]=useState(false),[shifts,setShifts]=useState<any[]|null>(null),[failed,setFailed]=useState(false);
+ useEffect(()=>{if(!expanded)return;let alive=true;setFailed(false);void w.api<any[]>('/workers/'+worker.user_id+'/schedule?allSites='+w.allSites).then(rows=>{if(alive)setShifts(rows);}).catch(()=>{if(alive)setFailed(true);});return()=>{alive=false;};},[expanded,w.api,w.liveRevision,worker.user_id]);
+ const memberships=worker.memberships||[worker];
+ const codes=memberships.map(m=>m.availability_code),current=codes.includes('AVAILABLE')?'AVAILABLE':codes.includes('EXISTING_TASK_CONFLICT')?'EXISTING_TASK_CONFLICT':codes.every(code=>code==='EXPLICITLY_UNAVAILABLE')?'EXPLICITLY_UNAVAILABLE':codes.includes('OUTSIDE_WORK_SHIFT')?'OUTSIDE_WORK_SHIFT':'AVAILABILITY_UNKNOWN';
+ const qualifications=worker.qualifications?.filter(q=>q.toLowerCase()!==worker.trade.toLowerCase())||[];
+ return <article className="record-card" data-worker-id={worker.user_id}><h2>{worker.display_name}</h2><p>{tradeLabel(worker.trade,w.locale)} · {worker.worker_code}</p>{!!qualifications.length&&<p>{qualifications.join(' · ')}</p>}<p>{availabilityLabel(current,c)}</p>
+ <details onToggle={e=>setExpanded(e.currentTarget.open)}><summary>{c.memberships} · {memberships.length}</summary>{memberships.map(m=><div key={m.id}><h3>{m.site_name}</h3><p>{tradeLabel(m.trade,w.locale)} · {m.membership_status==='pending'?c.pendingState:availabilityLabel(m.availability_code,c)}</p>{m.availability_checked_at&&<p className="muted">{c.checkedAt}: {new Intl.DateTimeFormat(w.locale,{timeZone:w.identity!.principal.timezone,dateStyle:'medium',timeStyle:'short'}).format(new Date(m.availability_checked_at))}</p>}</div>)}
+ {expanded&&(failed?<p role="alert">{c.genericError}<button className="secondary" onClick={()=>{setExpanded(false);setTimeout(()=>setExpanded(true),0);}}>{c.retry}</button></p>:shifts===null?<p role="status">{c.loading}</p>:<div>{!shifts.length&&<p>{c.unknownAvailability}</p>}{shifts.map(s=><p key={s.id}>{s.site_name} · <BusinessText api={w.api} kind="shift" id={s.id} revision={s.version} field="label" source={s.label} locale={w.locale} siteId={s.site_id}/> · {new Date(s.starts_at).toLocaleString(w.locale,{timeZone:w.identity!.principal.timezone})} – {new Date(s.ends_at).toLocaleString(w.locale,{timeZone:w.identity!.principal.timezone})}</p>)}</div>)}</details>
+ <p>{c.scheduleHint}</p><div className="record-actions">{worker.membership_active&&<button className="secondary" onClick={()=>assign(worker.user_id)}>{c.newTask}</button>}{memberships.filter(m=>m.membership_status==='pending').map(m=><button key={m.id} className="primary" onClick={()=>void w.run(async()=>{await w.api('/enrollment/'+worker.user_id+'/approve',{method:'POST',headers:{'Idempotency-Key':crypto.randomUUID(),'X-Site-Id':m.site_id!},body:'{}'});await w.load(true);})}>{c.approveWorker} · {m.site_name}</button>)}</div></article>;
+}
+export function WorkerDirectory({w,c,search,assign}:{w:Workspace;c:Copy;search:string;assign:(id:string)=>void}){return <div className="record-grid">{w.data.workers.filter(worker=>(worker.display_name+' '+worker.trade+' '+worker.worker_code+' '+(worker.memberships||[]).map(m=>m.site_name).join(' ')).toLowerCase().includes(search.toLowerCase())).map(worker=><WorkerRow key={worker.user_id} {...{worker,w,c,assign}}/>)}</div>;}

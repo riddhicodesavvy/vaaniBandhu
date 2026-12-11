@@ -1,0 +1,14 @@
+services:
+  indic-parler:
+    image: vaanibandhu-indic-parler:gpu
+    build:
+      args:
+        TORCH_INDEX_URL: https://download.pytorch.org/whl/cu124
+    gpus: all
+    environment:
+      INDIC_PARLER_DEVICE: cuda:0
+  download:
+    image: vaanibandhu-indic-parler:gpu
+    build:
+      args:
+        TORCH_INDEX_URL: https://download.pytorch.org/whl/cu124
