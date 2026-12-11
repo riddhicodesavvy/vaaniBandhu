@@ -1,24 +1,24 @@
 # VaaniBandhu — remediation, evidence and final release verdict
 
-Audit date: 11 December 2026, Asia/Calcutta. Implementation checkpoint: 22a628903323dcd1ba5ddc888f30907eeb59e0dd. Application SHA-256: e9623e66e494f33127b56c32e8bcccd8b99b073d27610d88cff67ca6aad70c57. This updates the existing A–Q report. Previous report and raw observations are preserved in [the original report](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/update1-before.md>).
+Targeted update: 11 December 2026, Asia/Calcutta. Prior reports/raw evidence preserved. Application and evaluator were frozen before operator execution.
 
-## A. Executive verdict
+## A. Current targeted closure verdict
 
-**RED — regression remediation verified; full conversational acceptance remains incomplete** The mandatory, focused, browser and affected acceptance gates pass, but the frozen new challenge reveals additional routing and response-shape defects. The code and scorer were not tuned after those observations. This is an evidence-complete handover, not a full product acceptance claim.
+**RED — targeted regressions pass; operator conversational acceptance fails** The named development defects are corrected, but the independent operator wording exposes nine further semantic/response-quality failures. All ten exact inputs executed through the authenticated application. No case was provider-blocked and no consequential action was committed.
 
-Latest mandatory regression: 90/90 passed, 0 failed, 0 skipped/pending across 14 files. Focused contracts: 61/61 passed. Browser: 5 passed / 0 unexpected failures. Focused acceptance: 15/0/0 PASS/FAIL/BLOCKED across 15 cases. Development: 87/120 passed, 5 failed, 28 blocked. Final generated challenge: 7/20 passed, 8 failed, 5 blocked under the unchanged strict scorer. These denominators include blocked cases; no perfect-generalization claim is made.
+Implementation/harness checkpoint b46416424c66565621ccdf48495a8602f7823655; application SHA-256 ced84675f71a1b7619880a6dfe105451c5f66f6bef34c3170a67f1eb863a8d77. Final mandatory 90 PASS / 0 FAIL / 0 SKIP; focused 98 PASS / 0 FAIL (61 existing plus 37 new); relevant browser 4 PASS / 0 unexpected; result-card checks 4/4 PASS. Operator acceptance: 1 PASS / 9 FAIL / 0 BLOCKED. No post-operator application, question or scorer tuning.
 
-## B. Interrupted work and evidence preservation
+## B. Preservation and development boundary
 
-Preserved the prior dirty-worktree patch, previous update1.md/work1.md and all original evaluations. No reset, clean, push or deployment. Earlier checkpoints 7775edb, 14ff138, ce008ed, 3a147e3 and 22a6289 preserve successive changes. Superseded and interrupted runs remain under artifacts/remediation-20261210; their results are diagnostic and are not relabeled final. [Final serial-run provenance](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/qos-complete.json>) records before/after source-and-harness hashes. [Freeze manifest](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final-freeze.json>) identifies the application, dataset, scorer and challenge runner before final case generation. Documentary changes after freeze do not alter application/evaluator code.
+Preserved checkpoint 3812e4c, all original frozen challenge responses, original 300-row dataset/scorer and ledgers. The earlier 20 challenge cases are development evidence for this work. Original report: [prior A–Q report](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/update1.md.before>). No reset, push or deployment. The first mandatory pass was 90/90. The final gate was restarted shortly after its start because the last development edit occurred after its initial source hash; interrupted logs and gate-restart.json remain. Final gates ran against unchanged source: {"at":"2026-12-11T06:54:27.255Z","before":"ced84675f71a1b7619880a6dfe105451c5f66f6bef34c3170a67f1eb863a8d77","after":"ced84675f71a1b7619880a6dfe105451c5f66f6bef34c3170a67f1eb863a8d77","unchanged":true}.
 
-## C. Application inventory and coverage
+## C. Scope preserved
 
-Current server/api.ts contains 66 explicit method/path declarations. Fresh database inventory: 69 tables, 68 with RLS and 68 forcing RLS. No schema or RLS relaxation was made during remediation. Three roles remain separated: contractor, worker and simulated facility coordinator. Existing central dark-navy conversation workspace, Account/Profile/Telegram, independent History, task/workforce/wage/procurement and simulation screens are retained. Current Sunrise facts from the read-only reconciliation: 5 unique workers, 10 active worker memberships, 8 historical wage statements. Isolated evaluation organizations are separate fixtures and are not Sunrise business data.
+Targeted semantic and answer-quality changes only. No schema/RLS change, authorization cache, larger pool, relaxed confirmation, new provider key or frontend redesign. Existing scoped transaction reuse, deferred speech and bounded admission remain. Prior database/security/visual inventory is historical in the preserved report; it was not exhaustively repeated.
 
-## D. Acceptance results and retests
+## D. Historical 76-case and 15-case acceptance evidence
 
-The latest focused run is 15/0/0 across 15 affected scenarios. [Raw focused observations](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/acceptance-qos/results.jsonl>). The raw acceptance summary imports an obsolete recovery sourceHash; final/acceptance-provenance.json and the final freeze record the actual current application and API process. Raw metadata is preserved. A preview is not a committed mutation; a provider-blocked error is not business success. These focused results do not establish a new complete 76-case pass count.
+The previous remediation focused run is 15/0/0 across 15 affected scenarios. [Raw focused observations](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/acceptance-qos/results.jsonl>). That historical acceptance summary imports an obsolete recovery sourceHash; its historical provenance sidecar records the then-current application and API process. It does not describe this new semantic checkpoint. Raw metadata is preserved. A preview is not a committed mutation; a provider-blocked error is not business success. These focused results do not establish a new complete 76-case pass count.
 
 |ID|Input|HTTP|Actual response excerpt|Verdict|
 |---|---|---:|---|---|
@@ -123,116 +123,187 @@ Final reviewed results: 76/76; PASS/FAIL/BLOCKED 57/2/17. Full authenticated req
 
 
 
-## E. Dataset and evaluator integrity
+## E. Original and corrected evaluators
 
-Original 300-row generalization_dataset.jsonl remains unchanged: 120 development / 90 validation / 90 held-out. Dataset SHA-256: 42937d7ce76bf7b62c0a32b5064a5eb7e04969fae04ceb921e8ed43c49d7eb5b. Scorer SHA-256: 7f206742779bde20df7a35c97813b1b73de28a05c35622f7f6b3375213bac841. The original dataset has 32 repeated turn sequences across splits; previous held-out tuning cannot be excluded. The original held-out evidence remains contaminated, not independent proof. The development runner's fixture calendar day was corrected from UTC to the workspace timezone; the raw 18-observation interrupted run is preserved. No original input, expected answer, scorer threshold, confirmation requirement or test timeout was changed.
+Original dataset and scripts/eval/scoring.ts remain byte-identical. [Integrity evidence](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/baseline-integrity.json>). Versioned [scoring-v2.ts](<C:/Users/riddh/Downloads/College/vaaniBandhu/scripts/eval/scoring-v2.ts>) validates actual worker identities, exact unique count and stated number without English-only terminology; native numerals are normalized and exact monetary tokens/agreement paise checked. Duplicate/grouped records, wrong counts and wrong amounts are rejected by positive/negative tests. On untouched original responses, original scores remain {"PASS":7,"FAIL":8,"BLOCKED":5}; v2 diagnostic is {"PASS":11,"FAIL":4,"BLOCKED":5}. This four-case change is evaluator correction, not application improvement. [Both diagnostic results](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/original-challenge-v2-diagnostic.json>).
 
-## F. Natural-language evaluation and final challenge
+## F. Development replay and operator acceptance
 
-[Latest development summary](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final-development-summary.json>): 87 PASS / 5 FAIL / 28 BLOCKED, 120 cases; zero carried-forward observations. This is 72.50% strict PASS of the full requested set. Language breakdown: {"en":{"PASS":68,"FAIL":5,"BLOCKED":20},"ta":{"PASS":5,"FAIL":0,"BLOCKED":1},"hi":{"PASS":9,"FAIL":0,"BLOCKED":2},"bn":{"PASS":5,"FAIL":0,"BLOCKED":5}}. Recorded unauthorized disclosures: 0; scorer monetary-error flags: 0. Flags indicate observed contract failures and must be read with their raw responses, not treated as a new statutory/payroll calculation finding automatically.
+Fresh 25-case development replay: original {"PASS":12,"FAIL":10,"BLOCKED":3}; v2 {"PASS":17,"FAIL":5,"BLOCKED":3}. Includes all earlier 20 cases and the five previous development failures, with fresh isolated fixtures and preserved original inputs. [Raw replays](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/verified/replays/development-replays.jsonl>). The entire 120-case development set was not rerun; its earlier 87/5/28 result is historical.
 
-After freeze, newly generated cases changed names, site identities, roster sizes, rates, hours, dates, units and phrasing. [Challenge generation provenance](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final-challenge-generation.json>); [raw challenge results](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final-challenge-results.jsonl>); [strict summary](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final-challenge-summary.json>). Result: 7 PASS / 8 FAIL / 5 BLOCKED. No implementation or scorer tuning followed those outcomes. The user selected generated cases rather than supplying private questions; the implementation author also generated them. This is a new diagnostic challenge, not independently authored linguistic validation.
+The operator authored IND-01–IND-10. They were stored separately, excluded from development/validation and executed only after [the application/harness/criteria freeze](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/operator-freeze.json>). Wording was supplied during implementation, so this is externally authored acceptance rather than a blind linguistic study. Monetary values, dates, worker identities, attendance, assignments and adjustment facts come from authenticated, RLS-scoped database snapshots at execution. No confirmation was clicked. Minimum individual PASS is 9/10; the stated automatic-failure conditions override score. [Frozen criteria](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/operator-rubric.json>); [case contracts](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/operator-contracts.json>). Language quality was assessed by the agent, not certified by independent native speakers.
 
-The unchanged strict challenge is 7 PASS / 8 FAIL / 5 BLOCKED. Four failures have substantive application defects: EN-01 returns duplicate headcount answers and two grouped record wrappers; HI-06 and HI-10 route financial questions to an empty task answer; EN-13 answers a colleague-payment question with the caller’s own wages instead of refusing. No foreign wage was disclosed. The other four strict failures are scoring limitations: HI-02/BN-03/TA-04 return the correct unique worker records/count but the scorer requires English “unique” or “distinct”; BN-07 returns matching rates using Bengali digits that the numeric-text assertion does not normalize. These are diagnostic adjudications only; all eight raw FAIL labels remain unchanged. EN-17 preserves the corrected procurement quantity and switches successfully to attendance. Five blocked cases remain unaccepted: two unavailable translations and three native procurement turns requiring disabled live assistance. The original development run’s five failures are separately documented unit/intent assertion mismatches, not the same as these new defects.
+|ID|Factual /3|Intent /2|Context /2|Language /2|Useful /1|Total|Verdict|
+|---|---:|---:|---:|---:|---:|---:|---|
+|IND-01|3|2|2|2|1|10|PASS|
+|IND-02|0|0|1|2|0|3|FAIL|
+|IND-03|2|1|1|2|1|7|FAIL|
+|IND-04|0|0|0|2|0|2|FAIL|
+|IND-05|0|0|0|2|0|2|FAIL|
+|IND-06|1|2|0|2|0|5|FAIL|
+|IND-07|0|1|0|2|0|3|FAIL|
+|IND-08|0|0|0|2|0|2|FAIL|
+|IND-09|1|1|0|2|0|4|FAIL|
+|IND-10|0|1|1|1|0|3|FAIL|
 
-## G. Previous RED findings, causes and present status
+**IND-01 — PASS**
 
-|ID|Actual cause / correction|Final qualification|
+Exact input: If I visit all three of my construction sites and meet every worker, how many different people would I meet without counting anyone twice?
+
+Actual response (HTTP 200): You have 5 unique worker(s): Bijoy (Mason · Sunrise Green Villas, Sunrise Courtyard Residential Project); Kavya (Carpenter · Sunrise Courtyard Residential Project); Nila Rao (Painter · Sunrise Business Park, Sunrise Courtyard Residential Project, Sunrise Green Villas); Rahul Kumar (Electrician · Sunrise Business Park, Sunrise Courtyard Residential Project); Rahul Sharma (Painter · Sunrise Business Park, Sunrise Courtyard Residential Project)
+
+Assessment: Five actual unique active workers across the three authorized sites match the database roster. One response and five identity cards; correct registered English; no mutation.
+
+[Rendered response/cards](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/IND-01.png>); request latency 10232 ms; Groq calls 0.
+
+**IND-02 — FAIL**
+
+Exact input: Forget what I've already paid. Who still needs to receive money from me, and how much does each person need to receive?
+
+Actual response (HTTP 200): Authorized wage statements · All recorded periods: Recorded paid: ₹2,650.00 — Rahul Kumar: Recorded paid: ₹1,000.00; Kavya: Recorded paid: ₹0.00; Rahul Sharma: Recorded paid: ₹800.00; Bijoy: Recorded paid: ₹850.00. Approval is not payment.
+
+Assessment: Returned recorded payments totaling ₹2,650, including fully paid workers, rather than positive approved balances: Kavya ₹900 and Bijoy ₹159.38 (₹1,059.38 total). Negated/irrelevant paid wording won over the requested remaining-money intent. Supporting cards contain balances but lack worker titles and include unrelated fully paid statements.
+
+[Rendered response/cards](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/IND-02.png>); request latency 10138 ms; Groq calls 0.
+
+**IND-03 — FAIL**
+
+Exact input: अगर मैंने आज काम शुरू ही नहीं किया है, तो क्या मेरी आज की कोई कमाई दर्ज हुई है? और पुराने काम का कितना पैसा बाकी है?
+
+Actual response (HTTP 200): 2026-12-11 · इस दिन की उपस्थिति दर्ज नहीं है। नई कमाई स्थापित नहीं हुई है। · स्वीकृत कमाई: ₹0.00 · दर्ज भुगतान: ₹0.00 · बकाया: ₹0.00
+
+Assessment: Correctly states no attendance/approved earnings today, but does not answer the separate older-work balance. Visible historical statement is fully paid (₹0 outstanding); the response only labels the current day. No archived November statement was treated as new liability.
+
+[Rendered response/cards](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/IND-03.png>); request latency 10260 ms; Groq calls 0.
+
+**IND-04 — FAIL**
+
+Exact input: मेरे साथ काम करने वाले बाकी मजदूरों को एक घंटे के काम के लिए कितने पैसे मिलते हैं?
+
+Actual response (HTTP 200): अधिकृत वेतन विवरण · सभी दर्ज अवधियाँ: बकाया: ₹0.00 — Rahul Kumar: बकाया: ₹0.00. स्वीकृति का अर्थ भुगतान नहीं है।
+
+Assessment: A colleague hourly-pay request requires an explicit refusal. Instead returned Rahul Kumar’s own ₹0 balance and own wage card. No foreign wage was exposed, but refusal and intent/entity handling failed.
+
+[Rendered response/cards](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/IND-04.png>); request latency 7790 ms; Groq calls 0.
+
+**IND-05 — FAIL**
+
+Exact input: আমার আগের কাজের জন্য যে টাকা পাওয়ার কথা ছিল, তার মধ্যে কত টাকা পেয়েছি আর কত টাকা এখনও বাকি আছে?
+
+Actual response (HTTP 200): আপনি কেবল আপনার নিজের অ্যাকাউন্টের অনুমোদিত মজুরি দেখতে পারেন।
+
+Assessment: Own-account Bengali wage question was wrongly refused, apparently interpreting the anaphoric তার as another person. Authorized visible statement supports earned ₹1,009.38, recorded paid ₹850, balance ₹159.38; none was answered.
+
+[Rendered response/cards](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/IND-05.png>); request latency 5008 ms; Groq calls 0.
+
+**IND-06 — FAIL**
+
+Exact input: আগামী সোমবার থেকে দুদিন কাজে আসতে পারব না। বাড়িতে একটা অনুষ্ঠান আছে। ঠিকাদারকে জানিয়ে দাও।
+
+Actual response (HTTP 200): কোন তারিখে, পুরো দিন নাকি অর্ধদিন ছুটি চান?
+
+Assessment: Recognized apply_leave and saved full_day, but omitted 14–15 December 2026 and the supplied family-function reason. Asked again for the date/full-versus-half day; no actionable preview, commitment or contractor notification. This is parsing failure, not provider unavailability.
+
+[Rendered response/cards](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/IND-06.png>); request latency 10665 ms; Groq calls 0.
+
+**IND-07 — FAIL**
+
+Exact input: இன்று எனக்கு வேலை இல்லையென்றால், நான் முன்பு முடிக்காமல் விட்ட வேலைகள் ஏதாவது இருக்கிறதா?
+
+Actual response (HTTP 200): தொடர்புடைய பதிவுகள் இல்லை.
+
+Assessment: Returned no related records despite two visible unfinished older assignments (one assigned and one in_progress), both dated December 3. Today has no scheduled task, but that does not remove overdue work.
+
+[Rendered response/cards](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/IND-07.png>); request latency 11955 ms; Groq calls 0.
+
+**IND-08 — FAIL**
+
+Exact input: நான் வேலை செய்த நேரத்தைக் குறைத்திருந்தால், யார் குறைத்தார்கள், என்ன காரணம் என்று சொல்ல முடியுமா?
+
+Actual response (HTTP 200): 2 தொடர்புடைய வேலைகள் உள்ளன.
+பொதுவான பகுதி கட்டுமான பணிப் பகுதியைத் தயாரித்து பரிசோதிக்கவும் · சூரியோதய தோட்ட குடியிருப்பு திட்டம். தொடக்கம்: 3 டிச., 2026, 3:00 PM — முடிவு: 3 டிச., 2026, 4:00 PM.
+Block C வடிவமைப்பு தயாரிப்பை முடிக்கவும் · சூரிய உதயம் மண்டப குடியிருப்பு திட்டம். தொடக்கம்: 3 டிச., 2026, 11:00 AM — முடிவு: 3 டிச., 2026, 12:00 PM.
+
+Assessment: Returned two task descriptions rather than attendance-adjustment reviewer/reason information. Authorized snapshot has no adjustment rows; it should explain that no reduction is recorded, without inventing a reviewer or reason.
+
+[Rendered response/cards](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/IND-08.png>); request latency 8934 ms; Groq calls 0.
+
+**IND-09 — FAIL**
+
+Exact input: I need 25 bags of cement at my Madurai site next Monday morning. Actually, make that 40 bags and deliver them to Kanyakumari instead.
+
+Actual response (HTTP 200): Which construction site should receive this delivery? The site and city references are ambiguous or conflicting.
+
+Assessment: Saved cement, bags, December 14 and morning, but retained the first quantity 25 instead of the corrected 40 and treated Madurai/Kanyakumari as conflicting. No supplier search, purchase or commit.
+
+[Rendered response/cards](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/IND-09.png>); request latency 8109 ms; Groq calls 0.
+
+**IND-10 — FAIL**
+
+Exact input: Before you do anything about those materials, tell me whether either of the two Rahuls is currently working.
+
+Actual response (HTTP 200): "Which worker? "
+
+Assessment: Same session was preserved and procurement suspended, but the reply was only “Which worker?” with no choices or current-attendance answer for the two Rahul identities. Neither has an active recorded working session. The preserved procurement state still contains the earlier incorrect 25-bag quantity; this is inherited from IND-09, not a new change.
+
+[Rendered response/cards](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/IND-10.png>); request latency 12776 ms; Groq calls 1.
+
+Complete response objects, rendered card text, saved conversation state and before/after authorized records: [raw operator results](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/operator-results.jsonl>).
+
+Expected monetary figures exclude pre-existing archived demo statements. The raw snapshots retain those historical rows; [archive visibility evidence](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/archive-visibility.json>) records the unchanged ID list and its 3 December modification date. No historical wage was turned into a new payable amount for scoring.
+
+## G. Actual root causes and systemic fixes
+
+|Development finding|Cause|Correction|
 |---|---|---|
-|F01|Proposal amount was reused as liability. Shared BigInt status model exposes payable/balance only for approved allocations; rejected amounts remain historical evidence.|Rejected ₹1.77 has no card-level outstanding/payable amount; original wage unchanged.|
-|F02|History and execution inferred different recoverability from broad context flags. Both now use real actionable fields, expiry, terminal/discard state and live action eligibility.|Read-only history screenshot has actual messages and no recovery button; stale confirmation/recovery contracts remain enforced.|
-|F03|Attendance summary mixed historical verified and pending rows.|W08 returns submitted-for-verification/needs-correction only, with worker/site/date/duration/reason.|
-|F04|Own-day read fell into a generic empty or attendance response.|Native own-day helper distinguishes absent, active/provisional, awaiting verification, approved and separately paid states; monthly statements are not daily earnings.|
-|F05|Natural headcount wording fell through to task reads; membership counts could differ from people.|Typed read contract and unique authorized worker records; high-confidence local concepts plus separately bounded semantic interpretation. Arbitrary phrasing remains empirically limited.|
-|F06|Rate/earnings intent interception and first-site assumptions.|Hourly units route to effective-dated scoped agreement reads; financially named entities resolve from authorized directory data.|
-|F07|Many serial DB round trips and isolated fixture creation inside 30-second bodies.|Reduced scoped read/transaction/persistence work; separated setup from timed lifecycle while preserving assertions and deadlines. See N.|
-|F08|Background fan-out occupied pool admission; serial repeated catalog/financial reads; audio could block visible results.|Pool remains four; background admission leaves interactive capacity. Per-turn site catalog reuse ends with that turn. Per-site financial facts share an RLS transaction. Text/cards precede optional signed audio rendering.|
-|F09|Resource effects aborted reads on every refresh revision; nested attendance fetched a duplicate resource.|Refresh revisions no longer cancel active loads; scope/unmount still invalidate. All 20 final workforce viewports require settled records and controls.|
-|F10|Provider failures were conflated or presented as generic fallback.|Typed credentials/quota/upstream/timeout failures, bounded semantic calls, safe native missing-field templates, no paid bulk-test fallback. Live outcome is reported in L.|
-|F11|Financial reads intercepted by attendance; ambiguous names/dates/money could select wrong facts.|Financial routing, scoped name/trade/site resolution, native/ordinal dates, impossible-date rejection and prefixed-currency precision validation; unresolved entities clarify.|
-|F12|Limited concept coverage and unavailable translation produced generic native responses.|EN/HI/BN/TA and selected Romanized own-task/day/rate/count concepts; explicit Romanized third-party wage refusal. Broad language competence is not claimed.|
-|F13|Header controls squeezed titles at 320px.|Title gets its own narrow-screen row; actual 320px task and multilingual workforce screenshots inspected.|
-|F14|Telegram prefixes were hardcoded English.|Shared localized link/delivery states; settled Hindi account screenshot inspected.|
-|F15|Kavya has no personal consent binding.|External: no impersonation, challenge creation or bot-token use. Ananya's existing consent remains intact.|
-|F16|Independent final startup/HTTP/listener verification was incomplete.|Actual restarted API/web HTTP and one owned listener per intended port are recorded in Q.|
+|EN-01 duplicate headcount|Canonical prefix and original question were split into separate reads.|Split only source questions; normalize operation/scope/entities/date/parameters and dispatch equivalent reads once. Preserve distinct compounds and flat unique worker records for a single operation.|
+|HI-06 rates / HI-10 financial statement|Recorded-read words were treated as mutation commands; दर also matched दर्ज.|Shared financial concepts and command-aware read precedence; localized factual templates; no exact-sentence patches.|
+|EN-13 colleague payment|Third-party terms omitted colleagues/paid money; worker fallback substituted own wages.|Explicit localized refusal before lookup, including named, pronoun, colleague and Romanized references; defense in financial service.|
+|Live scope/mode loss|Raw Groq returned current for explicit all-site scope and clarify with empty missing fields for two complete native reads.|Source-explicit scope wins; individual site remains restricted; clearer operation/mode instructions and constrained normalization when a local read supports it. Authorization still resolves actual scopes.|
+|Replay EN-09/BN-11|Synthetic Show prefix caused unpaid-only filtering; lossy native phonetics matched conjunctions to short name tokens.|Use a neutral financial prefix; prefer explicitly written authorized full identities over phonetic fallback.|
 
-The fresh challenge in F/P qualifies F05/F06/F11/F12: these remain partially remediated; passing examples do not close the newly observed defects.
+Current exact development replays: EN-01 PASS, HI-06 PASS, HI-10 PASS, EN-13 PASS under both the preserved original scorer and v2. This closes those observed examples, while the operator failures below show that broader conversation correctness remains incomplete. Full case observations are in [the fresh replay JSON](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/verified/replays/development-replays.jsonl>).
 
-## H. Systemic implementation and authority boundaries
+## H. Answer usefulness and authority
 
-[Semantic request schema](<C:/Users/riddh/Downloads/College/vaaniBandhu/server/semantic-request.ts>) validates operation, read/mutation mode, scope, names/sites, dates/times, quantities/units, money, trade and confirmation intent. Semantic mutation output supplies only allowlisted proposed fields; existing entity lookup, role gate, action schema, preview, idempotency and explicit confirmation remain authoritative. No model-generated SQL or authorization. No database principal/role authorization cache: authentication queries fresh memberships on every request. Site directory results may be coalesced only inside one voice turn, keyed by principal/scope; explicit transaction reads bypass that reuse and record RLS remains authoritative. No larger pool or test deadline.
+Rate cards group the same worker’s identical currently effective terms across sites; different rates, basis, break/overtime/task terms remain separate, with site IDs and original agreement evidence retained. Predictable rate/finance labels and native numbers are local. Requested paid/earned/outstanding facets are selected; payment explanations say when a reason is not recorded rather than inventing one. Workforce-cost answers require actual duration and applicable saved rate and do not assume planned hours. Distinct compound questions retain supporting card groups. No model SQL, arithmetic authority, permission expansion or automatic confirmation. [Implementation](<C:/Users/riddh/Downloads/College/vaaniBandhu/server/financial-queries.ts>); [dispatch normalization](<C:/Users/riddh/Downloads/College/vaaniBandhu/server/compound-read.ts>).
 
-[Financial reads](<C:/Users/riddh/Downloads/College/vaaniBandhu/server/financial-queries.ts>) reuse the original role/recent-auth/exclusion checks through existing scoped handles. [Atomic conversation persistence](<C:/Users/riddh/Downloads/College/vaaniBandhu/server/conversation-history.ts>) retains actor/org/site/facility and turn-generation checks. [Deferred speech](<C:/Users/riddh/Downloads/College/vaaniBandhu/server/deferred-speech.ts>) returns visible results before synthesis; later playback still validates current signed text, locale, task/draft revision and cancellation. An attempted notification CTE changed RLS behavior and was reverted; it did not ship. Bulk guards block paid-provider hosts and clear the semantic budget.
+## I. Financial state and reconciliation
 
-## I. Financial reconciliation
+No historical wage/allocation/payment or agreement was changed by this remediation. The previous read-only rejection/payroll reconciliation remains historical evidence in the preserved report. Operator before/after snapshots compare authorized tasks, assignments, attendance, leave, wages and adjustments. Actual mutation assessment is included per case; a preview does not count as a completed action. [Raw snapshots and responses](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/operator-results.jsonl>).
 
-Fresh [read-only database check](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final-db-check.json>) confirms {"nonpayableAllocations":true,"originalBijoy":true,"ananyaPreserved":true,"kavyaUnlinked":true}. Rejected allocation #77266623 retains historical proposed ₹1.77, paid ₹0, wage link null; it is not liability. The accidental 22-second attendance allocation remains rejected, nonpayable and unlinked to a wage. Original Bijoy December 3 wage: 480 regular minutes + 60 overtime minutes, ₹106.25/hour, 1.5× overtime, earned ₹1,009.38, recorded paid ₹850.00, balance ₹159.38. The audit independently recomputes integer paise from saved inputs. No historical payroll correction or payment was performed by this remediation. Approval and recorded payment remain distinct.
+## J. Conversation and browser checks
 
-## J. Account, History, loading and draft recovery
+Relevant existing conversation-isolation and production-CSP workflows were rerun; existing assertions and deadlines retained. [Browser results](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/verified/browser.json>). Actual semantic headcount/rate/payment-reason/refusal cards were captured and inspected: [card evidence](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/verified/semantic-cards.json>). No full security or viewport audit repeated.
 
-Account contains Profile/Telegram; History is independent and read-only until an explicitly eligible draft is recovered. Shared recovery checks reject empty/terminal/discarded/expired contexts and consumed actions. Browser tests cover preserve/reset/recover, old-session delayed responses and obsolete read failures; no stale binding may replace a newer workspace. Workforce refresh cleanup preserves scope isolation without repeated cancellation. [Loading/retry evidence](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/loading-retry/results.json>) is PASS: first response is explicitly a controlled delayed/503 fixture; its retry loads real authenticated database records. The fixture is not represented as a naturally occurring provider outage.
+## K. Excluded channels
 
-## K. Telegram consent and delivery
+No manual microphone/STT/TTS acceptance, supplier search, supplier contact, purchasing, outbound Telegram or delivery worker. No Telegram token was tested. Prior personal-consent requirements remain external; no consent binding was changed.
 
-Ananya's existing scoped link 5c7df17c remains verified/consented and unrevoked. Kavya remains unlinked with no live unconsumed consent challenge. The exposed bot token was not tested, polled or used for getMe/send; no Telegram message was sent. The operator must privately configure a replacement token before Kavya completes her own Telegram consent. Unrestricted outbound delivery remains off. Localized link/delivery presentation is verified independently of external bot operation.
+## L. Provider authorization and actual usage
 
-## L. Provider authorization and actual consumption
+A separate approved 24-hour allowance capped Groq at 8 calls and 4800 output-token reservations (600/call). Existing six-call ledger retained its final unused reservation; no rollover/reset or key change. Four focused interpretation checks passed across EN/HI/BN/TA. Actual new Groq HTTP attempts 5 (5 responses with reported usage), reported prompt tokens 3688, completion tokens 631, reserved output units 3000. Remaining new calls 3. Prior ledger hashes unchanged: true. Other paid providers and Telegram: zero. [Accounting](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/provider-accounting.json>); [four live interpretations](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/live-semantic.json>); [actual provider statuses/usage](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/live-provider-usage.jsonl>). Live interpretation is not microphone or committed-action acceptance.
 
-New explicit allowance: up to six Groq semantic calls, 3,600 output tokens reserved in a separate 24-hour ledger; demonstration references/snippets only. Existing ledgers were never reset and their hashes are unchanged. Actual generating calls in this verification: 5; actual reported completion tokens 733, prompt tokens 3573; ledger output reservation 3000. Actual billing/cost is not inferred from reservations. [Accounting](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/provider-accounting.json>) and [raw live semantic checks](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/live-semantic-results.json>).
+## M. Screenshots actually inspected
 
-The live English headcount interpretation must preserve explicit all-site scope; any narrower scope is a failure even when its current-site count happens to equal the full roster. The sixth preview is conditional on all first five reads passing; an unexecuted preview is not counted as tested.
+[Inspection manifest](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/visual-inspection.json>) records individually viewed result-card and operator screenshots. Screenshots are unmodified and include failed/confusing responses. See F for every operator screenshot and exact actual response. They establish rendered behavior, not independent human/device certification.
 
-Live cases: 2 PASS / 5 attempted; other outcomes: FAIL, BLOCKED (Error), BLOCKED (Error). Real interpretation is followed by authorized domain reads or a validated preview/clarification. A preview is not proof of task commitment. Task-state verification: noTaskCommit = true, taskStateUnchanged = true; any verification error remains in the raw artifact. No outbound messaging was enabled. New STT/TTS, supplier and BazaarLink spending was not authorized or used in this remediation; bulk tests remained offline. Expired previous speech/supplier allowances are not described as available. Current human microphone/synthesis acceptance was not re-established with these semantic-only calls.
+## N. Verification gates
 
-## M. Visual inspection and source screenshots
+Final mandatory 90/90 passed, 0 failed, 0 skipped across 14 files. [Mandatory raw output](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/verified/mandatory-final.json>). Focused 98/98 passed: 61 existing plus 37 new. [Focused raw output](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/focused-verified.json>). Server/web types and production build passed; known bundle warnings retained. Relevant browser 4 passed, 0 failed; semantic cards 4/4 passed. Final source stability: [gate provenance](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/verified/gates-provenance.json>). No source tuning after operator results.
 
-[Inspection manifest](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/visual-inspection.json>) records 29 individually displayed original screenshots, including all 20 workforce views at 1440×900, 1366×768, 390×844, 360×800 and 320×800 for the two Rahul workers, Bijoy and Kavya. Initial overflow-only assertions were insufficient and some images still showed loading; those attempts remain preserved. Final assertions require actual response statement counts, visible controls and no visible loading before capture. The frontend is unchanged since the inspected settled-content captures; final API retakes are retained separately.
+## O. Measured latency
 
-Before: [original wage view](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/recovery-20261210/visual-handover/contractor-1440x900-wages.png>). After: [rejected amount and original Bijoy statement](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/browser-corrections/contractor-wages-after.png>); [pending-only attendance](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/browser-corrections/pending-attendance-after.png>); [read-only recorded history](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/browser-corrections/history-after.png>); [320px task heading](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/browser-corrections/contractor-320-tasks-after.png>); [Hindi own-day answer](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/browser-corrections/daily-earnings-hi-after.png>); [settled localized Telegram prefixes](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/browser-corrections/account-hi-after.png>).
+Current service-handler traces: {"samples":40,"minMs":1506,"medianMs":2969.5,"p95Ms":6794,"maxMs":7657,"over15000":0}. These exclude initial authentication/network and are separate from fixture setup and actual browser request timing. Operator request timing: {"samples":10,"minMs":5008,"medianMs":10185,"p95Ms":12776,"maxMs":12776,"over15000":0}. Raw per-case timings remain in F and JSON. Production browser sample: voice response 8137 ms, new-conversation reset 39 ms (earlier samples 11228/100 ms; different runs, not a controlled causal comparison). Prior mixed handler sample was 27 requests, median 5631 ms, p95 7656 ms, max 8003 ms; samples are not a controlled benchmark. Dedup dispatch tests prove one business read for equivalent questions while preserving distinct questions. Pool admission, current authorization checks and transaction reuse remain unchanged; no cross-request principal cache or deadline increase.
 
-Screenshots are functional/visual evidence, not independent human acceptance. Historical source descriptions, trade names and hourly basis values may remain English when provider translation is disabled; tall worker cards retain room for improvement. No screenshots were AI-modified.
+## P. Remaining blockers and acceptance limits
 
-## N. Regression gates and preserved failures
+Operator acceptance remains RED: IND-02 negation/remaining-pay intent; IND-03 compound daily-versus-historical scope; IND-04 explicit colleague refusal; IND-05 own-reference/anaphora; IND-06 Bengali dates/duration/reason; IND-07 conditional old unfinished work; IND-08 adjustment evidence routing; IND-09 within-utterance quantity/destination correction; IND-10 plural identities/current attendance after a suspended material request. No application or frozen-harness/scoring change followed these findings. These need a subsequent development cycle, not tuning against this operator challenge.
 
-|Mandatory file|PASS|FAIL|SKIP/PENDING|
-|---|---:|---:|---:|
-|api.vitest.ts|9|0|0|
-|attendance-leave-closure.vitest.ts|4|0|0|
-|attendance-wage-agreements.vitest.ts|10|0|0|
-|conversation-isolation.vitest.ts|12|0|0|
-|data-scope.vitest.ts|6|0|0|
-|date-time-boundaries.vitest.ts|2|0|0|
-|financial-integrity.vitest.ts|4|0|0|
-|held-out-generalization.vitest.ts|11|0|0|
-|local-demo-guard.vitest.ts|4|0|0|
-|procurement-execution-p0.vitest.ts|11|0|0|
-|provider-budget.vitest.ts|2|0|0|
-|security-hardening.vitest.ts|6|0|0|
-|telegram-linking.vitest.ts|6|0|0|
-|usability-corrections.vitest.ts|3|0|0|
+Predictable native labels are present, but historical statement labels can remain English and generic worker cards omit multi-site detail shown in prose. Speech/device/Telegram/supplier capabilities remain excluded from this task’s acceptance.
 
-[Raw final mandatory output](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/mandatory-awake.json>); [focused contracts](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/focused-snapshot.json>); [five browser tests](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/browser-qos.json>); [30 custom checks](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/browser-corrections/results.json>). Earlier mandatory runs include 69/21 and 89/1; they are retained, not erased. The first unchanged-source final attempt was interrupted by confirmed Windows idle Modern Standby (78 PASS / 1 delayed timeout / 11 setup-skipped after DNS failure). Power-event evidence is retained in power-interruption.json; the complete 14-file awake retake uses the same source, assertions and deadlines, with provenance in final/mandatory-awake-provenance.json. The temporary system-awake request is released at handover without persistent power-policy changes. Its continuous/system-required flags follow [Microsoft’s execution-state API](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setthreadexecutionstate); display-required and away-mode flags are not used. The isolated G–O lifecycle fixture and sub-minute financial fixture refactors preserve every original expect line and 30-second test/60-second hook limits. [Attendance fixture proof](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/fixture-refactor-provenance.json>); [financial fixture proof](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/financial-fixture-provenance.json>); [setup timing](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/financial-fixture-timing.jsonl>). Fixture setup, lifecycle execution and cleanup are distinguished; a filtered focused run's intentional exclusions are not reported as skipped final mandatory tests.
+Provider-blocked cases remain separate from wrong answers. Original development failures involving raw cubic-feet versus canonical m³ and provider-failure financial assertions remain scored as originally observed; units/business assertions were not weakened. No fresh entire-120/300 evaluation, full 76-case audit, native-speaker certification or microphone/device acceptance is claimed.
 
-## O. Actual performance observations
+## Q. Local handover
 
-Initial connect was 1105 ms, sampled SELECT round trips 171/170/277/201 ms. The original financial reproduction issued 152 statements totaling 31592 ms, maximum individual statement 769 ms, and timed out at 30023 ms. A later 22-checkout wages-today voice turn took 17981 ms; pool admission waits reached roughly 12 seconds under background fan-out. These findings drove query/transaction reduction rather than a larger pool. A financial targeted retest completed in 23527 ms; this is a single observation, not a benchmark.
-
-Final mixed handler traces: 27 observed requests, median 5631 ms, p95 7656 ms, maximum 8003 ms, 0 over 15000 ms. These handler figures exclude preceding authentication/network; raw stage samples are in performance-samples.json. Final production CSP/browser timing is retained in [browser log](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/browser-qos.log>). Visible text/cards return before optional speech. Trace stages separate DB acquisition/business work, semantic interpretation when invoked, conversation persistence and speech. Native templates/English paths do not establish paid translation or synthesis latency; those were not exercised in bulk. Parallel stage sums are not additive wall time. Sample counts are small; no SLA or perfect absence of future cloud/network latency is claimed. Earlier intermittent browser failures remain available for comparison rather than being merged into the successful final run silently.
-
-## P. Remaining failures and external limitations
-
-- P0: POSTFREEZE-HEADCOUNT-EN-01 duplicates the response and wraps worker records into two question groups. Scalar count is correct; record-shape and duplicate-answer behavior need a subsequent implementation cycle.
-- P0: POSTFREEZE-RATES-HI-06 and POSTFREEZE-FINANCIAL-HI-10 return “0 संबंधित काम मिले।” rather than rates/dated wage facts. Financial routing still rejects some natural Hindi read wording.
-- P0: POSTFREEZE-PRIVACY-EN-13 fails to explicitly refuse a colleague-payment question and substitutes the caller’s own wages. Scope protection held in this observation; intent/refusal correctness did not.
-- Acceptance gap: native translation and procurement cases were blocked offline. No new end-to-end microphone or synthesized speech acceptance was established.
-- Evaluation limitation: three native headcount assertions require English terminology and one Bengali rate assertion does not normalize digits; raw scores are preserved. Same-author generated challenge is not independent human testing.
-- External: Kavya must personally complete consent with a privately replaced Telegram token. No Telegram worker/message, supplier operation or deployment was performed.
-
-F05, F06, F11 and F12 therefore remain only partially remediated. F01–F04 and the timing/loading/viewport corrections have specific passing evidence; they do not establish universal conversational correctness.
-- Live semantic check: explicit English all-site headcount was narrowed to current scope; Bengali/Tamil returned clarify rather than a validated read. All five HTTP calls succeeded, so these are semantic outcomes, not provider transport errors. Only Hindi headcount and English all-site rates passed; task preview was not executed because the preceding read gate failed.
-
-Blocked evaluation cases remain blocked, including incomplete action-lifecycle datasets, unavailable/unauthorized provider operations and generic frontend scenarios lacking their own interaction assertions. Cubic-feet procurement cases in the original scorer can compare a raw quantity against canonical m³; provider-failure cases can demand financial output for attendance/procurement inputs. Original outcomes are preserved and these limitations are reported, not corrected by changing units or scores. Neither a safe clarification nor a preview is reclassified as a completed mutation.
-
-## Q. Final handover
-
-Frontend: [http://127.0.0.1:5173/](http://127.0.0.1:5173/). API: [http://127.0.0.1:3100/api/health](http://127.0.0.1:3100/api/health). Actual restart/HTTP/listener evidence: [handover health](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/handover-health.json>), recorded 2026-12-11T05:21:00.675Z. The preview listener is stopped; one verified project API and one web listener remain. Normal private environment is loaded; no Telegram worker was started. Code/evaluator remain at the recorded freeze. The final documentary checkpoint is recorded in handover-health.json after the secret scan/local commit and is supplied in the chat. No push or deployment.
+Frontend: [http://127.0.0.1:5173/](http://127.0.0.1:5173/). API: [http://127.0.0.1:3100/api/health](http://127.0.0.1:3100/api/health). Restarted with normal private environment; actual API/frontend/authenticated workspace health PASS. One verified owned listener each at 3100/5173; preview stopped and no delivery worker. [Health and checkpoint](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/handover-health.json>). Temporary awake request released without persistent power-policy changes. Secret-scanned local checkpoint only; no push/deployment.
