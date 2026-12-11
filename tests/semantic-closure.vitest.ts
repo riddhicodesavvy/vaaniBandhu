@@ -28,7 +28,7 @@ it('groups identical worker terms across sites and preserves differences and eff
  expect(groupAgreements([base,{...base,effective_date:'2026-11-01',rate_paise:'20000'},{...base,effective_date:'2027-01-01',rate_paise:'30000'}],'2026-12-01')[0].rate_paise).toBe('20000');
 });
 it('corrected evaluator accepts native facts and rejects wrong counts, duplicate identities, wrong rates and misleading numeric substrings',()=>{
- expect(normalizeNumbers('१२ ১২ ௧௨')).toBe('12 12 12');expect(moneyTokens('১১৫.০৭₹')).toContain('11507');expect(moneyTokens('₹1,115.07')).not.toContain('11507');
+ expect(normalizeNumbers('१२ ১২ ௧௨')).toBe('12 12 12');expect(moneyTokens('১১৫.০৭₹')).toContain('11507');expect(moneyTokens('₹1,115.07')).not.toContain('11507');expect(moneyTokens('Effective 2026-12-03; ₹12.00')).not.toContain('202600');
  const s={expectedAuth:'allow',expectedIntent:'workforce_count',expectedFacts:{uniqueWorkerCount:2},counterfactualOrg:{workers:[{name:'A'}]},language:'bn'};
  const run=(text:string,rows:any[])=>scoreScenario(s,[{status:200,body:{replyText:text,records:rows}}],{workerIds:['a','b']}).verdict;
  expect(run('আপনার ২ জন কর্মী আছেন',[{user_id:'a'},{user_id:'b'}])).toBe('PASS');

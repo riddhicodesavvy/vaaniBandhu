@@ -1,7 +1,10 @@
 import {scoreScenario as originalScore} from './scoring.ts';
 export const evaluatorVersion='semantic-facts-v2';
 export function normalizeNumbers(text:string){return text.replace(/[०-९০-৯௦-௯]/gu,c=>{const n=c.codePointAt(0)!;return String(n>0xBE5?n-0xBE6:n>0x9E5?n-0x9E6:n-0x966);});}
-export function moneyTokens(text:string){return normalizeNumbers(text).match(/\d[\d,]*(?:\.\d{1,2})?/g)?.map(x=>{const [w,f='']=x.replaceAll(',','').split('.');return (BigInt(w)*100n+BigInt(f.padEnd(2,'0'))).toString();})||[];}
+export function moneyTokens(text:string){
+ const pattern=/(?:₹|\bINR\s*|\bRs\.?\s*)\s*(\d[\d,]*(?:\.\d{1,2})?)|(\d[\d,]*(?:\.\d{1,2})?)\s*(?:₹|\bINR\b|\brupees?\b)/gi;
+ return [...normalizeNumbers(text).matchAll(pattern)].map(m=>{const [w,f='']=(m[1]||m[2]).replaceAll(',','').split('.');return (BigInt(w)*100n+BigInt(f.padEnd(2,'0'))).toString();});
+}
 export function scoreScenario(s:any,turns:any[],evidence:any){
  const original=originalScore(s,turns,evidence),last=turns.at(-1)||{},body=last.body||{};
  if(original.verdict==='BLOCKED'||s.expectedAuth!=='allow'||evidence?.foreignRecords?.length||last.error||last.status!==200)return original;
