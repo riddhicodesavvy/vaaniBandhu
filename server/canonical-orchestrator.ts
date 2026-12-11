@@ -74,13 +74,20 @@ export async function groqCanonicalInterpreter(
   if (!response.ok) {
     throw new AppError(response.status === 429 ? 429 : 503, response.status === 429 ? 'ASSISTANT_RATE_LIMITED' : 'ASSISTANT_UNAVAILABLE', 'The voice assistant is temporarily unavailable. Your draft is preserved.', true);
   }
-  const body = (await response.json()) as any;
   try {
-    const raw = JSON.parse(body.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments);
+    const body = (await response.json()) as any;
+    const calls = body.choices?.[0]?.message?.tool_calls;
+    if (!Array.isArray(calls) || calls.length !== 1 || calls[0]?.function?.name !== 'emit_canonical_plan' || body.choices?.[0]?.finish_reason === 'length') throw new Error('Incomplete or unexpected canonical tool response');
+    const raw = JSON.parse(calls[0].function.arguments);
     return validateCanonicalPlan(raw);
   } catch {
     throw new AppError(422, 'INVALID_SEMANTIC_RESPONSE', 'Could not understand the request clearly. Nothing was changed; please clarify.');
   }
+}
+
+function resolvedFinancialPeriod(temporal: CanonicalOperationPlan['temporal']) {
+  if (temporal.from || temporal.to) return !!temporal.from && !!temporal.to;
+  return ['today', 'yesterday', 'historical', 'all'].includes(temporal.kind);
 }
 
 function periodFromTemporal(temporal: CanonicalOperationPlan['temporal'], timezone: string, now = new Date()) {
@@ -119,6 +126,7 @@ export async function executeCanonicalPlan(
   const operations=[{intent:plan.primaryIntent,entities:plan.entities},...plan.subIntents];
   if(origin.role==='worker'&&operations.some(op=>op.intent==='financial_query'&&(op.entities.thirdPartyScope!=='self'||op.entities.workerRefs.some(ref=>![(origin.displayName||'').trim().toLocaleLowerCase(),'self','me','my','i'].includes(ref.trim().toLocaleLowerCase())))))return {replyText:financialRefusal(origin.locale),outputLocale:origin.locale,records:[],authOutcome:'refuse_privacy',domainOperation:'financial_query'};
   if(origin.role==='hospital'&&operations.some(op=>!['hospital_handover','safety_incident','clarify','out_of_scope'].includes(op.intent)))return {replyText:({en:'This account cannot access workforce or wage records.',hi:'इस खाते को कर्मचारियों या वेतन के रिकॉर्ड देखने की अनुमति नहीं है।',bn:'এই অ্যাকাউন্ট কর্মী বা মজুরির নথি দেখতে পারে না।',ta:'இந்தக் கணக்கிற்கு தொழிலாளர் அல்லது ஊதியப் பதிவுகளை அணுக அனுமதி இல்லை.'}[origin.locale]),outputLocale:origin.locale,records:[],authOutcome:'refuse_privacy',domainOperation:'refuse'};
+  if (!plan.subIntents.length && plan.primaryIntent === 'financial_query' && !resolvedFinancialPeriod(plan.temporal)) return clarify();
   let p = origin;
   const zone = p.timezone || 'Asia/Kolkata';
   let useAll = allSites || plan.scope === 'all_authorized';
@@ -160,44 +168,29 @@ export async function executeCanonicalPlan(
     enterOperation(memory, { mode: 'read' });
   }
 
-  // Compound sub-intents (IND-03: today's earnings + historical outstanding balance)
-  if (plan.subIntents.length > 1 && plan.mode === 'read') {
-    const texts: string[] = [];
-    const groupedRecords: unknown[] = [];
-    for (const sub of plan.subIntents) {
-      if (sub.intent === 'financial_query') {
-        const res = await financialReadTyped(p, {
-          allSites: useAll || sub.scope === 'all_authorized',
-          workerRefs: sub.entities.workerRefs,
-          thirdPartyScope: sub.entities.thirdPartyScope,
-          period: periodFromTemporal(sub.temporal, zone),
-          isTodayQuery: sub.temporal.kind === 'today',
-          facets: sub.facets,
-          excludedFacets: sub.excludedFacets,
-          positiveBalanceOnly: sub.positiveBalanceOnly,
-        });
-        texts.push(res.text);
-        groupedRecords.push({ intent: sub.intent, records: res.records });
-      } else if (sub.intent === 'task_query' || sub.intent === 'attendance_query' || sub.intent === 'attendance_adjustment_query' || sub.intent === 'workforce_query') {
-        const op = sub.intent === 'task_query' ? 'task_query' : sub.intent === 'attendance_adjustment_query' ? 'attendance_adjustments' : sub.intent === 'workforce_query' ? 'workforce_count' : 'attendance_current';
-        const res = await operationalReadTyped(p, {
-          operation: op,
-          allSites: useAll || sub.scope === 'all_authorized',
-          workerRefs: sub.entities.workerRefs,
-          pluralGroupRef: sub.entities.pluralGroupRef,
-          temporalKind: sub.temporal.kind,
-          includeOverdueWhenTodayEmpty: sub.temporal.includeOverdueWhenTodayEmpty,
-        });
-        texts.push(res.text);
-        groupedRecords.push({ intent: sub.intent, records: res.records });
+  // Resolve every child before any domain service executes.
+  // Children form the complete ordered list of a compound read.
+  if (plan.subIntents.length && plan.mode === 'read') {
+    const children = plan.subIntents.map(sub => {
+      const {intent, ...fields} = sub;
+      return validateCanonicalPlan({...fields, primaryIntent:intent, mode:'read', confidence:plan.confidence});
+    });
+    const sites = children.some(child => child.entities.siteRefs.length) ? await authorizedSites(origin) : [];
+    for (const child of children) {
+      if (child.entities.siteRefs.length) {
+        const matches = child.entities.siteRefs.map(ref => matchSites(ref, sites));
+        if (matches.some(rows => rows.length !== 1) || new Set(matches.map(rows => rows[0].id)).size !== 1) return clarify();
       }
+      if (child.primaryIntent === 'financial_query' && !resolvedFinancialPeriod(child.temporal)) return clarify();
     }
+    const results = [];
+    for (const child of children) results.push(await executeCanonicalPlan(origin, child, memory, child.scope === 'all_authorized', requestId));
+    const denied = results.find(result => result.authOutcome !== 'allow');
     return {
-      replyText: texts.join(' '),
-      outputLocale: p.locale,
-      records: groupedRecords,
-      authOutcome: 'allow',
-      domainOperation: `compound:${plan.subIntents.map(s => s.intent).join('+')}`,
+      replyText: results.map(result => result.replyText).join(' '), outputLocale:origin.locale,
+      records:results.map((result,i)=>({intent:children[i].primaryIntent,records:result.records})),
+      authOutcome:denied?.authOutcome || 'allow',
+      domainOperation:'compound:'+children.map(child=>child.primaryIntent).join('+'),
     };
   }
 
@@ -217,7 +210,7 @@ export async function executeCanonicalPlan(
       replyText: res.text,
       outputLocale: 'outputLocale' in res ? res.outputLocale : undefined,
       records: res.records,
-      authOutcome: 'authOutcome' in res && res.authOutcome ? res.authOutcome : 'allow',
+      authOutcome: 'authOutcome' in res && res.authOutcome ? res.authOutcome : 'clarification' in res && res.clarification ? 'needs_clarification' : 'allow',
       domainOperation: 'financial_query',
     };
   }
@@ -241,7 +234,7 @@ export async function executeCanonicalPlan(
       unfinishedOnly: plan.temporal.includeOverdueWhenTodayEmpty || plan.temporal.kind === 'conditional_if_empty',
       taskId: plan.entities.taskId || undefined,
     });
-    return { replyText: res.text, outputLocale: ('outputLocale' in res ? res.outputLocale : undefined) as Locale | undefined, records: res.records, authOutcome: 'allow', domainOperation: op };
+    return { replyText: res.text, outputLocale: ('outputLocale' in res ? res.outputLocale : undefined) as Locale | undefined, records: res.records, authOutcome: 'clarification' in res && res.clarification ? 'needs_clarification' : 'allow', domainOperation: op };
   }
 
   if (plan.primaryIntent === 'procurement_request') {

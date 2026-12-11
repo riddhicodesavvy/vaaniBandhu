@@ -173,8 +173,14 @@ export interface OperationalQueryInput {
 }
 
 export async function operationalReadTyped(p: Principal, query: OperationalQueryInput) {
+  const clarify = () => ({ clarification: true, outputLocale:p.locale, records:[], text:({en:'Please clarify the site, operation or date period. You can also use the manual controls.',hi:'साइट, कार्य या तारीख की अवधि स्पष्ट करें। आप मैनुअल विकल्प भी उपयोग कर सकते हैं।',bn:'কর্মস্থল, কাজ বা তারিখের সময়সীমা স্পষ্ট করুন। ম্যানুয়াল বিকল্পও ব্যবহার করতে পারেন।',ta:'தளம், செயல் அல்லது தேதிக் காலத்தைத் தெளிவாக்குங்கள். கைமுறை வசதிகளையும் பயன்படுத்தலாம்.'}[p.locale]) });
+  // Unsupported typed requests must never fall through to an unrelated task read.
+  if (query.operation === 'availability') return clarify();
+  if (query.operation === 'task_query' && query.temporalKind && !['all','today','conditional_if_empty'].includes(query.temporalKind)) return clarify();
   const sites = p.role !== 'hospital' ? await authorizedSites(p) : [];
-  const explicit = query.siteRefs?.length ? matchSites(query.siteRefs.join(' '), sites) : [];
+  const matches = (query.siteRefs || []).map(ref => matchSites(ref, sites));
+  if (matches.some(rows => rows.length !== 1) || new Set(matches.map(rows => rows[0].id)).size > 1) return clarify();
+  const explicit = matches.length ? matches[0] : [];
   if (explicit.length === 1) p = await principalAtSite(p, explicit[0].id);
   const useAll = (query.allSites ?? false) && explicit.length !== 1;
   const zone = p.timezone || 'Asia/Kolkata';

@@ -43,3 +43,25 @@ describe('canonical authority boundaries (component fixtures, not live LLM evide
   finally{for(const k of keys)if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k];}
  });
 });
+describe('compound operation scope boundaries',()=>{
+ it('executes a single declared child rather than the parent placeholder',async()=>{
+  await executeCanonicalPlan(principal,read({subIntents:[{intent:'task_query',scope:'current',temporal:{kind:'today'}}]}),{},false,'req');
+  expect(fx.financial).not.toHaveBeenCalled();expect(fx.operational).toHaveBeenCalledWith(expect.anything(),expect.objectContaining({operation:'task_query',temporalKind:'today'}));
+ });
+ it('resolves each child site independently and narrows all-site UI context',async()=>{
+  await executeCanonicalPlan(principal,read({subIntents:[{intent:'financial_query',entities:{siteRefs:['Harbor']}},{intent:'financial_query',entities:{siteRefs:['Juniper']}}]}),{},true,'req');
+  expect(fx.financial.mock.calls.map(([p,q])=>[p.siteId,q.allSites])).toEqual([['south',false],['north',false]]);
+ });
+ it('validates all child sites before executing any child',async()=>{
+  const result=await executeCanonicalPlan(principal,read({subIntents:[{intent:'financial_query'},{intent:'task_query',entities:{siteRefs:['Unknown place']}}]}),{},false,'req');
+  expect(result.authOutcome).toBe('needs_clarification');expect(fx.financial).not.toHaveBeenCalled();expect(fx.operational).not.toHaveBeenCalled();
+ });
+ it('never interprets unresolved relative financial periods as all-time',async()=>{
+  const result=await executeCanonicalPlan(principal,read({temporal:{kind:'relative',rawExpression:'the earlier pay cycle'}}),{},false,'req');
+  expect(result.authOutcome).toBe('needs_clarification');expect(fx.financial).not.toHaveBeenCalled();
+ });
+ it('keeps excluded facets and temporal scopes separate for every child',async()=>{
+  await executeCanonicalPlan(principal,read({subIntents:[{intent:'financial_query',temporal:{kind:'range',from:'2026-09-01',to:'2026-09-04'},facets:['paid'],excludedFacets:['outstanding']},{intent:'financial_query',temporal:{kind:'range',from:'2026-10-01',to:'2026-10-04'},facets:['outstanding'],excludedFacets:['paid']}]}),{},false,'req');
+  expect(fx.financial.mock.calls.map(([,q])=>[q.period,q.facets,q.excludedFacets])).toEqual([[{from:'2026-09-01',to:'2026-09-04'},['paid'],['outstanding']],[{from:'2026-10-01',to:'2026-10-04'},['outstanding'],['paid']]]);
+ });
+});
