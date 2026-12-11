@@ -32,7 +32,8 @@ async function evidence(p){
   const earned=w.basis==='hourly'?((rate*regular*10000n+rate*ot*mult+300000n)/600000n).toString():null;
   return {id:w.id,worker_user_id:w.worker_user_id,period:w.period,earnedPaise:earned,recordedPaidPaise:String(w.paid_recorded_paise),balancePaise:earned==null?null:(BigInt(earned)-BigInt(w.paid_recorded_paise)).toString()};
  });
- return {at:new Date().toISOString(),day,sites,workers,uniqueWorkerIds:[...new Set(workers.map(w=>w.user_id))],wageFacts,...data};
+ const d=new Date(day+'T12:00:00Z');let delta=(8-d.getUTCDay())%7;if(delta===0)delta=7;const nextMonday=new Date(+d+delta*86400000).toISOString().slice(0,10);
+ return {at:new Date().toISOString(),day,nextMonday,followingDay:new Date(Date.parse(nextMonday+'T12:00:00Z')+86400000).toISOString().slice(0,10),sites,workers,uniqueWorkerIds:[...new Set(workers.map(w=>w.user_id))],wageFacts,...data};
 }
 const fingerprint=e=>digest(JSON.stringify(['tasks','attendance','leaves','wages','adjustments','assignments'].map(k=>[k,e[k].sort((a,b)=>a.id.localeCompare(b.id))])));
 try{
@@ -52,7 +53,7 @@ try{
    result.renderedConversation=await page.locator('.voice-workspace').innerText();
    result.renderedCards=await page.locator('.conversation-results').allInnerTexts();
    result.screenshot=root+'/'+s.id+'.png';await page.screenshot({path:result.screenshot,fullPage:true});
-   const after=await evidence(p);result.afterEvidence=after;result.businessStateUnchanged=fingerprint(before)===fingerprint(after);
+   const after=await evidence(p);result.afterEvidence=after;if(result.actual?.sessionId)result.savedContext=await transaction(p,async db=>(await db.query('SELECT context FROM vb.conversation_sessions WHERE id=$1 AND actor_id=$2',[result.actual.sessionId,p.id])).rows[0]?.context);result.businessStateUnchanged=fingerprint(before)===fingerprint(after);
    result.noConfirmationClicked=true;result.providerCalls=ledger()-beforeCalls;result.elapsedMs=Date.now()-start;
   }catch(error){result.error=error.message;result.providerCalls=ledger()-beforeCalls;result.elapsedMs=Date.now()-start;}
   results.push(result);fs.appendFileSync(root+'/operator-results.jsonl',JSON.stringify(result)+'\n');console.log(JSON.stringify({id:s.id,http:result.http,error:result.error,ms:result.responseMs,providerCalls:result.providerCalls}));
