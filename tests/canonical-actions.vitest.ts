@@ -8,6 +8,12 @@ const ids={actor:'00000000-0000-4000-8000-000000000001',worker:'00000000-0000-40
 const p={id:ids.actor,firebaseUid:'fixture',role:'contractor',locale:'en',siteId:'north',organizationId:'org',facilityId:null,authTime:Date.now()/1000} as const;
 const taskSlots={workerUserId:ids.worker,title:'Repair landing rail',instructions:'Replace loose rail brackets',location:'North landing',scheduledStart:'2027-01-05T09:00:00+05:30',scheduledEnd:'2027-01-05T17:00:00+05:30'};
 const plan=(type:string,payload:any,extra:any={})=>validateCanonicalPlan({primaryIntent:'domain_action',mode:'write',action:{type,payload},...extra});
+for(const [ref,names]of [['Li',['Li Wen','Li Chen','Ng Tao']],['রবি',['রবি দাস','রবি সেন','মীরা পাল']],['मीरा',['मीरा देव','मीरा पाल','रवि दास']],['கவி',['கவி ராஜ்','கவி ராம்','மீரா தேவி']]] as const)it('typed plural group resolves authorized distinct workers without name-specific interception: '+ref,async()=>{
+ const people=names.map((display_name,i)=>({user_id:'00000000-0000-4000-8000-00000000000'+(i+4),display_name,worker_code:'GROUP-'+i,site_id:'north',trade:'Carpenter'}));fx.catalog.mockResolvedValue([...people,{...people[0]}]);
+ const {workerUserId,...payload}=taskSlots;
+ await executeCanonicalPlan(p,plan('create_group_task',payload,{entities:{workerRefs:[ref],pluralGroupRef:ref}}),{currentUtterance:'Shared assignment for '+ref},false,'req');
+ expect(fx.draft).toHaveBeenCalledWith(p,'create_group_task',expect.objectContaining({workerUserIds:people.slice(0,2).map(w=>w.user_id)}),'req');
+});
 beforeEach(()=>{vi.clearAllMocks();fx.gate.mockReset();fx.cancel.mockReset();fx.catalog.mockResolvedValue([{user_id:ids.worker,display_name:'Mira Vale',worker_code:'W-A',site_id:'north',trade:'Carpenter'}]);fx.draft.mockResolvedValue({id:'draft',version:1,payload_hash:'hash'});fx.task.mockResolvedValue({id:ids.task,version:4,current_revision_id:'revision',assignments:[{id:'assignment',worker_user_id:ids.worker}]});});
 it('partial typed slots produce clarification without a draft or mutation',async()=>{
  const memory:any={};const result=await executeCanonicalPlan(p,plan('create_task',{instructions:'Replace brackets'}),memory,false,'req');expect(result.authOutcome).toBe('needs_clarification');expect(fx.draft).not.toHaveBeenCalled();expect(memory.proposal.slots.instructions).toBe('Replace brackets');

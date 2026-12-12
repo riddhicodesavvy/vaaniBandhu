@@ -1,4 +1,4 @@
-import type {Principal} from './db.ts';
+import {transaction,type Principal} from './db.ts';
 import type {CanonicalOperationPlan} from './canonical-plan.ts';
 import {actionSchemas,type ActionType} from './contracts.ts';
 import * as domain from './domain.ts';
@@ -7,7 +7,8 @@ import {resolveWorkerCandidates} from './worker-resolution.ts';
 import {missingQuestion} from './missing-question.ts';
 import {enterOperation,type Operation} from './conversation-context.ts';
 import {attendanceRecordsTyped} from './attendance-read.ts';
-import {applyCorrections} from './correction-reducer.ts';
+import {applyCorrections,resolvePluralWorkers} from './correction-reducer.ts';
+import {draftSummaryText} from './draft-preview.ts';
 
 /** Typed preparation only. All consequential changes retain domain confirmation. */
 export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperationPlan,memory:Record<string,any>,requestId:string){
@@ -28,7 +29,16 @@ export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperation
  if(focusBound){memory.focus=focus;memory.focusBoundToCurrentTurn=true;}
  memory.sourceRecordingIds=plan.conversationRef==='new'?incomingRecordings:[...new Set([...(memory.sourceRecordingIds||[]),...incomingRecordings])].slice(-8);
  const same=plan.conversationRef==='continue'||plan.conversationRef==='correct';
- const prior=same&&memory.proposal?.actionType===action.type?memory.proposal.slots:{};
+ let prior=same&&memory.proposal?.actionType===action.type?memory.proposal.slots:{};
+ const activeDraftId=memory.pendingActionId||memory.recoverableActionId;
+ if(same&&!Object.keys(prior).length&&activeDraftId){
+  const staged=await transaction(p,async db=>(await db.query('SELECT id,action_type,site_id,payload FROM vb.pending_actions WHERE id=$1 AND consumed_at IS NULL AND cancelled_at IS NULL AND expires_at>now()',[activeDraftId])).rows[0]).catch(()=>null);
+  if(staged&&staged.action_type===action.type&&staged.payload&&typeof staged.payload==='object'){
+   prior={...(staged.payload as Record<string,unknown>)};
+   if(staged.site_id&&staged.site_id!==p.siteId&&!focusBound)p=await principalAtSite(p,staged.site_id);
+   memory.pendingActionId=staged.id;
+  }
+ }
  const slots:Record<string,any>=applyCorrections({...prior,...action.payload},plan.corrections).slots;
  const clarify=(fields:string[])=>{
   memory.proposal={kind:'draft',actionType:action.type,slots};
@@ -40,8 +50,11 @@ export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperation
   const catalog=(await organizationWorkers(p)).filter(w=>w.site_id===p.siteId);
   const unique=[...new Map(catalog.map(w=>[w.user_id,w])).values()];
   const selected=[];
+  const spokenEvidence=plan.conversationRef==='new'?(currentUtterance||''):((memory.messages||[]).map((m:any)=>String(m?.content||'')).join(' ')||currentUtterance||'');
+  const allowGroupPlural=action.type==='create_group_task'&&plan.entities.workerRefs.length===1&&!!plan.entities.pluralGroupRef?.trim();
   for(const ref of plan.entities.workerRefs){
-   const matches=resolveWorkerCandidates(ref,unique,ref,ref);
+   const matches=allowGroupPlural?resolvePluralWorkers(ref,unique):resolveWorkerCandidates(ref,unique,spokenEvidence||ref,currentUtterance||ref,action.type==='create_group_task'?undefined:slots.workerUserId);
+   if(allowGroupPlural&&matches.length>1){selected.push(...matches.map(m=>m.user_id));continue;}
    if(matches.length!==1)return clarify(['workerUserId']);
    selected.push(matches[0].user_id);
   }
@@ -95,5 +108,7 @@ export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperation
  memory.pendingActionId=draft.id;
  memory.pendingBinding={id:draft.id,version:draft.version,payloadHash:draft.payload_hash};
  memory.eligibleActionIds=[draft.id];memory.proposal=undefined;delete memory.recoverableActionId;
- return {replyText:({en:'Review this exact action before confirming. Nothing has changed yet.',hi:'पुष्टि करने से पहले इस कार्रवाई की समीक्षा करें। अभी कोई बदलाव नहीं हुआ है।',bn:'নিশ্চিত করার আগে এই কাজটি পর্যালোচনা করুন। এখনও কিছু বদলায়নি।',ta:'உறுதிப்படுத்தும் முன் இந்தச் செயலை மதிப்பாய்வு செய்யுங்கள். இன்னும் மாற்றம் ஏதும் இல்லை.'}[p.locale]),outputLocale:p.locale,records:[draft],pendingAction:draft,authOutcome:'allow',domainOperation:action.type};
+ const preview=await draftSummaryText(p,draft,p.locale).catch(()=>null);
+ const fallback={en:'Review this exact action before confirming. Nothing has changed yet.',hi:'पुष्टि करने से पहले इस कार्रवाई की समीक्षा करें। अभी कोई बदलाव नहीं हुआ है।',bn:'নিশ্চিত করার আগে এই কাজের বিবরণ দেখুন। এখনও কিছু বদলায়নি।',ta:'உறுதிப்படுத்தும் முன் இந்தச் செயலின் விவரங்களை மதிப்பாய்வு செய்யுங்கள். இன்னும் மாற்றம் இல்லை.'}[p.locale];
+ return {replyText:preview?.text||fallback,outputLocale:preview?.locale||p.locale,records:[draft],pendingAction:draft,authOutcome:'allow',domainOperation:action.type};
 }

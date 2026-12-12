@@ -22,7 +22,12 @@ export const canonicalTrade=(v:string)=>({painting:'painter',paint:'painter',ele
 export async function inspectWorker(db:Db,p:Principal,person:string,start?:string,end?:string,trade='',excludeTask?:string):Promise<WorkerAvailability>{
  requireCondition(p.siteId,400,'SITE_REQUIRED','Choose an authorized construction site first.');
  const profiles=(await db.query('SELECT w.*,s.name site_name,true active FROM vb.authorized_worker_directory() w JOIN vb.authorized_workspace_directory() s ON s.organization_id=w.organization_id AND s.site_id=w.site_id AND s.role=$3 WHERE w.organization_id=$1 AND w.user_id=$2',[p.organizationId,person,'contractor'])).rows;
- const local=profiles.find(w=>w.site_id===p.siteId),known=local||profiles[0],evidence:Evidence[]=[];
+ let local=profiles.find(w=>w.site_id===p.siteId);
+ // Pending invitations are visible to their site contractor but deliberately
+ // absent from the active directory. Identify that state without granting it
+ // eligibility or revealing an unknown/cross-tenant worker.
+ if(!local&&p.role==='contractor')local=(await db.query("SELECT w.*,false active FROM vb.worker_profiles w JOIN vb.site_memberships m ON m.organization_id=w.organization_id AND m.site_id=w.site_id AND m.user_id=w.user_id AND m.role='worker' WHERE w.organization_id=$1 AND w.site_id=$2 AND w.user_id=$3 AND m.status='pending'",[p.organizationId,p.siteId,person])).rows[0];
+ const known=local||profiles[0],evidence:Evidence[]=[];
  const add=(code:AvailabilityCode,other:Omit<Evidence,'code'>={})=>evidence.push({code,...other});
  if(!known)add('WORKER_NOT_FOUND');else if(!local?.active)add('SITE_MEMBERSHIP_REQUIRED',{siteName:p.name});
  if(local&&trade&&canonicalTrade(local.trade)!==canonicalTrade(trade)&&!(local.qualifications||[]).some((q:any)=>typeof q==='string'&&canonicalTrade(q)===canonicalTrade(trade)))add('SKILL_MISMATCH',{detail:`Recorded skill: ${local.trade}; required: ${trade}.`});

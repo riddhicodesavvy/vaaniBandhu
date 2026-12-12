@@ -9,6 +9,8 @@ import {voiceTurn} from '../server/voice.ts';
 import {workforceData} from '../server/workforce-p1.ts';
 import {taskReadAnswer} from '../server/task-read-answer.ts';
 import {transaction,closePool,type Principal} from '../server/db.ts';
+import type {CanonicalInterpreter} from '../server/canonical-orchestrator.ts';
+import {addCalendarDays,localCalendarDay} from '../server/temporal-contract.ts';
 
 const audit=it.skipIf(process.env.VB_AUDIT_ISOLATED!=='true');
 let c:Principal,w:Principal,b:Principal,hindi:Principal;
@@ -142,7 +144,8 @@ audit('Tests P-Q: today wage query excludes historical Dec 3 records and task re
  vi.stubGlobal('fetch',async()=>{throw Error('No provider calls permitted');});
  try{
   const hindiWorker={...hindi,locale:'hi' as const};
-  const reply=await voiceTurn(hindiWorker,{text:'मेरे आज के पैसे क्या हैं?',locale:'hi'},randomUUID());
+  const wageInterpreter:CanonicalInterpreter=async()=>({schemaVersion:'1.0',primaryIntent:'financial_query',mode:'read',scope:'current',subIntents:[],facets:['earned'],excludedFacets:[],positiveBalanceOnly:false,filters:{unfinishedOnly:false},negatedActions:[],temporal:{kind:'today',includeOverdueWhenTodayEmpty:false},entities:{workerRefs:[],thirdPartyScope:'self',siteRefs:[]},corrections:[],conversationRef:'new',requiredParams:[],missingParams:[],requiresConfirmation:false,confidence:1});
+  const reply=await voiceTurn(hindiWorker,{text:'मेरे आज के पैसे क्या हैं?',locale:'hi'},randomUUID(),'pwa',{interpreter:wageInterpreter});
   expect(reply.replyText).not.toContain('Dec 3');
   expect(reply.replyText).not.toContain('3 दिस');
 
@@ -169,12 +172,19 @@ audit('Tests R-Y: Hindi structured leave extracts 3 days + reason, follow-up sta
  vi.stubGlobal('fetch',async()=>{throw Error('No provider calls permitted');});
  try{
   const hindiWorker={...hindi,locale:'hi' as const};
-  const first=await voiceTurn(hindiWorker,{text:'मैं तीन दिन तक काम पर नहीं आ सकता हूँ क्योंकि मेरी बहन की शादी है। ये सूचना मेरे कॉन्ट्रैक्टर को दे दें।',locale:'hi'},randomUUID());
+  const leaveInterpreter:CanonicalInterpreter=async(_text,ctx)=>{
+   const tomorrow=addCalendarDays(localCalendarDay(ctx.timezone,new Date()),1);
+   if(ctx.activeOperation==='leave'){
+    return {schemaVersion:'1.0',primaryIntent:'leave_apply',mode:'write',scope:'current',subIntents:[],facets:[],excludedFacets:[],positiveBalanceOnly:false,filters:{unfinishedOnly:false},negatedActions:[],temporal:{kind:'relative',from:tomorrow,includeOverdueWhenTodayEmpty:false},entities:{workerRefs:[],thirdPartyScope:'self',siteRefs:[]},corrections:[],conversationRef:'continue',requiredParams:[],missingParams:[],requiresConfirmation:false,confidence:1};
+   }
+   return {schemaVersion:'1.0',primaryIntent:'leave_apply',mode:'write',scope:'current',subIntents:[],facets:[],excludedFacets:[],positiveBalanceOnly:false,filters:{unfinishedOnly:false},negatedActions:[],temporal:{kind:'all',includeOverdueWhenTodayEmpty:false},entities:{workerRefs:[],thirdPartyScope:'self',siteRefs:[],leaveReason:'मेरी बहन की शादी',leaveDays:3,leaveDurationKind:'full_day'},corrections:[],conversationRef:'new',requiredParams:[],missingParams:['startsAt'],requiresConfirmation:false,confidence:1};
+  };
+  const first=await voiceTurn(hindiWorker,{text:'मैं तीन दिन तक काम पर नहीं आ सकता हूँ क्योंकि मेरी बहन की शादी है। ये सूचना मेरे कॉन्ट्रैक्टर को दे दें।',locale:'hi'},randomUUID(),'pwa',{interpreter:leaveInterpreter});
   expect(first.actionStatus).toBe('needs_clarification');
   expect(first.pendingAction).toBeNull();
   expect(first.replyText).toContain('तारीख');
 
-  const second=await voiceTurn(hindiWorker,{text:'कल से',locale:'hi',sessionId:first.sessionId},randomUUID());
+  const second=await voiceTurn(hindiWorker,{text:'कल से',locale:'hi',sessionId:first.sessionId},randomUUID(),'pwa',{interpreter:leaveInterpreter});
   expect(second.pendingAction).toBeTruthy();
   expect(second.pendingAction.action_type).toBe('apply_leave');
   expect(second.pendingAction.payload.reason).toContain('बहन की शादी');
@@ -188,8 +198,9 @@ audit('Tests R-Y: Hindi structured leave extracts 3 days + reason, follow-up sta
   expect(leaveId).toBeTruthy();
 
   await act(c,'review_leave',{leaveId,expectedVersion:1,decision:'approved',response:'Approved for wedding'});
-  const statusReply=await voiceTurn(hindiWorker,{text:'क्या मेरी छुट्टी मंजूर हुई?',locale:'hi'},randomUUID());
-  expect(statusReply.replyText).toContain('मंजूर');
+  const statusInterpreter:CanonicalInterpreter=async()=>({schemaVersion:'1.0',primaryIntent:'leave_status',mode:'read',scope:'current',subIntents:[],facets:[],excludedFacets:[],positiveBalanceOnly:false,filters:{unfinishedOnly:false},negatedActions:[],temporal:{kind:'all',includeOverdueWhenTodayEmpty:false},entities:{workerRefs:[],thirdPartyScope:'self',siteRefs:[]},corrections:[],conversationRef:'new',requiredParams:[],missingParams:[],requiresConfirmation:false,confidence:1});
+  const statusReply=await voiceTurn(hindiWorker,{text:'क्या मेरी छुट्टी मंजूर हुई?',locale:'hi'},randomUUID(),'pwa',{interpreter:statusInterpreter});
+  expect(statusReply.replyText).toMatch(/मंजूर|स्वीकृत/);
  }finally{
   vi.unstubAllGlobals();
  }

@@ -123,7 +123,8 @@ export async function executeCanonicalPlan(
 }> {
   plan=validateCanonicalPlan(plan);
   const clarify=(question?:string)=>({replyText:question||({en:'Please clarify the missing operation, person or site. Nothing has changed.',hi:'काम, व्यक्ति या साइट की अधूरी जानकारी स्पष्ट करें। कोई बदलाव नहीं हुआ।',bn:'কাজ, ব্যক্তি বা কর্মস্থলের অসম্পূর্ণ তথ্য স্পষ্ট করুন। কিছু বদলায়নি।',ta:'செயல், நபர் அல்லது தளத்தின் விடுபட்ட தகவலைத் தெளிவாக்குங்கள். மாற்றம் இல்லை.'}[origin.locale]),outputLocale:origin.locale,records:[],authOutcome:'needs_clarification',domainOperation:'clarify'});
-  if(plan.mode==='clarify'||plan.missingParams.length||plan.confidence<0.5)return clarify(plan.clarificationQuestion||undefined);
+  const deferMissingToDomain=['procurement_request','leave_apply'].includes(plan.primaryIntent)||!!plan.action;
+  if(plan.mode==='clarify'||plan.confidence<0.5||(plan.missingParams.length&&!deferMissingToDomain))return clarify(plan.clarificationQuestion||undefined);
   if(plan.mode==='write'&&plan.negatedActions.some(action=>action===plan.primaryIntent||action===plan.action?.type))return clarify();
   if(plan.mode==='refuse')return {replyText:financialRefusal(origin.locale),outputLocale:origin.locale,records:[],authOutcome:'refuse_privacy',domainOperation:'refuse'};
   const operations=[{intent:plan.primaryIntent,entities:plan.entities},...plan.subIntents];
@@ -235,7 +236,7 @@ export async function executeCanonicalPlan(
       unfinishedOnly:plan.filters.unfinishedOnly||plan.temporal.kind==='conditional_if_empty',
       taskId:plan.entities.taskId||undefined,
     });
-    return {replyText:res.text,outputLocale:res.outputLocale,records:res.records,authOutcome:'authOutcome' in res&&typeof res.authOutcome==='string'?res.authOutcome:'clarification' in res&&res.clarification?'needs_clarification':'allow',domainOperation:operation};
+    return {replyText:res.text,outputLocale:res.outputLocale,records:res.records,authOutcome:'authOutcome' in res&&typeof res.authOutcome==='string'?res.authOutcome:'clarification' in res&&res.clarification?'needs_clarification':'allow',domainOperation:operation,...('translationStatus' in res&&res.translationStatus?{translationStatus:res.translationStatus}:{}),...('sourceText' in res&&res.sourceText?{sourceText:res.sourceText}:{})};
   }
 
   if (['procurement_request','procurement_research','procurement_select'].includes(plan.primaryIntent)) return canonicalProcurement(p,plan,memory,requestId);

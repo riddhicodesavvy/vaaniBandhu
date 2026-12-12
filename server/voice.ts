@@ -5,6 +5,7 @@ import {executeCanonicalPlan, groqCanonicalInterpreter, type CanonicalInterprete
 import {validateCanonicalPlan} from './canonical-plan.ts';
 
 import {formatDuration} from '../web/src/services/duration.ts';
+import {draftSummaryText} from './draft-preview.ts';
 import {type AttendanceMemory} from './attendance-voice.ts';
 import {backupCompletion} from './assistant-backup.ts';
 import {validateIncomingText} from './speech-language.ts';
@@ -16,6 +17,7 @@ import {recoverableConversations, recoverConversation} from './voice-actions.ts'
 import {persistConversation} from './conversation-history.ts';
 
 import {authorizedSites, principalAtSite} from './sites.ts';
+import {explicitTaskMessage, taskMessagePlan} from './task-message-intent.ts';
 
 import {resolveSchedule, schedulePolicy} from './voice-schedule.ts';
 
@@ -116,17 +118,9 @@ export async function readAloud(p: Principal, input: z.infer<typeof readInput>, 
   return { replyText, audioBindings: tasks.map((t: any) => ({ taskId: t.id, taskRevisionId: t.current_revision_id })), audioRef: await synthesize(p, replyText, input.locale, codec, tasks.map((t: any) => ({ taskId: t.id, taskRevisionId: t.current_revision_id }))), sourceText: result.text, machineTranslated, translationStatus: unavailable ? 'unavailable_source_fallback' : input.locale === 'en' ? 'source' : 'machine_unreviewed', records: result.records };
 }
 export async function previewDraft(p: Principal, draft: { action_type: string; payload: Record<string, unknown> }, locale: Locale, codec: 'wav' | 'opus' = 'wav') {
-  const v = draft.payload; const labels: Record<string, string> = { clock_in_attendance: 'Start today\'s work and record clock-in time', clock_out_attendance: 'Finish today\'s work and submit attendance for verification', open_wage_dispute: 'Ask the contractor to review recorded wages; no wage change', apply_leave: 'Submit a leave application for contractor review; availability is not yet blocked', cancel_leave: 'Cancel an unapproved leave application', review_leave: 'Review the leave application', review_wage_allocation: 'Review the wage allocation; approval is not payment', reply_wage_dispute: 'Reply to a wage question; no wage change', report_attendance: 'Record self-reported attendance; not verified payroll', verify_attendance: 'Verify the exact attendance report', set_unavailability: 'Report an unavailable period', cancel_unavailability: 'Cancel an unavailable period', create_group_task: 'Assign one shared task to this group', approve_procurement: 'Approve an internal procurement decision', reject_procurement: 'Reject internal procurement', cancel_procurement: 'Cancel internal procurement', create_task: 'Assign work', revise_task: 'Revise work', cancel_task: 'Cancel work', acknowledge_task: 'Acknowledge this assignment', start_task: 'Start work', pause_task: 'Pause work', report_blocker: 'Report a problem', submit_completion: 'Submit work for supervisor review', verify_completion: 'Verify completed work', request_rework: 'Request rework', assess_safety: 'Record safety understanding', approve_clearance: 'Record independent supervisor clearance', revoke_clearance: 'Revoke supervisor clearance', request_clarification: 'Ask a question', reply_clarification: 'Reply to the question', report_incident: 'Save a simulated incident', handover_event: 'Record a simulated hospital response', send_site_alert: 'Send a site safety announcement' };
-  const audioBindings: { taskId: string; taskRevisionId: string }[] = []; const parts = [labels[draft.action_type] || 'Review this action']; if (p.name) parts.push('Site: ' + p.name); if (v.summary) parts.push(String(v.summary));
-  if (Array.isArray(v.workerUserIds)) { const workers = await domain.listWorkers(p); parts.push('Group recipients: ' + v.workerUserIds.map(id => { const worker = workers.find(w => w.user_id === id); requireCondition(worker, 404, 'WORKER_UNAVAILABLE', 'Review active group recipients.'); return worker.display_name + ', ' + worker.trade; }).join('; ')); }
-  if (v.workerUserId) { const worker = p.role === 'worker' && v.workerUserId === p.id ? { display_name: p.displayName, trade: 'your account' } : (await domain.listWorkers(p)).find(w => w.user_id === v.workerUserId); requireCondition(worker, 404, 'WORKER_UNAVAILABLE', 'Choose a worker at this site.'); parts.push('For ' + worker.display_name + ', ' + worker.trade); }
-  if (v.taskId) { const task = await domain.getTask(p, String(v.taskId)); audioBindings.push({ taskId: task.id, taskRevisionId: task.current_revision_id }); parts.push('Task ' + task.title + ' at ' + task.location); }
-  const fields: Record<string, string> = { workDate: 'Reported work date', status: 'Reported attendance', reportedMinutes: 'Self-reported minutes', startsAt: 'From', endsAt: 'Until', selectionBasis: 'Recommendation basis', originalSchedule: 'Requested schedule', title: 'Work', instructions: 'Instructions', location: 'Place', reason: 'Reason', statement: 'Your explanation', question: 'Question', response: 'Reply', note: 'Source or note', message: 'Announcement', reportedFacts: 'Reported facts', patientLabel: 'Person' };
-  for (const [key, label] of Object.entries(fields)) if (v[key]) parts.push(label + ': ' + (key === 'reportedMinutes' ? formatDuration(Number(v[key]), locale) : String(v[key])));
-  for (const [key, label] of [['scheduledStart', 'Starts'], ['scheduledEnd', 'Ends']]) if (v[key]) parts.push(label + ' ' + new Intl.DateTimeFormat('en-IN', { timeZone: p.timezone || 'Asia/Kolkata', dateStyle: 'full', timeStyle: 'short' }).format(new Date(String(v[key]))));
-  if (v.event) parts.push('Response: ' + String(v.event).replaceAll('_', ' ')); if (v.clearanceRequired) parts.push('Independent supervisor clearance is required');
-  if (['create_task', 'create_group_task', 'revise_task'].includes(draft.action_type)) parts.push(schedulePolicy);
-  parts.push('Nothing has changed yet. Say yes to confirm this exact action, or cancel.'); const replyText = await translate(parts.join('. '), locale); return { replyText, audioBindings, audioRef: await synthesize(p, replyText, locale, codec, audioBindings) };
+  const { text, audioBindings } = await draftSummaryText(p, draft, locale);
+  const replyText = await translate(text, locale);
+  return { replyText, audioBindings, audioRef: await synthesize(p, replyText, locale, codec, audioBindings) };
 }
 export async function voiceTurn(p:Principal,input:z.infer<typeof turnInput>,requestId:string,channel='pwa',options?:{interpreter?:CanonicalInterpreter}){return withTurnCatalog(()=>traced(requestId,()=>voiceTurnImpl(p,input,requestId,channel,options)));}
 async function voiceTurnImpl(p: Principal, input: z.infer<typeof turnInput>, requestId: string, channel = 'pwa', options?: { interpreter?: CanonicalInterpreter }) {
@@ -137,27 +131,47 @@ async function voiceTurnImpl(p: Principal, input: z.infer<typeof turnInput>, req
     const sites = p.role === 'contractor' ? await authorizedSites(p) : [];
     const suspended = Object.keys(memory.operationContexts || {});
     if (!explicitCancel(input.text) && !explicitYes(input.text) && !/^recover(?: procurement)? draft[.!।\s]*$/iu.test(input.text.trim())) {
+      delete (memory as any).lastConfirmedBinding;
       if (input.sourceRecordingId) { await validateSourceRecordings(origin, [input.sourceRecordingId]); memory.sourceRecordingIds = [...new Set([...(memory.sourceRecordingIds || []), input.sourceRecordingId])].slice(-8); }
       memory.messages=[...memory.messages,{role:'user' as const,content:input.text}].slice(-8);
       if(memory.pendingActionId){(memory as any).recoverableActionId=memory.pendingActionId;memory.pendingBinding=undefined;memory.eligibleActionIds=[];}
       requireCondition(await persistConversation(origin,row.id,requestId,'user',input.spokenLocale||input.locale,input.text,memory),409,'CONVERSATION_CHANGED','A newer turn changed this conversation.');
-      const interpret = options?.interpreter || groqCanonicalInterpreter;
-      const plan = await timed('interpretation', () => interpret(input.text, { role: p.role, locale: input.locale, timezone: p.timezone || 'Asia/Kolkata', activeOperation: memory.activeOperation, suspendedOperations: suspended, currentDateTime:new Date().toISOString(), identity:{displayName:p.displayName}, conversation:{messages:memory.messages.slice(0,-1),proposal:memory.proposal,focus:input.focus||memory.focus,supplier:memory.supplier}, sites: sites.map(s => ({ id: s.id, name: s.name, address: s.address ?? undefined })) }));
       if(input.focus)memory.focus=input.focus;
       (memory as any).focusBoundToCurrentTurn=!!input.focus;
       (memory as any).incomingSourceRecordingIds=input.sourceRecordingId?[input.sourceRecordingId]:[];
       (memory as any).sourceChannel=channel==='telegram'?'telegram':'pwa';
       (memory as any).currentUtterance=input.text;
+      const isTelegramOrColonRelay=(channel==='telegram'||/:\s+\S/u.test(input.text))&&explicitTaskMessage(input.text,p.role);
+      const useTaskMessageFastPath=input.focus?.mode==='message'||isTelegramOrColonRelay||(memory.proposal?.actionType==='send_task_message'&&!/[?？]\s*$/u.test(input.text.trim())&&input.text.trim().length<=80);
+      let plan:z.infer<typeof import('./canonical-plan.ts').canonicalOperationPlanSchema>|undefined;
+      if(useTaskMessageFastPath){
+       const [rawTasks,rawWorkers]=await Promise.all([domain.listTasks(p),domain.listWorkers(p)]);
+       const normalizedTasks=rawTasks.map((t:any)=>({id:t.id,title:t.title,location:t.location,creatorId:t.creator_id??t.creatorId,version:t.version,assignments:(t.assignments||[]).map((a:any)=>({workerUserId:a.worker_user_id??a.workerUserId,state:a.state}))}));
+       const msg=taskMessagePlan(p,input.text,{tasks:normalizedTasks,workers:rawWorkers},input.focus||memory.focus,memory.proposal);
+       if(msg?.kind==='clarify'){
+        memory.activeOperation='tasks';
+        memory.proposal={kind:'draft',actionType:'send_task_message',slots:msg.slots};
+        plan=validateCanonicalPlan({primaryIntent:'task_message',mode:'clarify',clarificationQuestion:msg.question,confidence:1});
+       }else if(msg?.kind==='draft'){
+        plan=validateCanonicalPlan({primaryIntent:'task_message',mode:'write',entities:{workerRefs:[],thirdPartyScope:'self',siteRefs:[],taskId:msg.slots.taskId},action:{type:'send_task_message',payload:msg.slots},confidence:1});
+       }
+      }
+      if(!plan){
+       const interpret = options?.interpreter || groqCanonicalInterpreter;
+       plan = await timed('interpretation', () => interpret(input.text, { role: p.role, locale: p.locale, timezone: p.timezone || 'Asia/Kolkata', activeOperation: memory.activeOperation, suspendedOperations: suspended, currentDateTime:new Date().toISOString(), identity:{displayName:p.displayName}, conversation:{messages:memory.messages.slice(0,-1),proposal:memory.proposal,focus:input.focus||memory.focus,supplier:memory.supplier}, sites: sites.map(s => ({ id: s.id, name: s.name, address: s.address ?? undefined })) }));
+      }
       const exec = await executeCanonicalPlan(origin, plan, memory, input.allSites === true, requestId);
       const rendered = exec.outputLocale === input.locale ? exec.replyText : await translate(exec.replyText, input.locale);
-      const unavailable=input.locale!=='en'&&exec.outputLocale!==input.locale&&!nativeScript[input.locale].test(rendered);
-      const replyText=unavailable?translationNotice[input.locale]:rendered;
+      const outerUnavailable=input.locale!=='en'&&exec.outputLocale!==input.locale&&!nativeScript[input.locale].test(rendered);
+      const innerUnavailable=(exec as any).translationStatus==='unavailable_source_fallback'||(Array.isArray(exec.records)&&exec.records.some((r:any)=>r?.translation_status==='unavailable_source_fallback'));
+      const unavailable=outerUnavailable||innerUnavailable;
+      const replyText=outerUnavailable?translationNotice[input.locale]:rendered;
       annotateTurnTrace({ routingPath: 'canonical_orchestrator', semanticIntent: plan.primaryIntent, subIntents: plan.subIntents.map(s => s.intent), extractedSlotKeys: Object.entries(plan.entities).filter(([, v]) => v != null && (!Array.isArray(v) || v.length > 0)).map(([k]) => k), activeOperation: memory.activeOperation, suspendedOperations: Object.keys(memory.operationContexts || {}), domainOperation: exec.domainOperation, authOutcome: exec.authOutcome });
       memory.messages = [...memory.messages, { role: 'assistant' as const, content: replyText }].slice(-8);
       const saved = await persistConversation(origin,row.id,requestId,'assistant',input.locale,replyText,memory);
       if (!saved && exec.pendingAction) await domain.cancelDraft(origin,exec.pendingAction.id);
       requireCondition(saved,409,'CONVERSATION_CHANGED','A newer turn changed this conversation.');
-      return { procurementPhase: memory.supplier?.phase, contextFocus: memory.focus || {}, assignmentSiteId: memory.assignmentSiteId, audioBindings: [], sessionId: row.id, transcript: input.text, replyText, pendingAction: exec.pendingAction || null, records: exec.records, result: null, sourceText: unavailable ? exec.replyText : undefined, translationStatus: unavailable ? 'unavailable_source_fallback' : input.locale === 'en' ? 'source' : 'machine_unreviewed', actionStatus: exec.pendingAction ? 'awaiting_confirmation' : exec.authOutcome === 'needs_clarification' || plan.mode === 'clarify' ? 'needs_clarification' : 'read_only', audioRef: null };
+      return { procurementPhase: memory.supplier?.phase, contextFocus: memory.focus || {}, assignmentSiteId: memory.assignmentSiteId, audioBindings: [], sessionId: row.id, transcript: input.text, replyText, pendingAction: exec.pendingAction || null, records: exec.records, result: null, sourceText: unavailable ? ((exec as any).sourceText || exec.replyText) : undefined, translationStatus: unavailable ? 'unavailable_source_fallback' : input.locale === 'en' ? 'source' : 'machine_unreviewed', actionStatus: exec.pendingAction ? 'awaiting_confirmation' : exec.authOutcome === 'needs_clarification' || plan.mode === 'clarify' ? 'needs_clarification' : 'read_only', audioRef: null };
     }
   }
   // Only whole-utterance confirmation, cancellation and explicit recovery commands
@@ -167,18 +181,30 @@ async function voiceTurnImpl(p: Principal, input: z.infer<typeof turnInput>, req
   let replyText='',pendingAction:any=null,records:unknown=null,result:any=null;
   let status='read_only';
   if(explicitCancel(input.text)){
+    delete (memory as any).lastConfirmedBinding;
     const ids=[...new Set([memory.pendingActionId,input.reviewedAction?.id].filter((id):id is string=>!!id))];
     for(const id of ids)await domain.cancelDraft(p,id);
     for(const key of Object.keys(memory))if(!['messages','originSiteId','turnGeneration','operationContexts'].includes(key))delete (memory as any)[key];
     replyText=phrase[input.locale].cancelled;status='cancelled';
   }else if(explicitYes(input.text)){
     if(!memory.pendingActionId&&memory.supplier?.awaitingResearch){
+      delete (memory as any).lastConfirmedBinding;
       const outcome=await executeCanonicalPlan(origin,validateCanonicalPlan({primaryIntent:'procurement_research',mode:'write',conversationRef:'continue'}),memory,false,requestId);
       replyText=outcome.replyText;records=outcome.records;
+    }else if(!memory.pendingBinding&&(memory as any).lastConfirmedBinding&&!memory.proposal?.actionType){
+      const prev=(memory as any).lastConfirmedBinding as {id:string;version:number;payloadHash:string;siteId?:string|null};
+      if(input.reviewedAction!==undefined)requireCondition(input.reviewedAction&&input.reviewedAction.id===prev.id&&input.reviewedAction.version===prev.version&&input.reviewedAction.payloadHash===prev.payloadHash,409,'PREVIEW_CHANGED','Review the current exact preview before confirming.');
+      const replayPrincipal=prev.siteId?await principalAtSite(origin,prev.siteId):p;
+      const stored=await transaction(replayPrincipal,async db=>(await db.query("SELECT response_body FROM vb.idempotency_records WHERE organization_id=$1 AND actor_id=$2 AND operation='action.confirm' AND idempotency_key=$3 AND processing_status='completed'",[replayPrincipal.organizationId,replayPrincipal.id,`voice:${row.id}:${prev.id}:${prev.version}`])).rows[0]);
+      requireCondition(stored,409,'NO_SPOKEN_PREVIEW','Review the action before saying yes.');
+      result=stored.response_body;
+      replyText=await translate(committedConfirmation(replayPrincipal,result),input.locale);status='committed';
     }else{
       if(input.reviewedAction!==undefined)requireCondition(input.reviewedAction&&input.reviewedAction.id===memory.pendingBinding?.id&&input.reviewedAction.version===memory.pendingBinding?.version&&input.reviewedAction.payloadHash===memory.pendingBinding?.payloadHash,409,'PREVIEW_CHANGED','Review the current exact preview before confirming.');
       requireCondition(!memory.proposal?.actionType,409,'INCOMPLETE_PREVIEW','Finish or review the current proposal before confirming.');
+      const prevBinding=memory.pendingBinding;
       const confirmed=await confirmSpoken(p,row.id,memory,requestId);result=confirmed.body;
+      if(prevBinding)(memory as any).lastConfirmedBinding={...prevBinding,siteId:p.siteId};
       memory.pendingActionId=undefined;memory.pendingBinding=undefined;memory.eligibleActionIds=[];memory.proposal=undefined;
       replyText=await translate(committedConfirmation(p,result),input.locale);status='committed';
     }

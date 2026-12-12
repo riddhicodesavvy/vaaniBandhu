@@ -36,6 +36,23 @@ async function act(p: Principal, type: any, payload: any, key = randomUUID()) {
   return { draft: d, ...await confirmAction(p, d.id, d.version, d.payload_hash, key, randomUUID()) };
 }
 
+// Hold the same advisory lock used by the attendance domain until both actual
+// runtime connections are waiting. This proves overlapping transactions rather
+// than merely scheduling two promises that happen to execute serially.
+async function attendanceRace(workerId:string,commands:(()=>Promise<unknown>)[]){
+  await admin.query('BEGIN');
+  await admin.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['attendance:'+workerId]);
+  const pending=Promise.allSettled(commands.map(run=>run()));
+  try{
+    await expect.poll(async()=>Number((await admin.query(`SELECT count(*) n FROM pg_locks waiting WHERE NOT waiting.granted AND waiting.locktype='advisory' AND (waiting.database,waiting.classid,waiting.objid,waiting.objsubid) IN (SELECT database,classid,objid,objsubid FROM pg_locks WHERE pid=pg_backend_pid() AND locktype='advisory' AND granted)`)).rows[0].n),{timeout:3000}).toBe(commands.length);
+  }finally{
+    await admin.query('COMMIT');
+    // Always collect both outcomes even if the overlap assertion failed.
+    await pending;
+  }
+  return pending;
+}
+
 beforeAll(async () => {
   for (const k of ['GROQ_ASSISTANT_ENABLED', 'GROQ_TRANSLATION_ENABLED', 'GROQ_TRANSCRIPTION_ENABLED', 'SARVAM_SYNTHESIS_ENABLED', 'TTS_LIVE_CALLS_ENABLED', 'BAZAARLINK_FALLBACK_ENABLED', 'TELEGRAM_OUTBOUND_ENABLED']) {
     process.env[k] = 'false';
@@ -152,8 +169,10 @@ it('prevents duplicate verification/wage insertion, blocks cross-site overlap, a
 
   const d1 = await draftAction(c, 'verify_attendance', { attendanceId: row.id, expectedVersion: row.version, decision: 'approve' }, randomUUID());
   const d2 = await draftAction(c, 'verify_attendance', { attendanceId: row.id, expectedVersion: row.version, decision: 'approve' }, randomUUID());
-  await confirmAction(c, d1.id, d1.version, d1.payload_hash, randomUUID(), randomUUID());
-  await expect(confirmAction(c, d2.id, d2.version, d2.payload_hash, randomUUID(), randomUUID())).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+  const outcomes=await attendanceRace(w.id,[d1,d2].map(d=>()=>confirmAction(c,d.id,d.version,d.payload_hash,randomUUID(),randomUUID())));
+  expect(outcomes.filter(result=>result.status==='fulfilled')).toHaveLength(1);
+  const rejected=outcomes.filter(result=>result.status==='rejected');expect(rejected).toHaveLength(1);
+  expect((rejected[0] as PromiseRejectedResult).reason).toMatchObject({code:'VERSION_CONFLICT'});
 
   const wages = (await admin.query('SELECT * FROM vb.wages WHERE attendance_id=$1', [attId])).rows;
   expect(wages).toHaveLength(1);
@@ -175,3 +194,16 @@ it('prevents duplicate verification/wage insertion, blocks cross-site overlap, a
   const rejAlloc = (await admin.query('SELECT state FROM vb.wage_allocations WHERE attendance_id=$1', [rejId])).rows[0];
   expect(rejAlloc.state).toBe('rejected');
 }, 60000);
+
+it('concurrent clock-ins at different authorized sites leave exactly one active attendance and one start event',async()=>{
+  const w=await person('worker','Cross-site clock-in race');
+  const scopes=[w,{...w,siteId:site2}];
+  const drafts=await Promise.all(scopes.map(p=>draftAction(p,'clock_in_attendance',{},randomUUID())));
+  const outcomes=await attendanceRace(w.id,scopes.map((p,i)=>()=>confirmAction(p,drafts[i].id,drafts[i].version,drafts[i].payload_hash,randomUUID(),randomUUID())));
+  expect(outcomes.filter(result=>result.status==='fulfilled')).toHaveLength(1);
+  const rejected=outcomes.filter(result=>result.status==='rejected');expect(rejected).toHaveLength(1);
+  expect((rejected[0] as PromiseRejectedResult).reason).toMatchObject({code:'ATTENDANCE_ALREADY_ACTIVE'});
+  const records=(await admin.query('SELECT id,site_id FROM vb.attendance WHERE worker_user_id=$1',[w.id])).rows;expect(records).toHaveLength(1);
+  expect(scopes.map(p=>p.siteId)).toContain(records[0].site_id);
+  expect((await admin.query("SELECT count(*)::int n FROM vb.attendance_events WHERE worker_user_id=$1 AND kind='start'",[w.id])).rows[0].n).toBe(1);
+});

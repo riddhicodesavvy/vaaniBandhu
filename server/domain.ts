@@ -58,7 +58,7 @@ const taskSelect=`SELECT t.*,
  COALESCE((SELECT jsonb_agg(to_jsonb(s)||jsonb_build_object('task_id',t.id)) FROM vb.safety_assessments s JOIN vb.task_assignments a ON a.id=s.assignment_id WHERE a.task_id=t.id),'[]'::jsonb) assessments,
  (SELECT to_jsonb(c) FROM vb.safety_checklist_versions c WHERE c.id=t.checklist_version_id) checklist FROM vb.tasks t`;
 async function taskDetail(db:Db,id:string){return (await db.query(taskSelect+' WHERE t.id=$1',[id])).rows[0]||null;}
-export async function listTasks(p:Principal){requireCondition(p.role!=='hospital',403,'TASK_SCOPE_FORBIDDEN','Facility staff do not have access to workforce tasks.');return transaction(p,async db=>(await demoListQuery(db,p,taskSelect+' WHERE t.operational AND t.organization_id=$1 AND t.site_id=$2 ORDER BY t.created_at DESC',[p.organizationId,p.siteId])).rows).then(data=>visibleDemoData(p,data));}
+export async function listTasks(p:Principal,existingDb?:Db){requireCondition(p.role!=='hospital',403,'TASK_SCOPE_FORBIDDEN','Facility staff do not have access to workforce tasks.');const read=async(db:Db)=>(await demoListQuery(db,p,taskSelect+' WHERE t.operational AND t.organization_id=$1 AND t.site_id=$2 ORDER BY t.created_at DESC',[p.organizationId,p.siteId])).rows;return visibleDemoData(p,await(existingDb?read(existingDb):transaction(p,read)));}
 export async function getTaskActivity(p:Principal,id:string){
  await getTask(p,id);
  const activity=await transaction(p,async db=>(await db.query(`SELECT
@@ -81,20 +81,24 @@ export async function getTaskAcrossSites(p:Principal,id:string):Promise<{task:an
   throw error;
  }
 }
-export async function listWorkers(p:Principal,query=''){return transaction(p,async db=>{
+export async function listWorkers(p:Principal,query='',existingDb?:Db){const read=async(db:Db)=>{
  requireCondition(p.role==='contractor',403,'DIRECTORY_FORBIDDEN','Only site supervisors can search the worker directory.');
- return (await demoListQuery(db,p,`SELECT w.id,w.user_id,w.worker_code,w.display_name,w.trade,COALESCE((SELECT d.locale FROM vb.authorized_worker_directory() d WHERE d.id=w.id),w.locale) locale,w.qualifications,w.available,w.site_id,m.status AS membership_status,vb.worker_active(w.organization_id,w.site_id,w.user_id) AS membership_active,
- CASE WHEN NOT vb.worker_active(w.organization_id,w.site_id,w.user_id) THEN 'SITE_MEMBERSHIP_REQUIRED'
+ // The authorized directory already verifies active site/org memberships,
+ // account status and contractor scope. Reuse that SQL result for the active
+ // flag instead of repeating the same security-definer checks for every field.
+ // Profile/member RLS remains in force; pending enrollment stays visibly pending.
+ return (await demoListQuery(db,p,`SELECT w.id,w.user_id,w.worker_code,w.display_name,w.trade,COALESCE(d.locale,w.locale) locale,w.qualifications,w.available,w.site_id,m.status AS membership_status,(d.id IS NOT NULL) AS membership_active,
+ CASE WHEN d.id IS NULL THEN 'SITE_MEMBERSHIP_REQUIRED'
  WHEN NOT w.available THEN 'EXPLICITLY_UNAVAILABLE'
  WHEN EXISTS(SELECT 1 FROM vb.worker_allocation_conflicts(w.organization_id,w.site_id,w.user_id,now(),now()+interval '1 minute',null)) THEN 'EXISTING_TASK_CONFLICT'
  WHEN EXISTS(SELECT 1 FROM vb.availability_periods a WHERE a.organization_id=w.organization_id AND a.worker_user_id=w.user_id AND NOT a.cancelled AND a.starts_at<now()+interval '1 minute' AND a.ends_at>now()) THEN 'EXPLICITLY_UNAVAILABLE'
  WHEN EXISTS(SELECT 1 FROM vb.work_shifts s WHERE s.organization_id=w.organization_id AND s.site_id=w.site_id AND s.worker_user_id=w.user_id AND NOT s.cancelled AND s.starts_at<=now() AND s.ends_at>=now()+interval '1 minute') THEN 'AVAILABLE'
  WHEN EXISTS(SELECT 1 FROM vb.work_shifts s WHERE s.organization_id=w.organization_id AND s.site_id=w.site_id AND s.worker_user_id=w.user_id AND NOT s.cancelled AND (s.starts_at AT TIME ZONE $4)::date=(now() AT TIME ZONE $4)::date) THEN 'OUTSIDE_WORK_SHIFT'
  ELSE 'AVAILABILITY_UNKNOWN' END AS availability_code,now() availability_checked_at
- FROM vb.worker_profiles w JOIN vb.site_memberships m ON m.organization_id=w.organization_id AND m.site_id=w.site_id AND m.user_id=w.user_id AND m.role='worker'
- WHERE w.organization_id=$1 AND w.site_id=$2 AND (m.status='pending' OR vb.worker_active(w.organization_id,w.site_id,w.user_id)) AND (w.display_name ILIKE $3 OR w.worker_code ILIKE $3 OR w.trade ILIKE $3) ORDER BY w.display_name,w.worker_code`,[p.organizationId,p.siteId,'%'+query+'%',p.timezone||'Asia/Kolkata'])).rows;
-}).then(data=>visibleDemoData(p,data));}
-export async function listChecklists(p:Principal){return transaction(p,async db=>(await db.query('SELECT v.*,t.name FROM vb.safety_checklist_versions v JOIN vb.safety_templates t ON t.id=v.template_id ORDER BY t.name,v.version DESC')).rows);}
+ FROM vb.worker_profiles w LEFT JOIN vb.authorized_worker_directory() d ON d.id=w.id JOIN vb.site_memberships m ON m.organization_id=w.organization_id AND m.site_id=w.site_id AND m.user_id=w.user_id AND m.role='worker'
+ WHERE w.organization_id=$1 AND w.site_id=$2 AND (m.status='pending' OR d.id IS NOT NULL) AND (w.display_name ILIKE $3 OR w.worker_code ILIKE $3 OR w.trade ILIKE $3) ORDER BY w.display_name,w.worker_code`,[p.organizationId,p.siteId,'%'+query+'%',p.timezone||'Asia/Kolkata'])).rows;
+};return visibleDemoData(p,await(existingDb?read(existingDb):transaction(p,read)));}
+export async function listChecklists(p:Principal,existingDb?:Db){const read=async(db:Db)=>(await db.query('SELECT v.*,t.name FROM vb.safety_checklist_versions v JOIN vb.safety_templates t ON t.id=v.template_id ORDER BY t.name,v.version DESC')).rows;return existingDb?read(existingDb):transaction(p,read);}
 export async function workspaceSummary(p:Principal){const {workspaceSnapshot}=await import('./live-workspace.ts');return (await workspaceSnapshot(p,false)).data.summary;}
 export function wageCalculation(row:{rate_paise:number;regular_minutes:number;overtime_minutes:number;overtime_multiplier_bps:number;paid_recorded_paise:number;basis?:string;standard_day_minutes?:number|null;agreed_task_id?:string|null}){
  requireCondition([row.rate_paise,row.regular_minutes,row.overtime_minutes,row.overtime_multiplier_bps,row.paid_recorded_paise].every(value=>Number.isSafeInteger(value)&&value>=0),422,'INVALID_WAGE_VALUE','Wage inputs must be nonnegative safe integers.');
@@ -265,7 +269,7 @@ async function executeAction(db:Db,p:Principal,type:ActionType,v:any,requestId:s
  const allowed:Record<string,string[]>={acknowledge_task:['assigned','paused','blocked','acknowledged'],start_task:['acknowledged','paused','blocked'],pause_task:['in_progress'],report_blocker:['in_progress'],submit_completion:['in_progress'],verify_completion:['submitted'],request_rework:['submitted']};
  requireCondition(allowed[type].includes(assignment.state),409,'INVALID_STATE_TRANSITION','This action is not valid for the current assignment state.');
  await db.query('UPDATE vb.task_assignments SET state=$1,acknowledged_version=$2,version=version+1 WHERE id=$3',[next,type==='acknowledge_task'?task.version:assignment.acknowledged_version,assignment.id]);
- let wageAllocation:any=null;if(type==='submit_completion'||type==='verify_completion'){const allocation=await queueWageAllocation(db,p,task,assignment.worker_user_id,requestId);wageAllocation={id:allocation.id,state:allocation.state};}
+ let wageAllocation:any=null;if(type==='submit_completion'||type==='verify_completion'){const allocation=await queueWageAllocation(db,p,task,assignment.worker_user_id,requestId);if(allocation)wageAllocation={id:allocation.id,state:allocation.state};}
  await db.query('INSERT INTO vb.task_events(organization_id,assignment_id,event_type,actor_id,payload) VALUES($1,$2,$3,$4,$5)',[p.organizationId,assignment.id,type,p.id,JSON.stringify({note:v.reason??v.note??null,taskVersion:task.version})]);
  await audit(db,p,type,assignment.id,requestId,{taskVersion:task.version});
  const recipient=p.role==='worker'?task.creator_id:assignment.worker_user_id;
@@ -305,18 +309,18 @@ async function confirmActionOnce(p:Principal,id:string,version:number,payloadHas
  if('sourceRecordingIds' in payload&&payload.sourceRecordingIds?.length){const record=(body as any).record;const task=(body as any).recordType==='task'?record:(body as any).recordType==='task_message'?await taskDetail(db,record.task_id):null;if(task)await bindSourceRecordings(db,p,payload.sourceRecordingIds,task,(body as any).recordType==='task_message'?record.id:undefined);}
  await db.query('UPDATE vb.pending_actions SET consumed_at=now() WHERE id=$1',[id]);return {status:200,body:{...body,actionType:type,pendingActionId:id}};
 });});return {...outcome,commitObservedAt:Date.now()};}
-export async function listClarifications(p:Principal){return transaction(p,async db=>{
+export async function listClarifications(p:Principal,existingDb?:Db){const read=async(db:Db)=>{
  const clarifications=(await demoListQuery(db,p,"SELECT c.*,COALESCE(wp.display_name,cp.display_name) AS requester_name,t.title AS task_title,s.name AS site_name,'clarification'::text AS source_kind,NULL::int AS task_version,t.current_revision_id AS task_revision_id,NULL::int AS dispute_version,NULL::uuid AS recording_id,NULL::uuid AS reply_id FROM vb.clarification_requests c LEFT JOIN vb.worker_profiles wp ON wp.organization_id=c.organization_id AND wp.site_id=c.site_id AND wp.user_id=c.requester_id LEFT JOIN vb.contractor_profiles cp ON cp.organization_id=c.organization_id AND cp.site_id=c.site_id AND cp.user_id=c.requester_id LEFT JOIN vb.tasks t ON t.id=c.task_id LEFT JOIN vb.sites s ON s.id=c.site_id ORDER BY c.created_at DESC")).rows;
  const taskMessages=(await demoListQuery(db,p,"SELECT tm.id,tm.organization_id,tm.site_id,tm.task_id,NULL::uuid AS incident_id,tm.sender_id AS requester_id,tm.text AS question,reply.text AS response,CASE WHEN reply.id IS NOT NULL THEN 'answered' ELSE 'open' END AS state,tm.created_at,reply.created_at AS responded_at,COALESCE(tm.sender_name,wp.display_name) AS requester_name,t.title AS task_title,s.name AS site_name,'task_message'::text AS source_kind,t.version AS task_version,t.current_revision_id AS task_revision_id,NULL::int AS dispute_version,sr.id AS recording_id,reply.id AS reply_id FROM vb.task_messages tm JOIN vb.tasks t ON t.id=tm.task_id LEFT JOIN vb.sites s ON s.id=tm.site_id LEFT JOIN vb.worker_profiles wp ON wp.organization_id=tm.organization_id AND wp.site_id=tm.site_id AND wp.user_id=tm.sender_id LEFT JOIN LATERAL (SELECT id FROM vb.source_recordings r WHERE r.message_id=tm.id ORDER BY r.created_at DESC LIMIT 1) sr ON true LEFT JOIN LATERAL (SELECT m2.id,m2.text,m2.created_at FROM vb.task_messages m2 WHERE m2.task_id=tm.task_id AND m2.sender_id<>tm.sender_id AND m2.created_at>tm.created_at ORDER BY m2.created_at DESC LIMIT 1) reply ON true WHERE tm.sender_id<>t.creator_id ORDER BY tm.created_at DESC LIMIT 50")).rows;
  const wageDisputes=p.role==='hospital'?[]:(await demoListQuery(db,p,"SELECT wd.id,wd.organization_id,wd.site_id,NULL::uuid AS task_id,NULL::uuid AS incident_id,wd.worker_user_id AS requester_id,wd.statement AS question,wd.response,CASE WHEN wd.state='open' THEN 'open' ELSE 'answered' END AS state,wd.created_at,wd.updated_at AS responded_at,wp.display_name AS requester_name,NULL::text AS task_title,s.name AS site_name,'wage_dispute'::text AS source_kind,NULL::int AS task_version,NULL::uuid AS task_revision_id,wd.version AS dispute_version,NULL::uuid AS recording_id,NULL::uuid AS reply_id FROM vb.wage_disputes wd LEFT JOIN vb.worker_profiles wp ON wp.organization_id=wd.organization_id AND wp.site_id=wd.site_id AND wp.user_id=wd.worker_user_id LEFT JOIN vb.sites s ON s.id=wd.site_id ORDER BY wd.created_at DESC LIMIT 50")).rows;
  return [...clarifications,...taskMessages,...wageDisputes].sort((a,b)=>Date.parse(String(b.created_at))-Date.parse(String(a.created_at)));
-}).then(data=>visibleDemoData(p,data));}
+};return visibleDemoData(p,await(existingDb?read(existingDb):transaction(p,read)));}
 export async function listNotifications(p:Principal){return transaction(p,async db=>({notifications:(await demoListQuery(db,p,'SELECT * FROM vb.notifications ORDER BY created_at DESC LIMIT 100')).rows,deliveries:(await demoListQuery(db,p,"SELECT id,payload->>'recordId' AS record_ref,event_type,dispatch_status,delivery_status,provider_message_id,CASE WHEN provider_message_id LIKE 'inapp:%' THEN 'in_app' WHEN transport='telegram' THEN 'telegram' ELSE 'historical' END AS channel,attempt_count,last_error,created_at FROM vb.outbox ORDER BY created_at DESC LIMIT 100")).rows})).then(data=>visibleDemoData(p,data));}
-export async function listIncidents(p:Principal){return transaction(p,async db=>{
+export async function listIncidents(p:Principal,existingDb?:Db){const read=async(db:Db)=>{
  const incidents=(await demoListQuery(db,p,'SELECT * FROM vb.incidents ORDER BY created_at DESC')).rows,handovers=(await demoListQuery(db,p,'SELECT * FROM vb.hospital_handovers ORDER BY created_at DESC')).rows;
  if(handovers.length){const ids=handovers.map(h=>h.id),events=(await db.query('SELECT id,handover_id,event_type,payload,created_at FROM vb.handover_events WHERE handover_id=ANY($1::uuid[]) ORDER BY created_at,id',[ids])).rows,facilities=(await db.query('SELECT id,name FROM vb.facilities WHERE id=ANY($1::uuid[])',[handovers.map(h=>h.facility_id)])).rows,transfers=(await db.query('SELECT * FROM vb.handover_transfers WHERE source_handover_id=ANY($1::uuid[]) OR destination_handover_id=ANY($1::uuid[]) ORDER BY created_at',[ids])).rows;
  for(const h of handovers){h.facility_name=facilities.find(f=>f.id===h.facility_id)?.name||null;h.events=events.filter(e=>e.handover_id===h.id);h.transfers=transfers.filter(t=>t.source_handover_id===h.id||t.destination_handover_id===h.id);}}
- return {incidents,handovers};}).then(data=>visibleDemoData(p,data));}
+ return {incidents,handovers};};return visibleDemoData(p,await(existingDb?read(existingDb):transaction(p,read)));}
 export async function reportIncident(p:Principal,input:any,key:string|undefined,requestId:string){return transaction(p,async db=>idempotent(db,p,'incident.report',key,input,async()=>({status:201,body:await reportIncidentInDb(db,p,input,requestId)})));}
 async function reportIncidentInDb(db:Db,p:Principal,input:any,requestId:string){
  requireCondition(p.role!=='hospital'&&p.siteId,403,'SITE_REPORTER_REQUIRED','Only an authorized site member may report a site incident.');

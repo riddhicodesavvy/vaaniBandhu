@@ -1,4 +1,5 @@
 import {it,expect,vi,afterEach} from 'vitest';
+vi.mock('../server/provider-budget.ts',()=>({reserveProvider:async()=>({remainingCalls:99}),reserveSupplierProvider:async()=>({remainingCalls:99})}));
 import {taskMessagePlan,explicitTaskMessage} from '../server/task-message-intent.ts';
 import {renderVoice,type VoiceSnapshot} from '../server/channel-content.ts';
 import {translate} from '../server/voice.ts';
@@ -51,7 +52,7 @@ it('task-message jobs use a separate stable Telegram key and never convert inter
  const calls=query.mock.calls as unknown as [string,any[]][];expect(calls[0][1][3]).toBe(calls[1][1][3]);expect(calls[0][1][3]).toBe('telegram:task-message:'+message.id+':'+c.id);expect(calls[0][0]).toContain("INSERT INTO vb.outbox(organization_id,site_id,recipient_id,event_key,event_type,payload,transport)");expect(JSON.parse(calls[0][1][4])).toMatchObject({voiceJob:{messageId:id(40),actorId:w.id,revisionId:id(30)}});
 });
 it('Tamil-to-English translation does not use the old English no-op and preserves protected facts',async()=>{
- vi.stubEnv('GROQ_API_KEY','fictional-offline-key');let system='';
+ vi.stubEnv('GROQ_TRANSLATION_ENABLED','true');vi.stubEnv('GROQ_API_KEY','fictional-offline-key');let system='';
  const provider=vi.fn(async(_url:any,init:any)=>{const body=JSON.parse(init.body);system=body.messages[0].content;const placeholder=body.messages[1].content.match(/⟦FACT_\d+⟧/g)||[];return new Response(JSON.stringify({choices:[{message:{content:'Please confirm '+placeholder.join(' ')}}]}));});vi.stubGlobal('fetch',provider);
  expect(await translate('Kavya அளவுகளை உறுதிப்படுத்தவும்.','en',['Kavya'],'ta')).toContain('Kavya');expect(system).toContain('from ta into en');expect(provider).toHaveBeenCalledTimes(1);
 });

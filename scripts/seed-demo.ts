@@ -5,21 +5,23 @@ import {createHash,randomBytes} from 'node:crypto';
 import pg from 'pg';
 import {env,ssl} from '../server/config.ts';
 import {firebaseAdminAuth} from '../infra/firebase-admin.ts';
-export const demoId=(value:string)=>{const h=createHash('sha256').update('vaanibandhu-demo:'+value).digest('hex');return `${h.slice(0,8)}-${h.slice(8,12)}-4${h.slice(13,16)}-a${h.slice(17,20)}-${h.slice(20,32)}`;};
+const namespace=env.VB_RELEASE_FIXTURE_NAMESPACE||'';
+if(namespace&&(env.NODE_ENV!=='test'||env.VB_RELEASE_TEST_AUTH!=='true'||env.FIREBASE_PROJECT_ID!=='demo-vaanibandhu-release'||!/^[a-f0-9]{16}$/.test(namespace)))throw Error('Release fixture namespace is test-only');
+export const demoId=(value:string)=>{const h=createHash('sha256').update('vaanibandhu-demo:'+namespace+value).digest('hex');return `${h.slice(0,8)}-${h.slice(8,12)}-4${h.slice(13,16)}-a${h.slice(17,20)}-${h.slice(20,32)}`;};
 type Account={key:string;role:string;name:string;locale:string;trade?:string;email:string;password:string;firebaseUid:string;userId:string};
 const identities=[['contractor','contractor','Meera Sen','en',''],['rahul-painter','worker','Rahul','hi','Painter'],['rahul-electrician','worker','Rahul','hi','Electrician'],['asha','worker','Asha','ta','Mason'],['bijoy','worker','Bijoy','bn','Carpenter'],['hospital','hospital','Dr. Leela (simulated)','en',''],['other-contractor','contractor','Other Site Supervisor','en','']];
-export async function seedDemo(){
- const credentialFile='.secrets/demo-accounts.json';
+export async function seedDemo(options:{credentialFile?:string;fixtureFile?:string}={}){
+ const credentialFile=options.credentialFile||'.secrets/demo-accounts.json';
  const prior:Account[]=fs.existsSync(credentialFile)?JSON.parse(fs.readFileSync(credentialFile,'utf8')).accounts:[];
  const auth=firebaseAdminAuth(),accounts:Account[]=[];
  for(const [key,role,name,locale,trade]of identities){
   const existing=prior.find(x=>x.key===key);
-  const account:Account=existing??{key,role,name,locale,trade,email:`${key}@demo.vaanibandhu.invalid`,password:randomBytes(24).toString('base64url'),firebaseUid:'vb-demo-'+key,userId:demoId('user:'+key)};
+  const account:Account=existing??{key,role,name,locale,trade,email:`${namespace?namespace+'-':''}${key}@demo.vaanibandhu.invalid`,password:randomBytes(24).toString('base64url'),firebaseUid:'vb-demo-'+namespace+key,userId:demoId('user:'+key)};
   try{const user=await auth.getUser(account.firebaseUid);if(user.email!==account.email)throw new Error('Demo UID is occupied by a different account');if(!existing)await auth.updateUser(account.firebaseUid,{password:account.password});}
   catch(error){if((error as {code?:string}).code==='auth/user-not-found')await auth.createUser({uid:account.firebaseUid,email:account.email,password:account.password,displayName:account.name,emailVerified:true});else throw error;}
   accounts.push(account);
  }
- fs.mkdirSync('.secrets',{recursive:true});fs.writeFileSync(credentialFile,JSON.stringify({project:'vaanibandhu-b9bb1',accounts},null,2),{mode:0o600});
+ fs.mkdirSync(credentialFile.slice(0,credentialFile.lastIndexOf('/')),{recursive:true});fs.writeFileSync(credentialFile,JSON.stringify({project:env.FIREBASE_PROJECT_ID,accounts},null,2),{mode:0o600});
  const db=new pg.Client({connectionString:env.DATABASE_URL,ssl});await db.connect();
  const org=demoId('org:main'),site=demoId('site:main'),facility=demoId('facility:main'),otherOrg=demoId('org:other'),otherSite=demoId('site:other');
  try{
@@ -52,7 +54,8 @@ export async function seedDemo(){
   await db.query("INSERT INTO vb.safety_templates(id,organization_id,site_id,name) VALUES($1,$2,$3,'Fictional demonstration safety checklist') ON CONFLICT DO NOTHING",[template,org,site]);
   await db.query('INSERT INTO vb.safety_checklist_versions(id,organization_id,template_id,version,approved_by,required_concepts,instructions) VALUES($1,$2,$3,1,$4,$5,$6) ON CONFLICT DO NOTHING',[checklist,org,template,c.userId,JSON.stringify(['protective equipment','restricted area','supervisor clearance']),'DEMONSTRATION ONLY: explain protective equipment, respecting the restricted area, and obtaining separate supervisor clearance. This is not operational safety guidance.']);
   await db.query('COMMIT');
-  fs.writeFileSync('artifacts/demo-fixtures.json',JSON.stringify({organizationId:org,siteId:site,facilityId:facility,otherOrganizationId:otherOrg,otherSiteId:otherSite,checklistVersionId:checklist,users:accounts.map(({key,userId,firebaseUid,role,locale})=>({key,userId,firebaseUid,role,locale}))},null,2));
+  const fixtureFile=options.fixtureFile||'artifacts/demo-fixtures.json';fs.mkdirSync(fixtureFile.slice(0,fixtureFile.lastIndexOf('/')),{recursive:true});
+  fs.writeFileSync(fixtureFile,JSON.stringify({organizationId:org,siteId:site,facilityId:facility,otherOrganizationId:otherOrg,otherSiteId:otherSite,checklistVersionId:checklist,users:accounts.map(({key,userId,firebaseUid,role,locale})=>({key,userId,firebaseUid,role,locale}))},null,2));
   console.log('Seeded seven fictional Firebase accounts, two isolated organizations, scoped profiles, wages and a simulated facility.');
   console.log('Demo credentials are only in .secrets/demo-accounts.json; no passwords were printed.');
  }catch(error){await db.query('ROLLBACK');throw error;}finally{await db.end();}

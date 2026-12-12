@@ -38,7 +38,10 @@ export async function attendanceVoice(p:Principal,text:string,memory:AttendanceM
  if(matches.length>1){const full=matches.filter(w=>t.toLowerCase().includes(w.display_name.toLowerCase()));if(full.length===1)matches=full;}
  if(rate||pending?.kind==='rate'){
   const q:Pending=pending?.kind==='rate'?pending:rate?{kind:'rate',slots:{},originalText:t}:pending!;memory.attendancePending=q;if(pending)q.originalText+='\n'+text;
-  if(matches.length>1){const exact=matches.filter(w=>t.toLowerCase().includes(w.display_name.toLowerCase()));if(exact.length===1)matches.splice(0,matches.length,...exact);}if(matches.length===1)q.workerId=matches[0].user_id;
+  if(matches.length>1){const exact=matches.filter(w=>t.toLowerCase().includes(w.display_name.toLowerCase()));if(exact.length===1)matches.splice(0,matches.length,...exact);}
+  // A policy answer must not retarget a pending agreement through a coincidental
+  // first-name match (for example, a worker named "Unpaid" and "unpaid breaks").
+  if(matches.length===1&&(!q.workerId||t.toLocaleLowerCase().includes(matches[0].display_name.toLocaleLowerCase())||t.includes(matches[0].worker_code)))q.workerId=matches[0].user_id;
   if(!q.workerId)return {text:say(p,'Which worker? Use their full name or worker code.','कौन सा कर्मचारी? पूरा नाम या कर्मचारी कोड बताएं।','কোন কর্মী? পুরো নাম বা কর্মী কোড বলুন।','எந்த பணியாளர்? முழுப் பெயர் அல்லது குறியீட்டைக் கூறுங்கள்.'),records:matches};
   const agreements=data.agreements.filter(a=>a.worker_user_id===q.workerId),current=agreements.filter(a=>String(a.effective_date)<=attendanceDay(p))[0],latest=Math.max(0,...agreements.map(a=>a.version));
   const amount=/(\d+(?:\.\d{1,2})?)\s*(?:rupees|rs\b|INR|रुपये|টাকা|ரூபாய்)|(?:₹|rupees?\s*|rate(?:\s+to)?\s+)(\d+(?:\.\d{1,2})?)/iu.exec(t);

@@ -40,7 +40,11 @@ describe.skipIf(process.env.VB_RUN_ROLLBACK_CANONICAL!=='true')('real PostgreSQL
  let client:pg.Client;
  const caseEvidence:any[]=[];
  beforeAll(async()=>{
-  const url=new URL(process.env.DATABASE_URL!);if(url.hostname!=='127.0.0.1'||url.port!=='65433'||url.pathname!=='/vb_architecture')throw Error('Rollback fixture requires verified isolated target');
+  fs.mkdirSync('artifacts/architecture-verification-20261211',{recursive:true});
+  const url=new URL(process.env.DATABASE_URL!);
+  const original=url.port==='65433'&&url.pathname==='/vb_architecture';
+  const release=process.env.VB_OFFLINE_VERIFICATION==='true'&&url.port==='65434'&&url.pathname==='/vb_release_20261213';
+  if(url.hostname!=='127.0.0.1'||(!original&&!release))throw Error('Rollback fixture requires verified isolated target');
   client=new pg.Client({connectionString:url.href,ssl:{rejectUnauthorized:true,ca:fs.readFileSync(process.env.SUPABASE_SSL_ROOT_CERT!,'utf8')}});await client.connect();fx.client=client;
   await client.query('BEGIN');await client.query('SET CONSTRAINTS ALL DEFERRED');
   await client.query("INSERT INTO vb.organizations(id,name) VALUES($1,'Rollback scope fixture'),($2,'Other tenant fixture')",[ids.org,ids.otherOrg]);

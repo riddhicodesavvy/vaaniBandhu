@@ -7,6 +7,12 @@ import { getAuth } from 'firebase-admin/auth';
 export function firebaseAdminAuth() {
   const projectId = process.env.FIREBASE_PROJECT_ID;
   if(process.env.FIREBASE_AUTH_EMULATOR_HOST){
+    const releaseTest=process.env.NODE_ENV==='test'&&process.env.VB_RELEASE_TEST_AUTH==='true'&&projectId==='demo-vaanibandhu-release'&&process.env.FIREBASE_AUTH_EMULATOR_HOST==='127.0.0.1:9099';
+    if(releaseTest){
+      const database=new URL(process.env.APP_DATABASE_URL||'invalid:');
+      if(database.hostname!=='127.0.0.1'||database.port!=='65434'||database.pathname!=='/vb_release_20261213'||database.username!=='vb_runtime')throw new Error('Release authentication requires the isolated release database');
+      const app=getApps().find(app=>app.name==='vaanibandhu-release-auth')??initializeApp({projectId},'vaanibandhu-release-auth');return getAuth(app);
+    }
     if(process.env.VB_DOCKER_FIXTURE!=='true'||!fs.existsSync('/.dockerenv')||projectId!=='demo-vaanibandhu-keploy'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='mock:9099')throw new Error('Firebase emulator is restricted to the isolated Docker fixture');
     const app=getApps().find(app=>app.name==='vaanibandhu-docker-auth')??initializeApp({projectId},'vaanibandhu-docker-auth');return getAuth(app);
   }

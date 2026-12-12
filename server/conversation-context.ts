@@ -29,20 +29,23 @@ export function latestTurn(text:string){
 // Each operation owns its entities, clarification fields and confirmation binding.
 // Suspended contexts are recoverable data, never eligible spoken confirmations.
 const persistent=new Set(['messages','originSiteId','turnGeneration','operationContexts','activeOperation']);
+// Metadata belongs to the incoming turn, never to a suspended operation. Keep
+// it through a topic switch without archiving/restoring an old utterance.
+const turnMetadata=new Set(['currentUtterance','incomingSourceRecordingIds','sourceChannel','focusBoundToCurrentTurn']);
 export function enterOperation(memory:Record<string,any>,turn:{mode:ReturnType<typeof latestTurn>['mode'];operation?:Operation}){
  if(turn.mode==='confirm'||turn.mode==='cancel'||turn.mode==='followup')return false;
  const active=(memory.activeOperation||(memory.supplier?'procurement':memory.attendancePending?'attendance':memory.proposal?.actionType?.includes('leave')?'leave':memory.proposal?.actionType?.includes('wage')?'wages':memory.proposal?.actionType?'tasks':undefined)) as Operation|undefined;
  const next=turn.operation;
  if(turn.mode!=='read'&&active===next)return false;
  const contexts={...memory.operationContexts};
- const snapshot=Object.fromEntries(Object.entries(memory).filter(([key])=>!persistent.has(key)));
+ const snapshot=Object.fromEntries(Object.entries(memory).filter(([key])=>!persistent.has(key)&&!turnMetadata.has(key)));
  if(active&&Object.keys(snapshot).length)contexts[active]=snapshot;
- for(const key of Object.keys(memory))if(!persistent.has(key))delete memory[key];
+ for(const key of Object.keys(memory))if(!persistent.has(key)&&!turnMetadata.has(key))delete memory[key];
  // Transcript belongs to this conversation; only operation-owned slots and
  // confirmation bindings are suspended. Dropping turns breaks later references.
  memory.operationContexts=contexts;memory.activeOperation=turn.mode==='read'?undefined:next;
  if(turn.mode==='resume'&&next&&contexts[next]){
-  const {pendingActionId,pendingBinding,eligibleActionIds,...draft}=contexts[next];
+  const draft=Object.fromEntries(Object.entries(contexts[next]).filter(([key])=>!turnMetadata.has(key)&&!['pendingActionId','pendingBinding','eligibleActionIds'].includes(key)));
   Object.assign(memory,draft); // A saved action must be reviewed/bound again before yes.
  }
  return true;

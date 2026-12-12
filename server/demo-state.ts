@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import type {Db,Principal} from './db.ts';
 import {isLocalDemoIdentity} from './local-demo-guard.ts';
+import {turnCatalog} from './turn-catalog.ts';
 export const DEMO_STATE_FILE='.secrets/permanent-demo/state.json';
 export function demoArchive(p:Principal):Set<string>{
  if(!isLocalDemoIdentity(p.firebaseUid))return new Set();
@@ -9,7 +10,7 @@ export function demoArchive(p:Principal):Set<string>{
 // Only simple SELECT list queries use this helper. Exclude archived fixtures
 // before ORDER/LIMIT, so repeated resets cannot crowd out the current run.
 export async function demoListQuery(db:Db,p:Principal,sql:string,values:any[]=[]){
- const recorded=(await db.query('SELECT record_id FROM vb.operational_exclusions WHERE organization_id=$1',[p.organizationId])).rows;const archived=[...new Set([...demoArchive(p),...recorded.map(r=>r.record_id)])];if(!archived.length)return db.query(sql,values);
+ const recorded=await turnCatalog('exclusions:'+p.organizationId,async()=>(await db.query('SELECT record_id FROM vb.operational_exclusions WHERE organization_id=$1',[p.organizationId])).rows);const archived=[...new Set([...demoArchive(p),...recorded.map(r=>r.record_id)])];if(!archived.length)return db.query(sql,values);
  const alias=sql.match(/^SELECT\s+([a-z]+)\./i)?.[1];
  const id=alias?alias+'.id':'id';
  const boundary=sql.search(/\sORDER BY\s|\sLIMIT\s/i),head=boundary<0?sql:sql.slice(0,boundary),tail=boundary<0?'':sql.slice(boundary);

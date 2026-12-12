@@ -3,7 +3,7 @@ import {wageLabels} from '../web/src/services/business-labels.ts';
 import {labels,attendanceState} from '../web/src/services/attendance-copy.ts';
 import {randomUUID} from 'node:crypto';
 import {transaction,type Db,type Principal} from './db.ts';
-import {requireCondition} from './errors.ts';
+import {AppError,requireCondition} from './errors.ts';
 import {audit,notify,wageCalculation} from './domain.ts';
 import {attendanceAmount,recordedDuration} from './attendance-calculation.ts';
 import {formatDuration} from '../web/src/services/duration.ts';
@@ -83,7 +83,17 @@ export async function executeAttendance(db:Db,p:Principal,type:string,v:any,requ
   const existing=(await db.query("SELECT id FROM vb.attendance WHERE worker_user_id=$1 AND session_state IN ('working','on_break')",[p.id])).rows[0];requireCondition(!existing,409,'ATTENDANCE_ALREADY_ACTIVE','An attendance session is already active.');
   const now=(await db.query('SELECT now() AS time')).rows[0].time,date=attendanceDay(p),a=await agreement(db,p.id,date,now);
   const duplicate=(await db.query('SELECT id FROM vb.attendance WHERE worker_user_id=$1 AND site_id=$2 AND work_date=$3',[p.id,p.siteId,date])).rows[0];requireCondition(!duplicate,409,'ATTENDANCE_ALREADY_RECORDED','Today is already recorded. Use the correction workflow.');
-  row=(await db.query("INSERT INTO vb.attendance(id,organization_id,site_id,worker_user_id,work_date,status,reported_minutes,session_state,clock_in_at,agreement_id,agreement_snapshot) VALUES($1,$2,$3,$4,$5,'present',0,'working',now(),$6,$7) RETURNING *",[randomUUID(),p.organizationId,p.siteId,p.id,date,a?.id||null,a?JSON.stringify(a):null])).rows[0];await signal(db,p,row,'start');
+  try{
+   row=(await db.query("INSERT INTO vb.attendance(id,organization_id,site_id,worker_user_id,work_date,status,reported_minutes,session_state,clock_in_at,agreement_id,agreement_snapshot) VALUES($1,$2,$3,$4,$5,'present',0,'working',now(),$6,$7) RETURNING *",[randomUUID(),p.organizationId,p.siteId,p.id,date,a?.id||null,a?JSON.stringify(a):null])).rows[0];
+  }catch(error){
+   // The global index sees an active session even when the selected site's RLS
+   // cannot expose its row. Preserve that safeguard and disclose no other site's
+   // details; the surrounding transaction rolls back the losing confirmation.
+   const conflict=error as {code?:string;constraint?:string};
+   if(conflict.code==='23505'&&conflict.constraint==='attendance_one_active_session_idx')throw new AppError(409,'ATTENDANCE_ALREADY_ACTIVE','An attendance session is already active. Finish or review that session before starting another.');
+   throw error;
+  }
+  await signal(db,p,row,'start');
  }else{
   row=(await db.query('SELECT * FROM vb.attendance WHERE id=$1 FOR UPDATE',[v.attendanceId])).rows[0];requireCondition(row&&row.site_id===p.siteId,404,'ATTENDANCE_NOT_FOUND','Session unavailable in this site.');requireCondition(row.version===v.expectedVersion,409,'VERSION_CONFLICT','Review the current attendance version.');
   if(type==='verify_attendance'){

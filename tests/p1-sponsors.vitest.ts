@@ -1,4 +1,5 @@
-import {it,expect,vi,afterEach} from 'vitest';
+import {it,expect,vi,afterEach,beforeEach} from 'vitest';
+vi.mock('../server/provider-budget.ts',()=>({reserveProvider:async()=>({remainingCalls:99}),reserveSupplierProvider:async()=>({remainingCalls:99})}));
 import {SponsorTransport,providerError,type SponsorStore,type ProviderResult} from '../server/sponsors/transport.ts';
 import {publicAddress,publicUrl,validatePublicUrl,boundedJson} from '../server/sponsors/security.ts';
 import {CrustdataAdapter,OlostepAdapter,jsonContent,websiteEvidence,deduplicate,type Supplier} from '../server/sponsors/providers.ts';
@@ -8,7 +9,8 @@ class MemoryStore implements SponsorStore{
  async finish(id:string,_p:any,_e:any,key:string,result:ProviderResult|null,error:string|null){this.pending.delete(id);if(result)this.cache.set(key,{result,expires:this.now+1000});if(error)this.errors.push(error);}
 }
 const keys={crustdata:'fictional-fixture-key',olostep:'fictional-fixture-key'};
-afterEach(()=>vi.unstubAllGlobals());
+afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();});
+beforeEach(()=>{vi.stubEnv('SPONSOR_LIVE_CALLS_ENABLED','true');});
 for(const [status,code]of [[401,'SPONSOR_INVALID_CREDENTIALS'],[402,'SPONSOR_QUOTA_EXHAUSTED'],[403,'SPONSOR_ACCESS_DENIED'],[404,'PROVIDER_NOT_FOUND'],[429,'SPONSOR_RATE_LIMITED'],[500,'SPONSOR_UNAVAILABLE']] as const)it('P1 provider HTTP '+status+' fails safely without key disclosure',async()=>{const store=new MemoryStore(),fetcher=vi.fn(async()=>new Response('fictional-fixture-key private header',{status}));const t=new SponsorTransport(store,fetcher,keys);await expect(t.request('crustdata','/company/search',{})).rejects.toMatchObject({code});expect(fetcher).toHaveBeenCalledTimes(1);expect(store.errors).toEqual([code]);expect(providerError(status).message).not.toContain(keys.crustdata);});
 it('P1 bounded cache is reused and expiry makes exactly one new request',async()=>{const store=new MemoryStore(),fetcher=vi.fn(async()=>new Response('{"companies":[]}',{headers:{'x-credits-used':'.03'}}));const transport=new SponsorTransport(store,fetcher,keys);const first=await transport.request('crustdata','/company/search',{limit:1}),second=await transport.request('crustdata','/company/search',{limit:1});expect(first.cached).toBe(false);expect(second.cached).toBe(true);expect(second.retrievedAt).toBe(first.retrievedAt);expect(fetcher).toHaveBeenCalledTimes(1);store.now+=2000;await transport.request('crustdata','/company/search',{limit:1});expect(fetcher).toHaveBeenCalledTimes(2);});
 it('P1 concurrent equivalent research requests do not both dispatch',async()=>{let release:()=>void=()=>{};const gate=new Promise<void>(r=>release=r);const fetcher=vi.fn(async()=>{await gate;return new Response('{"companies":[]}');}),store=new MemoryStore(),transport=new SponsorTransport(store,fetcher,keys);const first=transport.request('crustdata','/company/search',{});await vi.waitFor(()=>expect(fetcher).toHaveBeenCalledTimes(1));await expect(transport.request('crustdata','/company/search',{})).rejects.toMatchObject({code:'SPONSOR_REQUEST_IN_PROGRESS'});release();await first;expect(fetcher).toHaveBeenCalledTimes(1);});

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import {it,expect,afterAll,vi} from 'vitest';
 import {randomUUID} from 'node:crypto';
 import {demoPrincipal,fixture} from './helpers/demo.ts';
+import {applySyntheticTestProviderEnv,canonicalToolResponse} from './helpers/canonical-test-harness.ts';
 import {voiceTurn} from '../server/voice.ts';
 import {startConversation,getConversation} from '../server/voice-actions.ts';
 import {transaction,closePool} from '../server/db.ts';
@@ -13,8 +14,17 @@ audit('audit: exact multi-turn amendments, readback, recovery and five confirmat
  const sd=await draftAction(p,'create_shift',{workerUserId:rahulId,startsAt:new Date(today+'T08:00:00+05:30').toISOString(),endsAt:new Date(today+'T14:00:00+05:30').toISOString(),label:'Conversation audit shift'},randomUUID());await confirmAction(p,sd.id,sd.version,sd.payload_hash,randomUUID(),randomUUID());
  for(const old of (await listTasks(p)).filter(t=>t.title==='Fictional painting drill'&&!t.cancelled&&t.creator_id===p.id)){const cleanup=await draftAction(p,'cancel_task',{taskId:old.id,expectedVersion:old.version,reason:'Retire the earlier isolated audit reproduction; retain its history.'},randomUUID());await confirmAction(p,cleanup.id,cleanup.version,cleanup.payload_hash,randomUUID(),randomUUID());}
  const at=(hour:number)=>new Date(today+'T'+String(hour).padStart(2,'0')+':00:00+05:30').toISOString();
- const argumentsQueue=[{workerQuery:'Rahul Painter',title:'Fictional painting drill',instructions:'Review mock painting materials only. No real construction work.',requiredTrade:'Painter',clearanceRequired:false},{workerQuery:'Rahul Painter'},{location:'Block A'},{scheduledStart:at(9),scheduledEnd:at(11)},{location:'Block B'},{scheduledStart:at(10),scheduledEnd:at(12)}];
- vi.stubGlobal('fetch',async(_url:any,init:any)=>{const body=JSON.parse(init?.body||'{}');if(body.tools){const next=argumentsQueue.shift();if(!next)throw Error('Unexpected model call in controlled conversation');return new Response(JSON.stringify({choices:[{message:{tool_calls:[{function:{name:'prepare_create_task',arguments:JSON.stringify(next)}}]}}]}),{status:200});}return new Response('{}',{status:503});});
+ const ledger=applySyntheticTestProviderEnv(vi.stubEnv);
+ const argumentsQueue=[
+  {primaryIntent:'task_create' as const,mode:'write' as const,entities:{workerRefs:['Rahul'],thirdPartyScope:'self' as const,siteRefs:[]},action:{type:'create_task' as const,payload:{title:'Fictional painting drill',instructions:'Review mock painting materials only. No real construction work.',clearanceRequired:false}}},
+  {primaryIntent:'task_create' as const,mode:'write' as const,conversationRef:'continue' as const,entities:{workerRefs:['Rahul Painter'],thirdPartyScope:'self' as const,siteRefs:[]},action:{type:'create_task' as const,payload:{}}},
+  {primaryIntent:'task_create' as const,mode:'write' as const,conversationRef:'continue' as const,action:{type:'create_task' as const,payload:{location:'Block A'}}},
+  {primaryIntent:'task_create' as const,mode:'write' as const,conversationRef:'continue' as const,action:{type:'create_task' as const,payload:{scheduledStart:at(9),scheduledEnd:at(11)}}},
+  {primaryIntent:'task_create' as const,mode:'write' as const,conversationRef:'correct' as const,action:{type:'create_task' as const,payload:{location:'Block B'}}},
+  {primaryIntent:'task_create' as const,mode:'write' as const,conversationRef:'correct' as const,action:{type:'create_task' as const,payload:{scheduledStart:at(10),scheduledEnd:at(12)}}},
+  {primaryIntent:'task_create' as const,mode:'write' as const,conversationRef:'continue' as const,action:{type:'create_task' as const,payload:{}}},
+ ];
+ vi.stubGlobal('fetch',async(_url:any,init:any)=>{const body=JSON.parse(init?.body||'{}');if(body.tools){const next=argumentsQueue.shift();if(!next)throw Error('Unexpected model call in controlled conversation');return canonicalToolResponse(next);}return new Response('{}',{status:503});});
  const session=await startConversation(p,true),transcript:any[]=[];const count=()=>transaction(p,async db=>(await db.query('SELECT count(*)::int n FROM vb.tasks WHERE organization_id=$1',[p.organizationId])).rows[0].n);const before=await count();let final:any;
  try{for(const text of ['Assign Rahul painting work.','The painter.','Tomorrow morning at Block A.','Nine to eleven.','Actually, change the location to Block B.','Make it ten to twelve.','Read everything back to me.']){const result=await voiceTurn(p,{text,locale:'en',sessionId:session.sessionId},randomUUID());transcript.push({input:text,actualResponse:result.replyText,actionStatus:result.actionStatus,pendingAction:result.pendingAction});expect(await count()).toBe(before);final=result;}
  expect(argumentsQueue).toHaveLength(0);expect(final.pendingAction.payload).toMatchObject({workerUserId:fixture.users.find((u:any)=>u.key==='rahul-painter').userId,location:'Block B',scheduledStart:at(10),scheduledEnd:at(12)});
@@ -22,6 +32,6 @@ audit('audit: exact multi-turn amendments, readback, recovery and five confirmat
  const committed=await voiceTurn(p,{text:'Yes, confirm.',locale:'en',sessionId:session.sessionId},randomUUID());expect(committed.actionStatus).toBe('committed');transcript.push({input:'Yes, confirm.',actualResponse:committed.replyText,result:committed.result});for(let n=0;n<5;n++){const repeat=await voiceTurn(p,{text:'Yes.',locale:'en',sessionId:session.sessionId},randomUUID());expect(repeat.result).toEqual(committed.result);}expect(await count()).toBe(before+1);
  const history=await transaction(p,async db=>(await db.query('SELECT action,count(*)::int count FROM vb.audit_logs WHERE record_id=$1 GROUP BY action',[committed.result.record.id])).rows);expect(history.some(r=>r.action==='task.created'&&r.count===1)).toBe(true);
  fs.writeFileSync('artifacts/p0-audit/conversation-stress.json',JSON.stringify({mode:'Controlled typed model outputs; actual DB/domain/session controller; no speech or live model accuracy claim',transcript,beforeTasks:before,afterTasks:await count(),taskId:committed.result.record.id,audit:history},null,2));
- }finally{vi.unstubAllGlobals();}
+ }finally{ledger.cleanup();vi.unstubAllGlobals();vi.unstubAllEnvs();}
 },240000);
 audit('audit: an expired conversation cannot execute a later yes',async()=>{const p=(await demoPrincipal('contractor')).principal;const session=await startConversation(p,true);await transaction(p,db=>db.query("UPDATE vb.conversation_sessions SET expires_at=now()-interval '1 second' WHERE id=$1",[session.sessionId]));await expect(voiceTurn(p,{text:'Yes.',locale:'en',sessionId:session.sessionId},randomUUID())).rejects.toMatchObject({code:'SESSION_NOT_FOUND'});});

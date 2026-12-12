@@ -8,13 +8,13 @@ const words=(value:string)=>normalized(value).split(/\s+/).filter(Boolean);
 export function resolveWorkerCandidates<T extends Worker>(query:string,workers:T[],evidence='',latest=evidence,selectedId?:string):T[]{
  const tokensFor=/[\u0900-\u09ff\u0b80-\u0bff]/u.test(latest)?(v:string)=>words(v).map(word=>phonetic(word,/[\u0b80-\u0bff]/u.test(latest))).filter(Boolean):words;
  const heard=new Set(tokensFor(evidence)),current=new Set(tokensFor(latest));
- const named=[...new Set(workers.flatMap(w=>tokensFor(w.display_name)).filter(word=>current.has(word)))];
+ const named=[...new Set(workers.flatMap(w=>tokensFor(w.display_name)).filter(word=>current.has(word)||current.has(word+'s')))];
  const trades=[...new Set(workers.filter(w=>tokensFor(w.trade).every(word=>current.has(word))).flatMap(w=>tokensFor(w.trade)))];
  // Previously resolved identity is server state, never a model-provided ID.
  // It survives missing-field turns, but explicit identity words are resolved
  // again from the actual utterance rather than an invented model surname.
  if(!named.length&&!trades.length&&selectedId){const selected=workers.find(w=>w.user_id===selectedId);if(selected)return [selected];}
- let tokens=tokensFor(query).filter(word=>heard.has(word));
+ let tokens=tokensFor(query).filter(word=>heard.has(word)||heard.has(word+'s'));
  if(named.length)tokens=[...named,...trades];
  else if(trades.length){const allTrades=new Set(workers.flatMap(w=>tokensFor(w.trade)));tokens=[...tokens.filter(word=>!allTrades.has(word)),...trades];}
  if(!tokens.length)return [];

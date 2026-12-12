@@ -7,16 +7,21 @@ export function distinctScopedRows<T extends {id?:string;user_id?:string;site_id
 }
 export async function scopedRows<T extends {id?:string;user_id?:string;site_id?:string;kind?:string}>(p:Principal,allSites:boolean,read:(p:Principal)=>Promise<T[]>){
  if(!allSites||p.role==='hospital')return read(p);
- const rows=await Promise.all((await authorizedSites(p)).map(async site=>(await read({...p,siteId:site.id,name:site.name,timezone:site.timezone})).map(row=>({...row,site_id:row.site_id||site.id,site_name:site.name}))));
- return distinctScopedRows(rows.flat());
+ const rows:T[]=[];
+ for(const site of await authorizedSites(p)){
+  for(const row of await read({...p,siteId:site.id,name:site.name,timezone:site.timezone}))rows.push({...row,site_id:row.site_id||site.id,site_name:site.name});
+ }
+ return distinctScopedRows(rows);
 }
 export async function scopedData<T extends object>(p:Principal,allSites:boolean,read:(p:Principal)=>Promise<T>):Promise<T>{
  if(!allSites||p.role==='hospital')return read(p);
- const data=await Promise.all((await authorizedSites(p)).map(async site=>({site,value:await read({...p,siteId:site.id,name:site.name,timezone:site.timezone})})));
  const result:Record<string,any>={};
- for(const {site,value} of data)for(const [key,rows] of Object.entries(value)){
-  if(Array.isArray(rows))result[key]=distinctScopedRows([...(result[key]||[]),...rows.map(row=>({...row,site_id:row.site_id||site.id,site_name:site.name}))]);
-  else if(typeof rows==='boolean')result[key]=Boolean(result[key]||rows);
+ for(const site of await authorizedSites(p)){
+  const value=await read({...p,siteId:site.id,name:site.name,timezone:site.timezone});
+  for(const [key,rows] of Object.entries(value)){
+   if(Array.isArray(rows))result[key]=distinctScopedRows([...(result[key]||[]),...rows.map(row=>({...row,site_id:row.site_id||site.id,site_name:site.name}))]);
+   else if(typeof rows==='boolean')result[key]=Boolean(result[key]||rows);
+  }
  }
  return result as T;
 }

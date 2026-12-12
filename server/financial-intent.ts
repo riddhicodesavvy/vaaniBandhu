@@ -1,6 +1,6 @@
 // Intent hints never grant access. Financial services still enforce actor/RLS scope.
 export const unsettledWorkers=(text:string)=>/\b(?:workers?|crew|team|staff)\b.*\b(?:not\b.*\bsettled|unsettled)\b/iu.test(text);
-export const wageTerms = /wages?|salary|earn|\bpay\b|paid|money|deduction|overtime|paisa|paise|taka|sambalam|kooli|mazdoori|mazduri|beton|kamai|bhugtan|bakaya|baki|baaki|मजदूरी|वेतन|कमाई|कमाया|भुगतान|बकाया|कटौती|ओवरटाइम|रकम|पैस|উপার্জন|মজুরি|বেতন|টাকা|পরিশোধ|বকেয়া|পাওনা|কাটতি|অতিরিক্ত|சம்பாதி|ஊதிய|சம்பளம்|பணம்|செலுத்த|நிலுவை|பிடித்தம்|கூடுதல்/iu;
+export const wageTerms = /wages?|salary|earn|\bpay\b|paid|\bowe[sd]?\b|\bowing\b|money|deduction|overtime|paisa|paise|taka|sambalam|kooli|mazdoori|mazduri|beton|kamai|bhugtan|bakaya|baki|baaki|मजदूरी|वेतन|कमाई|कमाया|भुगतान|बकाया|कटौती|ओवरटाइम|रकम|पैस|উপার্জন|মজুরি|বেতন|টাকা|পরিশোধ|বকেয়া|পাওনা|কাটতি|অতিরিক্ত|சம்பாதி|ஊதிய|சம்பளம்|பணம்|செலுத்த|நிலுவை|பிடித்தம்|கூடுதல்/iu;
 export function financialConcepts(text:string){
  const finance=wageTerms.test(text)||/workforce\s+cost|hourly\s+rate|per\s+hour|प्रति.*घंट|প্রতি.*ঘণ্ট|மணி.*விகித/iu.test(text);
  const rates=finance&&/\brates?\b|per\s+hour|hourly|प्रति.*घंट|दर(?:ें)?(?![\p{L}\p{M}])|হার|ঘণ্টা.*মজুরি|விகித|மணி.*(?:ஊதிய|சம்பள)|ghant[ae]|ghont[ae]|mani.*kooli/iu.test(text);

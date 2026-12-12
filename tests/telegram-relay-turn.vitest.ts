@@ -16,7 +16,7 @@ beforeEach(()=>{
  vi.clearAllMocks();vi.stubGlobal('fetch',vi.fn(()=>{throw Error('No network allowed in this mocked relay check');}));
  fx.tasks=[{id:id(20),title:'Drawing review',location:'Block C',creator_id:p.id,version:1,current_revision_id:id(30),assignments:[{id:id(40),worker_user_id:id(2),display_name:'Kavya',state:'in_progress'}]},{id:id(21),title:'Model review',location:'Common area',creator_id:p.id,version:2,current_revision_id:id(31),assignments:[{id:id(41),worker_user_id:id(2),display_name:'Kavya',state:'in_progress'}]}];
  fx.session={id:id(50),context:{messages:[]}};
- fx.query.mockImplementation(async(sql:string,params:any[])=>{ if(sql.startsWith('INSERT INTO vb.conversation_messages'))return {rowCount:1,rows:[]};if(sql.startsWith('SELECT * FROM vb.conversation_sessions'))return {rows:[fx.session]};if(sql.startsWith('UPDATE vb.conversation_sessions')){fx.session.context=JSON.parse(params[0]);return {rowCount:1,rows:[]};}throw Error('Unexpected database operation');});
+ fx.query.mockImplementation(async(sql:string,params:any[])=>{ if(sql.startsWith('INSERT INTO vb.conversation_messages'))return {rowCount:1,rows:[]};if(sql.startsWith('SELECT * FROM vb.conversation_sessions'))return {rows:[fx.session]};if(sql.startsWith('UPDATE vb.conversation_sessions')||sql.includes('UPDATE vb.conversation_sessions')){fx.session.context=JSON.parse(params[0]);return {rowCount:1,rows:[{updated:1}]};}throw Error('Unexpected database operation');});
  fx.draft.mockImplementation(async(_p,type,payload)=>({id:id(60),action_type:type,payload:{...payload,summary:'Message to Kavya: '+payload.text},version:1,payload_hash:'mock-hash'}));
 });
 afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();});

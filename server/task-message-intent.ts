@@ -4,7 +4,7 @@ type Task={id:string;title:string;location:string;creatorId:string;version:numbe
 type Worker={user_id:string;display_name:string;worker_code:string;trade:string};
 export function explicitTaskMessage(text:string,role:Principal['role']){
  if(role==='hospital')return false;
- if(role==='worker')return /^(?:please\s+)?(?:tell|ask|message|send (?:a )?(?:message|reply) to)\s+(?:the\s+)?(?:contractor|supervisor|manager)\b/iu.test(text)||/(?:மேற்பார்வையாள|ஒப்பந்ததார).*?(?:சொல்ல|கேள|அனுப்ப)|(?:ठेकेदार|पर्यवेक्षक).*?(?:बताओ|पूछो|संदेश)|(?:ঠিকাদার|তত্ত্বাবধায়ক).*?(?:বল|জিজ্ঞাসা|বার্তা)/u.test(text);
+ if(role==='worker')return /^(?:please\s+)?(?:tell|ask|message|send (?:a )?(?:message|reply) to)\s+(?:the\s+)?(?:contractor|supervisor|manager|ananya)\b/iu.test(text)||/^[A-Z\p{L}]{2,40}விடம்\s+சொல்லுங்கள்[:：]|(?:மேற்பார்வையாள|ஒப்பந்ததார|அனன்யா).*?(?:சொல்ல|கேள|அனுப்ப)|(?:ठेकेदार|पर्यवेक्षक).*?(?:बताओ|पूछो|संदेश)|(?:ঠিকাদার|তত্ত্বাবধায়ক).*?(?:বল|জিজ্ঞাসা|বার্তা)/iu.test(text);
  if(/^(?:please\s+)?tell\s+me\b/iu.test(text))return false;
  return /^(?:please\s+)?(?:reply|respond|tell|message|send (?:a )?(?:message|reply))\b/iu.test(text)||/^(?:please\s+)?ask\s+(?:him|her|them|\p{L}+)\s+(?:whether|if|when|to|about|why|how)\b/iu.test(text);
 }

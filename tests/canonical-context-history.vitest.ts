@@ -12,3 +12,10 @@ it('resuming restores only operation data and retains the new current transcript
  enterOperation(memory,{mode:'resume',operation:'procurement'});
  expect(memory.messages).toEqual(messages);expect(memory.supplier.requirements.quantity).toBe(12);expect(memory.pendingBinding).toBeUndefined();expect(memory.pendingActionId).toBeUndefined();
 });
+
+it('topic switches retain incoming source metadata and resumption never restores stale utterances or recordings',()=>{
+ const memory:any={activeOperation:'tasks',currentUtterance:'New leave request',incomingSourceRecordingIds:['new-recording'],sourceChannel:'pwa',focusBoundToCurrentTurn:false,proposal:{actionType:'create_task',slots:{title:'Old task'}},operationContexts:{leave:{currentUtterance:'Old source',incomingSourceRecordingIds:['old-recording'],sourceChannel:'telegram',pendingBinding:{id:'old'},proposal:{actionType:'apply_leave',slots:{reason:'Saved request'}}}}};
+ enterOperation(memory,{mode:'resume',operation:'leave'});
+ expect(memory.currentUtterance).toBe('New leave request');expect(memory.incomingSourceRecordingIds).toEqual(['new-recording']);expect(memory.sourceChannel).toBe('pwa');expect(memory.pendingBinding).toBeUndefined();expect(memory.proposal.actionType).toBe('apply_leave');
+ expect(memory.operationContexts.tasks).not.toHaveProperty('currentUtterance');expect(memory.operationContexts.tasks).not.toHaveProperty('incomingSourceRecordingIds');
+});

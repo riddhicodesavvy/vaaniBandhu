@@ -1,7 +1,10 @@
 import fs from 'node:fs';
-import {it,expect,vi} from 'vitest';
+import {it,expect,vi,beforeEach,afterEach} from 'vitest';
+vi.mock('../server/provider-budget.ts',()=>({reserveProvider:async()=>({remainingCalls:99}),reserveSupplierProvider:async()=>({remainingCalls:99})}));
 import {SponsorTransport,type SponsorStore} from '../server/sponsors/transport.ts';
 import {OlostepAdapter} from '../server/sponsors/providers.ts';
+beforeEach(()=>{vi.stubEnv('SPONSOR_LIVE_CALLS_ENABLED','true');});
+afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();});
 const keys={crustdata:'fictional-key',olostep:'fictional-key'};
 const store=():SponsorStore=>({reserve:async()=>({id:'fictional-reservation'}),finish:async()=>{}});
 it('P1 the sanitized actual Olostep HTTP 200 response is accepted without another live request',async()=>{
