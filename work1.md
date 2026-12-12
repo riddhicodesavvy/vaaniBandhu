@@ -395,3 +395,19 @@ Normal localhost restored and independently verified: API3100/frontend5173/authe
   - `tests/browser/security-access-control.spec.ts`: **1/1 PASS**.
   - Split leakage audit (`scripts/eval/audit-split-leakage.mjs`): `84` cross-split duplicates quantified, `161` grouped splits written to `artifacts/eval/grouped_splits.json`.
   - **0 live paid provider calls** executed. Verdict: **YELLOW**.
+
+## 12 December 2026 - final architectural audit checkpoint
+
+Plan: phases 0-9 recorded before repairs in [artifacts/architecture-verification-20261211/implementation-plan.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/implementation-plan.json). Main reports stayed unchanged until final documentation. Baseline f16546c2fb9a0d140fd304dc60f78bb4da202933; engineering branch codex/architecture-verification-20261211; code checkpoint 0747a36cb0c5ada6cae10880c73e5984592ed24f.
+
+Repairs: authoritative canonical routing; typed scope/privacy/filter/date/action boundaries; mandatory provider accounting; separate attendance/rate projections; atomic preview replacement; typed supplier selection; transcript retention; Unicode/short-name matching; action correction propagation; attendance revision tie ordering; structured cards; hospital refusal before fetch; actionable throttling. Reproductions and complete evidence: [update1.md](C:/Users/riddh/Downloads/College/vaaniBandhu/update1.md).
+
+Final checks: 135 focused PASS; 35 isolated SQL/RLS PASS with zero fixture rows after rollback; full suite 588 PASS / 77 FAIL / 159 SKIP (824 cases; 93 files). Five unchanged original HTTP/security assertions PASS separately. Root/web TypeScript and production build PASS; build warnings and mandatory failures retained.
+
+Earlier this goal used four authorized semantic calls, 2,400 reserved output units: three schema failures and one schema-valid wrong intent/period. No additional paid calls in this continuation. Both semantic allowances exhausted; fifty fresh multilingual semantic cases BLOCKED, not scored. No STT/TTS, supplier calls, outbound Telegram or real consequential action.
+
+Verdict RED: functional and independent semantic closure not achieved. Original dataset/scorers and unrelated user edits preserved. [docs/VAANIBANDHU_VERIFIED_ARCHITECTURE.md](C:/Users/riddh/Downloads/College/vaaniBandhu/docs/VAANIBANDHU_VERIFIED_ARCHITECTURE.md) explains twelve layers/open gates. [artifacts/architecture-verification-20261211/canonical-dispatch-evidence.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/canonical-dispatch-evidence.json) contains inputs, validated dispatch plans, SQL scopes, actual records/responses and side effects. Plans were injected and do not prove LLM interpretation.
+
+Inspected examples: [artifacts/architecture-verification-20261211/card-visuals/after-320.png](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/card-visuals/after-320.png); [artifacts/architecture-verification-20261211/browser-role-repair/lotus-workforce-320.png](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/browser-role-repair/lotus-workforce-320.png). Dedicated read-only listeners stopped. No push or deploy.
+
+The ownership-verified temporary PostgreSQL fixture was stopped after rollback verification; private evidence and ledgers remain intact.

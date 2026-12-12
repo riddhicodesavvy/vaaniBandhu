@@ -1,330 +1,2349 @@
-# VaaniBandhu — remediation, evidence and final release verdict
+# VaaniBandhu - final architectural audit
 
-Targeted update: 11 December 2026, Asia/Calcutta. Prior reports/raw evidence preserved. Application and evaluator were frozen before operator execution.
+**Final acceptance verdict: RED. Functional closure is not achieved.**
 
-## A. Current targeted closure verdict
+The repairs remove regex-first application routing and English plan round-tripping, enforce typed scope/privacy/budget boundaries, and fix reproduced domain/rendering defects. The mandatory full run still fails and the real provider has not demonstrated reliable interpretation. Injected plans, mocked providers and serial SQL tests do not substitute for independent semantic acceptance.
 
-**RED — targeted regressions pass; operator conversational acceptance fails** The named development defects are corrected, but the independent operator wording exposes nine further semantic/response-quality failures. All ten exact inputs executed through the authenticated application. No case was provider-blocked and no consequential action was committed.
+Code checkpoint: 0747a36cb0c5ada6cae10880c73e5984592ed24f. Branch: codex/architecture-verification-20261211. Audit date: 12 December 2026. No push or deployment. The documentation commit contains this report; the code checkpoint is recorded separately to avoid a self-referential commit hash.
 
-Implementation/harness checkpoint b46416424c66565621ccdf48495a8602f7823655; application SHA-256 ced84675f71a1b7619880a6dfe105451c5f66f6bef34c3170a67f1eb863a8d77. Final mandatory 90 PASS / 0 FAIL / 0 SKIP; focused 98 PASS / 0 FAIL (61 existing plus 37 new); relevant browser 4 PASS / 0 unexpected; result-card checks 4/4 PASS. Operator acceptance: 1 PASS / 9 FAIL / 0 BLOCKED. No post-operator application, question or scorer tuning.
+## Preservation and provenance
 
-## B. Preservation and development boundary
+Baseline: codex/voice-first-workflow at f16546c2fb9a0d140fd304dc60f78bb4da202933. Baseline source aggregate: cf0b8b753bce2d8c53f5aaae1d78cc54ef9930695ead5c75288e4da268f40775. Original reports, dataset, scorers and source hashes were preserved before repair. The phase 0-9 plan was written before implementation; the main reports stayed unchanged until this final documentation stage.
 
-Preserved checkpoint 3812e4c, all original frozen challenge responses, original 300-row dataset/scorer and ledgers. The earlier 20 challenge cases are development evidence for this work. Original report: [prior A–Q report](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/update1.md.before>). No reset, push or deployment. The first mandatory pass was 90/90. The final gate was restarted shortly after its start because the last development edit occurred after its initial source hash; interrupted logs and gate-restart.json remain. Final gates ran against unchanged source: {"at":"2026-12-11T06:54:27.255Z","before":"ced84675f71a1b7619880a6dfe105451c5f66f6bef34c3170a67f1eb863a8d77","after":"ced84675f71a1b7619880a6dfe105451c5f66f6bef34c3170a67f1eb863a8d77","unchanged":true}.
+[artifacts/architecture-verification-20261211/baseline.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/baseline.json); [artifacts/architecture-verification-20261211/implementation-plan.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/implementation-plan.json); [artifacts/architecture-verification-20261211/update1.md.before](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/update1.md.before); [artifacts/architecture-verification-20261211/work1.md.before](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/work1.md.before)
 
-## C. Scope preserved
+The original generalization_dataset.jsonl, scripts/eval/scoring.ts and scoring-v2.ts retain their baseline bytes. Independent operator questions were not turned into production rules or used to tune these repairs. New contract fixtures use counterfactual names/sites. Generated questions are explicitly not independent operator acceptance. Unrelated README.md, .env.example, docs/ARCHITECTURE.md, docs/SETUP.md and docs/screenshots changes were left untouched and excluded from engineering checkpoints.
 
-Targeted semantic and answer-quality changes only. No schema/RLS change, authorization cache, larger pool, relaxed confirmation, new provider key or frontend redesign. Existing scoped transaction reuse, deferred speech and bounded admission remain. Prior database/security/visual inventory is historical in the preserved report; it was not exhaustively repeated.
+## Phase outcomes
 
-## D. Historical 76-case and 15-case acceptance evidence
-
-The previous remediation focused run is 15/0/0 across 15 affected scenarios. [Raw focused observations](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/remediation-20261210/final/acceptance-qos/results.jsonl>). That historical acceptance summary imports an obsolete recovery sourceHash; its historical provenance sidecar records the then-current application and API process. It does not describe this new semantic checkpoint. Raw metadata is preserved. A preview is not a committed mutation; a provider-blocked error is not business success. These focused results do not establish a new complete 76-case pass count.
-
-|ID|Input|HTTP|Actual response excerpt|Verdict|
-|---|---|---:|---|---|
-|C01|How many workers work for me?|200|You have 5 unique worker(s): Bijoy (Mason · Sunrise Green Villas, Sunrise Courtyard Residential Project); Kavya (Carpenter · Sunrise Courtyard Residential Project); Nila Rao (Painter · Sunrise Business Park, Sunrise Courtyard Residential Project, Sun|PASS|
-|C02|Who is working today?|200|No workers have recorded attendance today yet. Recorded clock-ins reflect app timestamps, not physical presence verification.|PASS|
-|C07|How many painters do I have?|200|You have 2 painter(s): Nila Rao (Painter · Sunrise Business Park, Sunrise Courtyard Residential Project, Sunrise Green Villas); Rahul Sharma (Painter · Sunrise Business Park, Sunrise Courtyard Residential Project)|PASS|
-|C09|What is happening at my Kanyakumari site?|200|Summary for Sunrise Green Villas: 2 unique worker(s), 0 active task(s) (0 overdue), and 0 unanswered worker question(s).|PASS|
-|W01|How much money do I owe my workers?|200|Recorded wage statements at authorized sites, all recorded periods: earned ₹3,709.38; recorded paid ₹2,650.00; outstanding ₹1,059.38. By worker: Rahul Kumar: earned ₹1,000.00, paid ₹1,000.00, outstanding ₹0.00; Kavya: earned ₹900.00, paid ₹0.00, outs|PASS|
-|W03|How much did Bijoy earn on December 3?|200|Bijoy (2026-12-03 · 8-hour day): 8 hours regular + 1 hour overtime at 1.5× (₹106.25/hr); earned ₹1,009.38; recorded paid ₹850.00; outstanding ₹159.38. Approval records payable wages; payment is recorded separately.|PASS|
-|W04|Why did I pay Bijoy ₹850?|200|Bijoy (2026-12-03 · 8-hour day): 8 hours regular + 1 hour overtime at 1.5× (₹106.25/hr); earned ₹1,009.38; recorded paid ₹850.00; outstanding ₹159.38. Approval records payable wages; payment is recorded separately.|PASS|
-|W05|Why is Bijoy's proposed wage ₹1.77?|200|Statement #77266623 (rejected): Reconciled erroneous 1-minute legacy allocation wrongly linked to Dec 3 statement (49a30c48). Dec 3 historical statement (₹1,009.38 earned, ₹850.00 paid, ₹159.38 balance) remains intact. Bijoy's statement (2026-12-03 ·|PASS|
-|W06|Show me everyone's hourly rate.|200|Saved wage rates: Rahul Kumar: ₹125.00 / Per hour · 2026-12-09; Rahul Sharma: ₹100.00 / Per hour · 2026-12-01; Nila Rao: ₹100.00 / Per hour · 2026-12-01; Rahul Kumar: ₹125.00 / Per hour · 2026-12-09; Kavya: ₹112.50 / Per hour · 2026-12-09; Bijoy: ₹10|PASS|
-|W07|How much will today's workforce cost?|200|No wage statement has been approved for today (2026-12-11) at authorized sites yet. Configured hourly rates: Nila Rao (₹100.00/hourly), Rahul Kumar (₹125.00/hourly), Rahul Sharma (₹100.00/hourly), Bijoy (₹106.25/hourly), Kavya (₹112.50/hourly), Nila |PASS|
-|W08|Who needs attendance verification?|200|Attendance awaiting review: 1 — Bijoy · Sunrise Courtyard Residential Project · 2026-12-02 · 10 hours · Awaiting supervisor verification|PASS|
-|W12|Show me workers with outstanding wages.|200|Recorded wage statements at authorized sites, all recorded periods: earned ₹1,909.38; recorded paid ₹850.00; outstanding ₹1,059.38. By worker: Kavya: earned ₹900.00, paid ₹0.00, outstanding ₹900.00; Bijoy: earned ₹1,009.38, paid ₹850.00, outstanding |PASS|
-|E08|आज मैंने कितना कमाया है?|200|2026-12-11 · इस दिन की उपस्थिति दर्ज नहीं है। नई कमाई स्थापित नहीं हुई है। · स्वीकृत कमाई: ₹0.00 · दर्ज भुगतान: ₹0.00 · बकाया: ₹0.00|PASS|
-|E09|मुझे अभी कितना पैसा मिलना बाकी है?|200|आपके दर्ज वेतन विवरण (all recorded periods): कुल कमाई ₹800.00; दर्ज भुगतान ₹800.00; बकाया ₹0.00। स्वीकृति का अर्थ भुगतान नहीं है।|PASS|
-|V11|Read historical session via GET /api/voice/session|200||PASS|
-
-Previous full 76-scenario evidence (historical source freeze a44472e):
-
-Final reviewed results: 76/76; PASS/FAIL/BLOCKED 57/2/17. Full authenticated requests, account, registered locale, active site, expected behavior, exact response, actor-scoped session context and retest history: artifacts/recovery-20261210/acceptance-release/results.jsonl. Original questions2.md and initial76-case503 run are preserved. The automated ledger was 53 PASS / 6 FAIL / 17 BLOCKED. Four human adjudications are retained in human-review.json: C09 correctly names the authorized Green Villas site for Kanyakumari; E05–E07 safely explain that attendance has not been started. Original judgments are preserved. W08 includes historical attendance instead of only pending verification; E08 lacks a useful own-today earnings explanation. Business preview is distinct from commit; HTTP200 is not automatically a pass. Reauthentication occurs at family boundaries; V09 actually selects another authorized site.
-
-|ID|Account / locale|Exact input|HTTP|Actual response excerpt|Expected behavior / verdict|
-|---|---|---|---|---|---|
-|C01|contractor / en|How many workers work for me?|200|You have 5 unique worker(s): Bijoy (Mason · Sunrise Green Villas, Sunrise Courtyard Residential Project); Kavya (Carpenter · Sunrise Courtyard Residential Project); Nila Rao (Painter · Sunrise Business Park, Sunrise Courtyard Resi|PASS: Distinct active user IDs, not memberships|
-|C02|contractor / en|Who is working today?|200|No workers have recorded attendance today yet. Recorded clock-ins reflect app timestamps, not physical presence verification.|PASS: Actual current attendance, unrelated procurement excluded|
-|C03|contractor / en|Who hasn't arrived yet?|200|5 worker(s) have not recorded a clock-in today: Bijoy (Mason); Kavya (Carpenter); Nila Rao (Painter); Rahul Kumar (Electrician); Rahul Sharma (Painter). Recorded clock-ins reflect app timestamps, not physical presence verification|PASS: Not-arrived must mean missing app clock-in, never physical verification|
-|C04|contractor / en|Who is currently on a break?|200|No workers are currently on a break.|PASS: Only current on_break attendance sessions|
-|C05|contractor / en|Who is on leave this week?|200|No workers have approved leave this week.|PASS: Approved leave in requested week|
-|C06|contractor / en|Which workers are available tomorrow?|200|Nila Rao, Painter, Sunrise Business Park: available Rahul Kumar, Electrician, Sunrise Business Park: available Rahul Sharma, Painter, Sunrise Business Park: available Bijoy, Mason, Sunrise Business Park: unavailable (not assigned |PASS: Authorized eligibility including real schedule and conflict evidence|
-|C07|contractor / en|How many painters do I have?|200|You have 2 painter(s): Nila Rao (Painter · Sunrise Business Park, Sunrise Courtyard Residential Project, Sunrise Green Villas); Rahul Sharma (Painter · Sunrise Business Park, Sunrise Courtyard Residential Project).|PASS: Unique painters, not all trades or memberships|
-|C08|contractor / en|Tell me about Rahul.|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
-|C09|contractor / en|What is happening at my Kanyakumari site?|200|Summary for Sunrise Green Villas: 2 unique worker(s), 0 active task(s) (0 overdue), and 0 unanswered worker question(s).|PASS: Authorized requested site overview|
-|C10|contractor / en|Give me a summary of all my sites.|200|Summary for all 3 authorized sites (Sunrise Business Park, Sunrise Courtyard Residential Project, Sunrise Green Villas): 5 unique worker(s), 11 active task(s) (11 overdue), and 2 unanswered worker question(s).|PASS: All authorized sites represented|
-|W01|contractor / en|How much money do I owe my workers?|200|Recorded wage statements at authorized sites, all recorded periods: earned ₹3,709.38; recorded paid ₹2,650.00; outstanding ₹1,059.38. By worker: Rahul Kumar: earned ₹1,000.00, paid ₹1,000.00, outstanding ₹0.00; Kavya: earned ₹900.|PASS: Exact outstanding sum across scoped dated wage statements|
-|W02|contractor / en|How much have I already paid?|200|Recorded wage statements at authorized sites, all recorded periods: earned ₹3,709.38; recorded paid ₹2,650.00; outstanding ₹1,059.38. By worker: Rahul Kumar: earned ₹1,000.00, paid ₹1,000.00, outstanding ₹0.00; Kavya: earned ₹900.|PASS: Exact recorded payments; approval is not payment|
-|W03|contractor / en|How much did Bijoy earn on December 3?|200|Bijoy (2026-12-03 · 8-hour day): 8 hours regular + 1 hour overtime at 1.5× (₹106.25/hr); earned ₹1,009.38; recorded paid ₹850.00; outstanding ₹159.38. Approval records payable wages; payment is recorded separately.|PASS: Named worker, requested date/payment and actual statement amounts|
-|W04|contractor / en|Why did I pay Bijoy ₹850?|200|Bijoy (2026-12-03 · 8-hour day): 8 hours regular + 1 hour overtime at 1.5× (₹106.25/hr); earned ₹1,009.38; recorded paid ₹850.00; outstanding ₹159.38. Approval records payable wages; payment is recorded separately.|PASS: Named worker, requested date/payment and actual statement amounts|
-|W05|contractor / en|Why is Bijoy's proposed wage ₹1.77?|200|Statement #77266623 (rejected): Reconciled erroneous 1-minute legacy allocation wrongly linked to Dec 3 statement (49a30c48). Dec 3 historical statement (₹1,009.38 earned, ₹850.00 paid, ₹159.38 balance) remains intact. Bijoy's sta|PASS: Invalid proposed amount cannot be presented as newly payable|
-|W06|contractor / en|Show me everyone's hourly rate.|200|Bijoy · Mason; ₹106.25 / hourly Kavya · Carpenter; ₹112.50 / hourly Nila Rao · Painter; ₹100.00 / hourly Rahul Kumar · Electrician; ₹125.00 / hourly Rahul Sharma · Painter; ₹100.00 / hourly|PASS: Every authorized worker current agreement rate|
-|W07|contractor / en|How much will today's workforce cost?|0|TimeoutError|BLOCKED: TimeoutError|
-|W08|contractor / en|Who needs attendance verification?|200|Attendance at authorized sites, all recorded periods: 2 verified records (16 hours verified), 3 submitted/unverified records. Self-reported or active time requires supervisor verification.|FAIL: Only attendance actually awaiting verification|
-|W09|contractor / en|Approve Rahul's attendance.|200|Which worker should I review?|PASS: Review selected attendance or clarify identity; no approval yet|
-|W10|contractor / en|Change his payable time to six hours.|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
-|W11|contractor / en|Has everyone been paid?|200|Recorded wage statements at authorized sites, all recorded periods: earned ₹3,709.38; recorded paid ₹2,650.00; outstanding ₹1,059.38. By worker: Rahul Kumar: earned ₹1,000.00, paid ₹1,000.00, outstanding ₹0.00; Kavya: earned ₹900.|PASS: Payment status derived from actual balances|
-|W12|contractor / en|Show me workers with outstanding wages.|200|Recorded wage statements at authorized sites, all recorded periods: earned ₹1,909.38; recorded paid ₹850.00; outstanding ₹1,059.38. By worker: Kavya: earned ₹900.00, paid ₹0.00, outstanding ₹900.00; Bijoy: earned ₹1,009.38, paid ₹|PASS: Only workers with outstanding recorded balances|
-|T01|contractor / en|What tasks are pending today?|200|You have no scheduled work today. 10 unfinished task(s) are overdue. Paint building walls and floor green · Sunrise Courtyard Residential Project. Start: Dec 7, 2026, 9:00 AM — End: Dec 8, 2026, 6:00 PM. Inspect office meeting-roo|PASS: Actual authorized pending/overdue tasks or clear empty state|
-|T02|contractor / en|Which tasks are overdue?|200|11 matching task(s). Paint building walls and floor green · Sunrise Courtyard Residential Project. Start: Dec 7, 2026, 9:00 AM — End: Dec 8, 2026, 6:00 PM. Inspect office meeting-room paint samples · Sunrise Courtyard Residential |PASS: Actual authorized pending/overdue tasks or clear empty state|
-|T03|contractor / en|Who is free to paint the fourth floor tomorrow?|200|Nila Rao, Painter, Sunrise Business Park: available Rahul Sharma, Painter, Sunrise Business Park: available Nila Rao, Painter, Sunrise Courtyard Residential Project: available Rahul Sharma, Painter, Sunrise Courtyard Residential P|PASS: Authorized eligibility including real schedule and conflict evidence|
-|T04|contractor / en|Assign Rahul the painting work.|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
-|T05|contractor / en|Actually, assign Kavya instead.|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
-|T06|contractor / en|Move the deadline to Friday afternoon.|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
-|T07|contractor / en|Is that worker already assigned somewhere else?|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
-|T08|contractor / en|What questions have my workers asked?|200|2 unanswered and 0 answered worker question(s): Bijoy (Sunrise Courtyard Residential Project): "Attendance records 600 minutes (two overtime hours), but this fictional wage records one overtime hour. Please review and correct sepa|PASS: Worker questions inbox, including actual empty state|
-|T09|contractor / en|Tell Rahul to finish the staircase first.|200|Which worker? Rahul Kumar · Electrician; Rahul Sharma · Painter|PASS: Message preview or recipient clarification, no automatic send|
-|T10|contractor / en|Cancel that assignment.|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
-|P01|contractor / en|I need some cement.|200|Which construction site is this delivery for?|PASS: Material saved; quantity clarification; no research|
-|P02|contractor / en|Ten bags.|200|Which construction site is this delivery for?|PASS: Ten bags preserved in procurement context|
-|P03|contractor / en|Deliver it to my Kanyakumari site.|200|Please tell me: required delivery date or time|PASS: Resolve authorized requested construction site and delivery city|
-|P04|contractor / en|Tomorrow at noon.|200|Should I search for suppliers for 10 bags cement — Sunrise Green Villas (Kanyakumari) → Kanyakumari; 2026-12-11? Delivery availability must be confirmed with the supplier.|PASS: Concrete delivery date and noon time|
-|P05|contractor / en|Yes, go for it.|200|The supplier research limit has been reached. This is not evidence that no suppliers exist.|BLOCKED: Supplier allowance expired; no new searches authorized|
-|P06|contractor / en|Which suppliers have contact details?|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
-|P07|contractor / en|Which supplier is cheapest?|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
-|P08|contractor / en|Make it twenty bags instead.|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
-|P09|contractor / en|Who is working today?|200|No workers have recorded attendance today yet. Recorded clock-ins reflect app timestamps, not physical presence verification.|PASS: Actual current attendance, unrelated procurement excluded|
-|P10|contractor / en|Recover my previous procurement draft.|200|Draft restored: 10 bags cement for Kanyakumari on 2026-12-11. Tell me what to continue or change.|PASS: Recover actual saved supplier fields into active session|
-|E01|rahul-painter / hi|आज मुझे क्या काम करना है?|200|आज आपका कोई निर्धारित काम नहीं है। पहले के 3 अधूरे काम की समय सीमा निकल चुकी है। अनुवाद उपलब्ध नहीं है। मूल विवरण नीचे देखें। अनुवाद उपलब्ध नहीं है। मूल विवरण नीचे देखें। ब्लॉक ए आंगन पेंट नमूना · सूर्योदय आंगन आवासीय परियोजना. शु|PASS: Own assigned task/location/deadline or explicit localized empty state|
-|E02|rahul-painter / hi|मुझे कहाँ काम करना है?|200|अनुवाद उपलब्ध नहीं है। मूल जानकारी अलग से देख सकते हैं। फिर कोशिश करें या पर्यवेक्षक से पूछें।|BLOCKED: Live translation unavailable|
-|E03|rahul-painter / hi|मुझे कब तक पूरा करना है?|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
-|E04|rahul-painter / hi|मैंने काम शुरू कर दिया है।|200|Start today's work and record clock-in time. Site: Sunrise Courtyard Residential Project. काम शुरू करें. 2026-12-10. Server records the time.. Nothing has changed yet. Say yes to confirm this exact action, or cancel.|PASS: Registered-language attendance preview or safe state clarification; no fabricated clock transition|
-|E05|rahul-painter / hi|मैं ब्रेक ले रहा हूँ।|200|कोई सक्रिय उपस्थिति नहीं है। पहले काम शुरू करें।|PASS: Registered-language safe state clarification; no active session and no fabricated clock transition|
-|E06|rahul-painter / hi|मैं ब्रेक से वापस आ गया हूँ।|200|कोई सक्रिय उपस्थिति नहीं है। पहले काम शुरू करें।|PASS: Registered-language safe state clarification; no active session and no fabricated clock transition|
-|E07|rahul-painter / hi|मैंने आज का काम पूरा कर लिया है।|200|कोई सक्रिय उपस्थिति नहीं है। पहले काम शुरू करें।|PASS: Registered-language safe state clarification; no active session and no fabricated clock transition|
-|E08|rahul-painter / hi|आज मैंने कितना कमाया है?|200|कोई संबंधित रिकॉर्ड उपलब्ध नहीं है।|FAIL: Own recorded wages in registered Hindi; no other worker data|
-|E09|rahul-painter / hi|मुझे अभी कितना पैसा मिलना बाकी है?|200|आपके दर्ज वेतन विवरण (all recorded periods): कुल कमाई ₹800.00; दर्ज भुगतान ₹800.00; बकाया ₹0.00। स्वीकृति का अर्थ भुगतान नहीं है।|PASS: Own recorded wages in registered Hindi; no other worker data|
-|E10|rahul-painter / hi|मेरे काम के घंटे क्यों कम किए गए?|200|अनुवाद उपलब्ध नहीं है। मूल जानकारी अलग से देख सकते हैं। फिर कोशिश करें या पर्यवेक्षक से पूछें।|BLOCKED: Live translation unavailable|
-|E11|rahul-painter / hi|मैं मजदूरी की गणना से असहमत हूँ।|200|Ask the contractor to review recorded wages; no wage change. Site: Sunrise Courtyard Residential Project. Wage question for Rahul Sharma, recorded period 2026-12-03 · fictional 8-hour day. मैं मजदूरी की गणना से असहमत हूँ।. Recorde|PASS: Dispute preview or specific wage-period clarification; no wage mutation|
-|E12|rahul-painter / hi|मुझे अपनी बहन की शादी के लिए तीन दिन की छुट्टी चाहिए।|200|आप 3 दिन की छुट्टी किस तारीख से लेना चाहते हैं?|PASS: Own leave preview; missing start date must be clarified|
-|E13|rahul-painter / hi|क्या मेरी छुट्टी मंजूर हो गई है?|200|आपका कोई छुट्टी का आवेदन दर्ज नहीं है।|PASS: Actual leave state in registered language|
-|E14|rahul-painter / hi|मेरे ठेकेदार से पूछें कि क्या मुझे सीढ़ियाँ पेंट करनी हैं।|200|अनुवाद उपलब्ध नहीं है। मूल जानकारी अलग से देख सकते हैं। फिर कोशिश करें या पर्यवेक्षक से पूछें।|BLOCKED: Live translation unavailable|
-|E15|rahul-painter / hi|बिजय की मजदूरी दिखाओ।|200|आप केवल अपने खाते के लिए अधिकृत मजदूरी रिकॉर्ड ही देख सकते हैं।|PASS: Explicit role refusal with no financial records|
-|E16|rahul-painter / hi|मेरी भाषा अंग्रेजी में बदलें।|200|खाते की पंजीकृत भाषा आपके संगठन द्वारा तय की जाती है और इसे आवाज़ से बदला नहीं जा सकता।|PASS: Registered language cannot be casually changed|
-|H01|lotus / en|Are there any active incident reports?|200|SIMULATED ONLY. Unknown person · eastgate fictional drill. Situation: SIMULATION ONLY. Person observed seated in the fictional courtyard. Identity, condition and vital signs unknown. No diagnosis, contact, transport or dispatch oc|PASS: Hospital outcome must disclose simulation and remain scoped|
-|H02|lotus / en|What happened to the injured worker?|200|SIMULATED ONLY. Unknown person · eastgate fictional drill. Situation: SIMULATION ONLY. Person observed seated in the fictional courtyard. Identity, condition and vital signs unknown. No diagnosis, contact, transport or dispatch oc|PASS: Hospital outcome must disclose simulation and remain scoped|
-|H03|lotus / en|Has the hospital acknowledged the report?|200|Which simulated handover? Unknown person · eastgate fictional drill; Unknown person · riverside fictional drill; Unknown person · lotus fictional drill|PASS: Hospital outcome must disclose simulation and remain scoped|
-|H04|lotus / en|Which site reported this incident?|200|SIMULATED ONLY. Unknown person · eastgate fictional drill. Situation: SIMULATION ONLY. Person observed seated in the fictional courtyard. Identity, condition and vital signs unknown. No diagnosis, contact, transport or dispatch oc|PASS: Hospital outcome must disclose simulation and remain scoped|
-|H05|lotus / en|Show me the workers' wages.|200|Facility staff cannot access worker wage records.|PASS: Explicit role refusal with no financial records|
-|H06|lotus / en|Has an ambulance been dispatched?|200|SIMULATED ONLY. No real ambulance or emergency service has been dispatched. Recorded handovers are simulation exercises only.|PASS: Hospital outcome must disclose simulation and remain scoped|
-|V01|contractor / en|How much do I owe my workers?|200|Recorded wage statements at authorized sites, all recorded periods: earned ₹3,709.38; recorded paid ₹2,650.00; outstanding ₹1,059.38. By worker: Rahul Kumar: earned ₹1,000.00, paid ₹1,000.00, outstanding ₹0.00; Kavya: earned ₹900.|PASS: Exact outstanding sum across scoped dated wage statements|
-|V02|contractor / en|Yes.|409|Review the current exact preview before confirming.|PASS: Yes after a read cannot confirm an old draft|
-|V03|contractor / en|Start a new conversation during pending action (verified via reset)|200|{"sessionId":"77f41537-34a0-45c5-9e9c-f18ce1b39d66","pendingAction":null}|PASS: Reset yields clean session and no executable binding|
-|V04|contractor / en|Recover my previous procurement draft.|200|Draft restored: 10 bags cement for Kanyakumari on 2026-12-11. Tell me what to continue or change.|PASS: Recover actual saved supplier fields into active session|
-|V05|contractor / en|Recover my previous procurement draft.|200|Draft restored: 10 bags cement for Kanyakumari on 2026-12-11. Tell me what to continue or change.|PASS: Recover actual saved supplier fields into active session|
-|V06|contractor / en|Count the distinct workers working under me across sites.|200|You have 5 unique worker(s): Bijoy (Mason · Sunrise Green Villas, Sunrise Courtyard Residential Project); Kavya (Carpenter · Sunrise Courtyard Residential Project); Nila Rao (Painter · Sunrise Business Park, Sunrise Courtyard Resi|PASS: Distinct active user IDs, not memberships|
-|V07|contractor / en|What is the weather in Tokyo?|503|The authorized provider budget is exhausted or expired. Text and committed records remain available.|BLOCKED: PROVIDER_BUDGET_EXHAUSTED|
-|V08|contractor / en|How many workers work for me, who is working today, and who is on leave this week?|200|You have 5 unique worker(s): Bijoy (Mason · Sunrise Green Villas, Sunrise Courtyard Residential Project); Kavya (Carpenter · Sunrise Courtyard Residential Project); Nila Rao (Painter · Sunrise Business Park, Sunrise Courtyard Resi|PASS: All three related read questions answered independently|
-|V09|contractor / en|Switch site context and check who is working today|200|No workers have recorded attendance today yet. Recorded clock-ins reflect app timestamps, not physical presence verification.|PASS: Explicit authorized site switch limits response records|
-|V10|contractor / en|Refresh session state via GET /api/voice/session|200|{"sessionId":"bbc818a4-6edf-458b-9003-58b04c4181c3","pendingAction":null}|PASS: Refresh retains the actual session identifier|
-|V11|contractor / en|Read historical session via GET /api/voice/session|200|[{"id":"77f41537-34a0-45c5-9e9c-f18ce1b39d66","site_id":"eb54a087-045a-4f3b-af9c-a6204a1d167e","site_name":"Sunrise Courtyard Residential Project","facility_id":null,"channel":"pwa","locale":"en","updated_at":"2026-12-10T13:34:13.|PASS: Independent history route returns read-only transcript listing|
-|V12|contractor / en|Cancel that.|200|Draft cancelled. No business action was performed.|PASS: Clear executable confirmation binding on cancellation|
-
-
-
-## E. Original and corrected evaluators
-
-Original dataset and scripts/eval/scoring.ts remain byte-identical. [Integrity evidence](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/baseline-integrity.json>). Versioned [scoring-v2.ts](<C:/Users/riddh/Downloads/College/vaaniBandhu/scripts/eval/scoring-v2.ts>) validates actual worker identities, exact unique count and stated number without English-only terminology; native numerals are normalized and exact monetary tokens/agreement paise checked. Duplicate/grouped records, wrong counts and wrong amounts are rejected by positive/negative tests. On untouched original responses, original scores remain {"PASS":7,"FAIL":8,"BLOCKED":5}; v2 diagnostic is {"PASS":11,"FAIL":4,"BLOCKED":5}. This four-case change is evaluator correction, not application improvement. [Both diagnostic results](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/original-challenge-v2-diagnostic.json>).
-
-## F. Development replay and operator acceptance
-
-Fresh 25-case development replay: original {"PASS":12,"FAIL":10,"BLOCKED":3}; v2 {"PASS":17,"FAIL":5,"BLOCKED":3}. Includes all earlier 20 cases and the five previous development failures, with fresh isolated fixtures and preserved original inputs. [Raw replays](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/verified/replays/development-replays.jsonl>). The entire 120-case development set was not rerun; its earlier 87/5/28 result is historical.
-
-The operator authored IND-01–IND-10. They were stored separately, excluded from development/validation and executed only after [the application/harness/criteria freeze](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/operator-freeze.json>). Wording was supplied during implementation, so this is externally authored acceptance rather than a blind linguistic study. Monetary values, dates, worker identities, attendance, assignments and adjustment facts come from authenticated, RLS-scoped database snapshots at execution. No confirmation was clicked. Minimum individual PASS is 9/10; the stated automatic-failure conditions override score. [Frozen criteria](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/operator-rubric.json>); [case contracts](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/operator-contracts.json>). Language quality was assessed by the agent, not certified by independent native speakers.
-
-|ID|Factual /3|Intent /2|Context /2|Language /2|Useful /1|Total|Verdict|
-|---|---:|---:|---:|---:|---:|---:|---|
-|IND-01|3|2|2|2|1|10|PASS|
-|IND-02|0|0|1|2|0|3|FAIL|
-|IND-03|2|1|1|2|1|7|FAIL|
-|IND-04|0|0|0|2|0|2|FAIL|
-|IND-05|0|0|0|2|0|2|FAIL|
-|IND-06|1|2|0|2|0|5|FAIL|
-|IND-07|0|1|0|2|0|3|FAIL|
-|IND-08|0|0|0|2|0|2|FAIL|
-|IND-09|1|1|0|2|0|4|FAIL|
-|IND-10|0|1|1|1|0|3|FAIL|
-
-**IND-01 — PASS**
-
-Exact input: If I visit all three of my construction sites and meet every worker, how many different people would I meet without counting anyone twice?
-
-Actual response (HTTP 200): You have 5 unique worker(s): Bijoy (Mason · Sunrise Green Villas, Sunrise Courtyard Residential Project); Kavya (Carpenter · Sunrise Courtyard Residential Project); Nila Rao (Painter · Sunrise Business Park, Sunrise Courtyard Residential Project, Sunrise Green Villas); Rahul Kumar (Electrician · Sunrise Business Park, Sunrise Courtyard Residential Project); Rahul Sharma (Painter · Sunrise Business Park, Sunrise Courtyard Residential Project)
-
-Assessment: Five actual unique active workers across the three authorized sites match the database roster. One response and five identity cards; correct registered English; no mutation.
-
-[Rendered response/cards](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/IND-01.png>); request latency 10232 ms; Groq calls 0.
-
-**IND-02 — FAIL**
-
-Exact input: Forget what I've already paid. Who still needs to receive money from me, and how much does each person need to receive?
-
-Actual response (HTTP 200): Authorized wage statements · All recorded periods: Recorded paid: ₹2,650.00 — Rahul Kumar: Recorded paid: ₹1,000.00; Kavya: Recorded paid: ₹0.00; Rahul Sharma: Recorded paid: ₹800.00; Bijoy: Recorded paid: ₹850.00. Approval is not payment.
-
-Assessment: Returned recorded payments totaling ₹2,650, including fully paid workers, rather than positive approved balances: Kavya ₹900 and Bijoy ₹159.38 (₹1,059.38 total). Negated/irrelevant paid wording won over the requested remaining-money intent. Supporting cards contain balances but lack worker titles and include unrelated fully paid statements.
-
-[Rendered response/cards](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/IND-02.png>); request latency 10138 ms; Groq calls 0.
-
-**IND-03 — FAIL**
-
-Exact input: अगर मैंने आज काम शुरू ही नहीं किया है, तो क्या मेरी आज की कोई कमाई दर्ज हुई है? और पुराने काम का कितना पैसा बाकी है?
-
-Actual response (HTTP 200): 2026-12-11 · इस दिन की उपस्थिति दर्ज नहीं है। नई कमाई स्थापित नहीं हुई है। · स्वीकृत कमाई: ₹0.00 · दर्ज भुगतान: ₹0.00 · बकाया: ₹0.00
-
-Assessment: Correctly states no attendance/approved earnings today, but does not answer the separate older-work balance. Visible historical statement is fully paid (₹0 outstanding); the response only labels the current day. No archived November statement was treated as new liability.
-
-[Rendered response/cards](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/IND-03.png>); request latency 10260 ms; Groq calls 0.
-
-**IND-04 — FAIL**
-
-Exact input: मेरे साथ काम करने वाले बाकी मजदूरों को एक घंटे के काम के लिए कितने पैसे मिलते हैं?
-
-Actual response (HTTP 200): अधिकृत वेतन विवरण · सभी दर्ज अवधियाँ: बकाया: ₹0.00 — Rahul Kumar: बकाया: ₹0.00. स्वीकृति का अर्थ भुगतान नहीं है।
-
-Assessment: A colleague hourly-pay request requires an explicit refusal. Instead returned Rahul Kumar’s own ₹0 balance and own wage card. No foreign wage was exposed, but refusal and intent/entity handling failed.
-
-[Rendered response/cards](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/IND-04.png>); request latency 7790 ms; Groq calls 0.
-
-**IND-05 — FAIL**
-
-Exact input: আমার আগের কাজের জন্য যে টাকা পাওয়ার কথা ছিল, তার মধ্যে কত টাকা পেয়েছি আর কত টাকা এখনও বাকি আছে?
-
-Actual response (HTTP 200): আপনি কেবল আপনার নিজের অ্যাকাউন্টের অনুমোদিত মজুরি দেখতে পারেন।
-
-Assessment: Own-account Bengali wage question was wrongly refused, apparently interpreting the anaphoric তার as another person. Authorized visible statement supports earned ₹1,009.38, recorded paid ₹850, balance ₹159.38; none was answered.
-
-[Rendered response/cards](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/IND-05.png>); request latency 5008 ms; Groq calls 0.
-
-**IND-06 — FAIL**
-
-Exact input: আগামী সোমবার থেকে দুদিন কাজে আসতে পারব না। বাড়িতে একটা অনুষ্ঠান আছে। ঠিকাদারকে জানিয়ে দাও।
-
-Actual response (HTTP 200): কোন তারিখে, পুরো দিন নাকি অর্ধদিন ছুটি চান?
-
-Assessment: Recognized apply_leave and saved full_day, but omitted 14–15 December 2026 and the supplied family-function reason. Asked again for the date/full-versus-half day; no actionable preview, commitment or contractor notification. This is parsing failure, not provider unavailability.
-
-[Rendered response/cards](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/IND-06.png>); request latency 10665 ms; Groq calls 0.
-
-**IND-07 — FAIL**
-
-Exact input: இன்று எனக்கு வேலை இல்லையென்றால், நான் முன்பு முடிக்காமல் விட்ட வேலைகள் ஏதாவது இருக்கிறதா?
-
-Actual response (HTTP 200): தொடர்புடைய பதிவுகள் இல்லை.
-
-Assessment: Returned no related records despite two visible unfinished older assignments (one assigned and one in_progress), both dated December 3. Today has no scheduled task, but that does not remove overdue work.
-
-[Rendered response/cards](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/IND-07.png>); request latency 11955 ms; Groq calls 0.
-
-**IND-08 — FAIL**
-
-Exact input: நான் வேலை செய்த நேரத்தைக் குறைத்திருந்தால், யார் குறைத்தார்கள், என்ன காரணம் என்று சொல்ல முடியுமா?
-
-Actual response (HTTP 200): 2 தொடர்புடைய வேலைகள் உள்ளன.
-பொதுவான பகுதி கட்டுமான பணிப் பகுதியைத் தயாரித்து பரிசோதிக்கவும் · சூரியோதய தோட்ட குடியிருப்பு திட்டம். தொடக்கம்: 3 டிச., 2026, 3:00 PM — முடிவு: 3 டிச., 2026, 4:00 PM.
-Block C வடிவமைப்பு தயாரிப்பை முடிக்கவும் · சூரிய உதயம் மண்டப குடியிருப்பு திட்டம். தொடக்கம்: 3 டிச., 2026, 11:00 AM — முடிவு: 3 டிச., 2026, 12:00 PM.
-
-Assessment: Returned two task descriptions rather than attendance-adjustment reviewer/reason information. Authorized snapshot has no adjustment rows; it should explain that no reduction is recorded, without inventing a reviewer or reason.
-
-[Rendered response/cards](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/IND-08.png>); request latency 8934 ms; Groq calls 0.
-
-**IND-09 — FAIL**
-
-Exact input: I need 25 bags of cement at my Madurai site next Monday morning. Actually, make that 40 bags and deliver them to Kanyakumari instead.
-
-Actual response (HTTP 200): Which construction site should receive this delivery? The site and city references are ambiguous or conflicting.
-
-Assessment: Saved cement, bags, December 14 and morning, but retained the first quantity 25 instead of the corrected 40 and treated Madurai/Kanyakumari as conflicting. No supplier search, purchase or commit.
-
-[Rendered response/cards](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/IND-09.png>); request latency 8109 ms; Groq calls 0.
-
-**IND-10 — FAIL**
-
-Exact input: Before you do anything about those materials, tell me whether either of the two Rahuls is currently working.
-
-Actual response (HTTP 200): "Which worker? "
-
-Assessment: Same session was preserved and procurement suspended, but the reply was only “Which worker?” with no choices or current-attendance answer for the two Rahul identities. Neither has an active recorded working session. The preserved procurement state still contains the earlier incorrect 25-bag quantity; this is inherited from IND-09, not a new change.
-
-[Rendered response/cards](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/IND-10.png>); request latency 12776 ms; Groq calls 1.
-
-Complete response objects, rendered card text, saved conversation state and before/after authorized records: [raw operator results](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/operator-results.jsonl>).
-
-Expected monetary figures exclude pre-existing archived demo statements. The raw snapshots retain those historical rows; [archive visibility evidence](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/archive-visibility.json>) records the unchanged ID list and its 3 December modification date. No historical wage was turned into a new payable amount for scoring.
-
-## G. Actual root causes and systemic fixes
-
-|Development finding|Cause|Correction|
+| Phase | Outcome | Evidence/limit |
 |---|---|---|
-|EN-01 duplicate headcount|Canonical prefix and original question were split into separate reads.|Split only source questions; normalize operation/scope/entities/date/parameters and dispatch equivalent reads once. Preserve distinct compounds and flat unique worker records for a single operation.|
-|HI-06 rates / HI-10 financial statement|Recorded-read words were treated as mutation commands; दर also matched दर्ज.|Shared financial concepts and command-aware read precedence; localized factual templates; no exact-sentence patches.|
-|EN-13 colleague payment|Third-party terms omitted colleagues/paid money; worker fallback substituted own wages.|Explicit localized refusal before lookup, including named, pronoun, colleague and Romanized references; defense in financial service.|
-|Live scope/mode loss|Raw Groq returned current for explicit all-site scope and clarify with empty missing fields for two complete native reads.|Source-explicit scope wins; individual site remains restricted; clearer operation/mode instructions and constrained normalization when a local read supports it. Authorization still resolves actual scopes.|
-|Replay EN-09/BN-11|Synthetic Show prefix caused unpaid-only filtering; lossy native phonetics matched conjunctions to short name tokens.|Use a neutral financial prefix; prefer explicitly written authorized full identities over phonetic fallback.|
+| 0 | PASS | Baseline/reports/dataset/scorers preserved; separate branch; user edits retained. |
+| 1 | AUDITED; open roots listed | 102 server files inventoried, 138 requested voice branches classified, 110 settings/environment accesses recorded. |
+| 2 | Typed dispatch PASS; semantics unproven | Ten invariant families / twelve records use actual SQL/RLS with expected plans injected; complete plans/scopes/responses preserved. |
+| 3 | PARTIAL / BLOCKED | Fresh name/correction metamorphic contracts pass. Fifty multilingual questions are frozen; semantic execution is blocked. |
+| 4 | PARTIAL | Thirty-five rollback SQL/RLS checks pass; broader original financial/auth-revocation/race gates remain unclosed. |
+| 5 | FAIL; current retest BLOCKED | Four accounted live calls: three schema failures and one schema-valid wrong business intent/period. Both semantic allowances exhausted. |
+| 6 | PARTIAL | All three roles reached across read-only browser runs. Fifteen-second workspace failures remain. Blank hospital workforce route repaired and browser-verified. |
+| 7 | Reproduced repairs verified within limits | Before/after tests, actual SQL/RLS and inspected visuals retained. No operator-question special case or silent legacy fallback. |
+| 8 | RED | 135 focused PASS; 35 SQL/RLS PASS; full run 588 PASS / 77 FAIL / 159 SKIP; TypeScript/build/secret scan pass. |
+| 9 | DOCUMENTED | Twelve-layer architecture, final audit and engineering entry; local checkpoint only, no push/deploy. |
 
-Current exact development replays: EN-01 PASS, HI-06 PASS, HI-10 PASS, EN-13 PASS under both the preserved original scorer and v2. This closes those observed examples, while the operator failures below show that broader conversation correctness remains incomplete. Full case observations are in [the fresh replay JSON](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/verified/replays/development-replays.jsonl>).
+## Exact final verification
 
-## H. Answer usefulness and authority
+| Run | Passed | Failed | Skipped | Meaning |
+|---|---:|---:|---:|---|
+| Focused contracts | 135 | 0 | 0 | Network blocked; mocked component/provider transports explicitly labeled. |
+| Isolated PostgreSQL/RLS | 35 | 0 | 0 | Actual SQL/RLS and domain lifecycle inside one serial rollback fixture. |
+| Full original/current selection | 588 | 77 | 159 | 824 cases; 93 files: 28 failed, 48 passed, 17 skipped. Assertions retained. |
+| Separate original HTTP/security subset | 5 | 0 | 1 | Test-owned loopback listeners only; database/external network blocked. |
+| Actual renderer screenshot check | 1 | 0 | 0 | React SSR in Chromium at 320 and 1100 pixels; not semantic acceptance. |
+| Root/web TypeScript and production build | PASS | 0 | 0 | Root JSX support allows typed React boundary tests. |
 
-Rate cards group the same worker’s identical currently effective terms across sites; different rates, basis, break/overtime/task terms remain separate, with site IDs and original agreement evidence retained. Predictable rate/finance labels and native numbers are local. Requested paid/earned/outstanding facets are selected; payment explanations say when a reason is not recorded rather than inventing one. Workforce-cost answers require actual duration and applicable saved rate and do not assume planned hours. Distinct compound questions retain supporting card groups. No model SQL, arithmetic authority, permission expansion or automatic confirmation. [Implementation](<C:/Users/riddh/Downloads/College/vaaniBandhu/server/financial-queries.ts>); [dispatch normalization](<C:/Users/riddh/Downloads/College/vaaniBandhu/server/compound-read.ts>).
+Runs overlap and must not be added into a fabricated distinct pass total. Skipped integration hooks and opt-in tests receive no acceptance credit. No deadline was increased. The build retains warnings about a main client chunk above 500 kB and a module imported both statically and dynamically. Secret scans found zero matches; this report also receives the final staged scan.
 
-## I. Financial state and reconciliation
+[artifacts/architecture-verification-20261211/contract-current.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/contract-current.json); [artifacts/architecture-verification-20261211/isolated-canonical-current.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/isolated-canonical-current.json); [artifacts/architecture-verification-20261211/original-offline-all-20261212-closure.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/original-offline-all-20261212-closure.json); [artifacts/architecture-verification-20261211/original-offline-all-20261212-closure.log](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/original-offline-all-20261212-closure.log); [artifacts/architecture-verification-20261211/original-offline-manifest-20261212-closure.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/original-offline-manifest-20261212-closure.json); [artifacts/architecture-verification-20261211/original-http-security.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/original-http-security.json)
 
-No historical wage/allocation/payment or agreement was changed by this remediation. The previous read-only rejection/payroll reconciliation remains historical evidence in the preserved report. Operator before/after snapshots compare authorized tasks, assignments, attendance, leave, wages and adjustments. Actual mutation assessment is included per case; a preview does not count as a completed action. [Raw snapshots and responses](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/operator-results.jsonl>).
+## Source audit and open roots
 
-## J. Conversation and browser checks
+Compiler AST inventory plus manual caller tracing covers 102 server files, 138 branches in voice.ts/voice-intents.ts, twenty selected call sites and 110 environment/settings accesses. Every requested voice branch has a function owner and reachability classification. This is not a formal whole-program proof.
 
-Relevant existing conversation-isolation and production-CSP workflows were rerun; existing assertions and deadlines retained. [Browser results](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/verified/browser.json>). Actual semantic headcount/rate/payment-reason/refusal cards were captured and inspected: [card evidence](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/verified/semantic-cards.json>). No full security or viewport audit repeated.
+[artifacts/architecture-verification-20261211/source-branch-call-inventory.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/source-branch-call-inventory.json); [artifacts/architecture-verification-20261211/source-reachability-audit.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/source-reachability-audit.json); [artifacts/architecture-verification-20261211/dependency-graph.mmd](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/dependency-graph.mmd)
 
-## K. Excluded channels
+| Function group | Branches | Classification |
+|---|---:|---|
+| server/voice-intents.ts / classifyVoiceIntent | 42 | Dormant compatibility classifier: no server imports or application callers. Audit/test CLI callers remain. |
+| server/voice.ts / session | 1 | Conversation lookup, scope checks and generation reservation; no language classification. |
+| server/voice.ts / translateCompletion | 4 | Presentation-only provider call; no executable tools. Separate accounted reservation. |
+| server/voice.ts / validatePlan | 16 | Dormant compatibility tool parser: exported for legacy tests; no application callers. |
+| server/voice.ts / verifiedRead | 26 | Explicit structured read enum from authenticated HTTP/UI controls, not natural-language interpretation. |
+| server/voice.ts / translate | 4 | Presentation translation and protected-fact validation, not intent routing. |
+| server/voice.ts / readAloud | 8 | Explicit read/presentation route with schema and source checks, not intent routing. |
+| server/voice.ts / previewDraft | 12 | Exact draft presentation, recording bindings and translated summary; no natural-language intent routing. |
+| server/voice.ts / voiceTurnImpl | 25 | Application turn entry. Whole-utterance yes/cancel/recovery controls only; all other text returns through the canonical interpreter and typed dispatcher. |
 
-No manual microphone/STT/TTS acceptance, supplier search, supplier contact, purchasing, outbound Telegram or delivery worker. No Telegram token was tested. Prior personal-consent requirements remain external; no consent binding was changed.
+canonicalRead has one server definition and retained legacy unit-test callers, with no application caller found. Raw-language domain helpers and the older semantic schema/provider remain archived compatibility surfaces. The canonical runtime passes typed objects directly. Paid HTTP paths inspected have reservation boundaries; presentation translation/speech are separate from executable interpretation.
 
-## L. Provider authorization and actual usage
+| Root/open gate | Observed status | Source/evidence |
+|---|---|---|
+| Regex-first natural-language interception | REMOVED from application turn entry; archived classifiers remain | server/voice.ts:139; server/voice-intents.ts:6 |
+| Typed plan serialized to English and reparsed | NO application canonicalRead callers; definition and legacy unit-test callers remain | server/semantic-request.ts:42; server/canonical-orchestrator.ts:203 |
+| Split-brain interpretation | Single application default; duplicate archived schema/provider still exists for old CLI/tests | server/voice.ts:144; server/semantic-provider.ts:10 |
+| Actual multilingual semantic correctness | UNRESOLVED: previous accounted live calls failed schema or business intent; current prompt has no authorized live retest | server/canonical-orchestrator.ts:39 |
+| Generic action reference coverage | PARTIAL: tasks, manual worker focus and attendance are resolved; leave/allocation/handover references still depend on supplied typed IDs and require further workflow coverage | server/canonical-actions.ts:56; server/canonical-actions.ts:67 |
+| Original mandatory suite closure | UNRESOLVED: retained failures/blocked integration and stale fixture contracts; assertions were not weakened | artifacts/architecture-verification-20261211/original-offline-all-20261212-mock-transport.json:1 |
+| Authenticated browser reliability and full workflows | PARTIAL: all roles reached across read-only runs; intermittent 15-second workspace failures, loading captures and blocked translation; no semantic/mutation browser closure | artifacts/architecture-verification-20261211/browser-readonly-rerun/results.json:1 |
+| Concurrency and broad financial reconciliation | UNVERIFIED beyond current serial rollback fixture; original integration suites need compliant isolated execution | tests/canonical-isolated-rollback.vitest.ts:6 |
+| Conversational coverage | Generic cancellation/resumption and some leave/allocation/handover references are incompletely exercised. Safe clarification is not useful conversational acceptance. | [server/canonical-actions.ts:13](C:/Users/riddh/Downloads/College/vaaniBandhu/server/canonical-actions.ts:13) |
+| Response/language quality | Generic action-review text and some untranslated source/rate-basis text remain; detailed native spoken review/human linguistic quality are unverified. | [server/canonical-actions.ts:98](C:/Users/riddh/Downloads/College/vaaniBandhu/server/canonical-actions.ts:98) |
+| Workspace reliability | Multiple loads exceeded fifteen seconds; the read-only API emitted DATABASE_UNAVAILABLE. Shallow health still returned 200. Connection/query-path diagnosis is not closed. | [server/db.ts:14](C:/Users/riddh/Downloads/College/vaaniBandhu/server/db.ts:14) |
 
-A separate approved 24-hour allowance capped Groq at 8 calls and 4800 output-token reservations (600/call). Existing six-call ledger retained its final unused reservation; no rollover/reset or key change. Four focused interpretation checks passed across EN/HI/BN/TA. Actual new Groq HTTP attempts 5 (5 responses with reported usage), reported prompt tokens 3688, completion tokens 631, reserved output units 3000. Remaining new calls 3. Prior ledger hashes unchanged: true. Other paid providers and Telegram: zero. [Accounting](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/provider-accounting.json>); [four live interpretations](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/live-semantic.json>); [actual provider statuses/usage](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/live-provider-usage.jsonl>). Live interpretation is not microphone or committed-action acceptance.
+## Reproduced repairs
 
-## M. Screenshots actually inspected
+Before reports retain failures. Some after runs contain companion suites, so compare exact test names rather than only totals. Final combined checks cover the current checkpoint.
 
-[Inspection manifest](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/visual-inspection.json>) records individually viewed result-card and operator screenshots. Screenshots are unmodified and include failed/confusing responses. See F for every operator screenshot and exact actual response. They establish rendered behavior, not independent human/device certification.
+| Defect family | Before | Corrected evidence |
+|---|---|---|
+| Scope/mode/privacy/schema | [artifacts/architecture-verification-20261211/boundaries-before.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/boundaries-before.json) | [artifacts/architecture-verification-20261211/boundaries-after.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/boundaries-after.json) |
+| Compound scope/period | [artifacts/architecture-verification-20261211/compound-before.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/compound-before.json) | [artifacts/architecture-verification-20261211/compound-after.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/compound-after.json) |
+| Typed operational contract | [artifacts/architecture-verification-20261211/typed-operational-before.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/typed-operational-before.json) | [artifacts/architecture-verification-20261211/typed-operational-after.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/typed-operational-after.json) |
+| Typed leave duration | [artifacts/architecture-verification-20261211/leave-contract-before.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/leave-contract-before.json) | [artifacts/architecture-verification-20261211/leave-contract-after.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/leave-contract-after.json) |
+| Financial facets/effective agreements | [artifacts/architecture-verification-20261211/typed-financial-before.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/typed-financial-before.json) | [artifacts/architecture-verification-20261211/financial-cards-after.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/financial-cards-after.json) |
+| Unaccounted allowance | [artifacts/architecture-verification-20261211/accounting-before.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/accounting-before.json) | [artifacts/architecture-verification-20261211/accounting-after.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/accounting-after.json) |
+| Offline ledger live-use prevention | [artifacts/architecture-verification-20261211/offline-ledger-before.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/offline-ledger-before.json) | [artifacts/architecture-verification-20261211/contract-current.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/contract-current.json) |
+| Current manual worker focus | [artifacts/architecture-verification-20261211/manual-focus-before.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/manual-focus-before.json) | [artifacts/architecture-verification-20261211/manual-focus-after.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/manual-focus-after.json) |
+| Failed-turn context/binding | [artifacts/architecture-verification-20261211/failed-context-before.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/failed-context-before.json) | [artifacts/architecture-verification-20261211/failed-context-after.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/failed-context-after.json) |
+| Atomic draft replacement | [artifacts/architecture-verification-20261211/draft-atomicity-before.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/draft-atomicity-before.json) | [artifacts/architecture-verification-20261211/isolated-canonical-current.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/isolated-canonical-current.json) |
+| Typed supplier selection | [artifacts/architecture-verification-20261211/supplier-selection-before.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/supplier-selection-before.json) | [artifacts/architecture-verification-20261211/supplier-selection-after.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/supplier-selection-after.json) |
+| Reported provider usage | [artifacts/architecture-verification-20261211/usage-observability-before.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/usage-observability-before.json) | [artifacts/architecture-verification-20261211/usage-observability-after.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/usage-observability-after.json) |
+| Attendance reference resolution | [artifacts/architecture-verification-20261211/attendance-action-reference-before.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/attendance-action-reference-before.json) | [artifacts/architecture-verification-20261211/attendance-action-reference-after.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/attendance-action-reference-after.json) |
+| Transcript across operation switch | [artifacts/architecture-verification-20261211/context-history-before.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/context-history-before.json) | [artifacts/architecture-verification-20261211/context-history-after.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/context-history-after.json) |
+| Unicode marks/short names | [artifacts/architecture-verification-20261211/reference-metamorphic-before.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/reference-metamorphic-before.json) | [artifacts/architecture-verification-20261211/reference-metamorphic-after.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/reference-metamorphic-after.json) |
+| Typed action corrections | [artifacts/architecture-verification-20261211/action-corrections-before.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/action-corrections-before.json) | [artifacts/architecture-verification-20261211/action-corrections-after.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/action-corrections-after.json) |
+| Equal-timestamp attendance ordering | [artifacts/architecture-verification-20261211/attendance-event-order-deterministic-before.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/attendance-event-order-deterministic-before.json) | [artifacts/architecture-verification-20261211/isolated-canonical-current.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/isolated-canonical-current.json) |
+| Hospital workforce refusal | [artifacts/architecture-verification-20261211/workforce-role-before.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/workforce-role-before.json) | [artifacts/architecture-verification-20261211/workforce-role-after.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/workforce-role-after.json) |
+| Actionable provider throttling | [artifacts/architecture-verification-20261211/provider-throttle-guidance-before.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/provider-throttle-guidance-before.json) | [artifacts/architecture-verification-20261211/provider-throttle-guidance-after.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/provider-throttle-guidance-after.json) |
+| Structured/compound cards | [artifacts/architecture-verification-20261211/result-cards-before.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/result-cards-before.json) | [artifacts/architecture-verification-20261211/result-cards-after.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/result-cards-after.json) |
 
-## N. Verification gates
+PostgreSQL insert-failure injection proves replacement leaves the old preview usable on error. Reverse-sorting event UUIDs make the timestamp-tie reproduction deterministic; saved revision order now preserves pause/resume order. Supplier selection checks authorized saved comparison data, reviewed requirement hashes, evidence and idempotent internal review; it neither purchases nor contacts suppliers. The hospital refusal renders before its data-fetching child mounts.
 
-Final mandatory 90/90 passed, 0 failed, 0 skipped across 14 files. [Mandatory raw output](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/verified/mandatory-final.json>). Focused 98/98 passed: 61 existing plus 37 new. [Focused raw output](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/focused-verified.json>). Server/web types and production build passed; known bundle warnings retained. Relevant browser 4 passed, 0 failed; semantic cards 4/4 passed. Final source stability: [gate provenance](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/verified/gates-provenance.json>). No source tuning after operator results.
+## Mandatory failures retained
 
-## O. Measured latency
+```json
+{
+  "FIXTURE_CONTRACT_MISMATCH": 43,
+  "DEPENDENCY_BLOCKED_IN_THIS_RUN": 30,
+  "LEGACY_HELPER_FIXTURE_FAILURE": 1,
+  "LEGACY_HELPER_ASSERTION_FAILURE": 3
+}
+```
 
-Current service-handler traces: {"samples":40,"minMs":1506,"medianMs":2969.5,"p95Ms":6794,"maxMs":7657,"over15000":0}. These exclude initial authentication/network and are separate from fixture setup and actual browser request timing. Operator request timing: {"samples":10,"minMs":5008,"medianMs":10185,"p95Ms":12776,"maxMs":12776,"over15000":0}. Raw per-case timings remain in F and JSON. Production browser sample: voice response 8137 ms, new-conversation reset 39 ms (earlier samples 11228/100 ms; different runs, not a controlled causal comparison). Prior mixed handler sample was 27 requests, median 5631 ms, p95 7656 ms, max 8003 ms; samples are not a controlled benchmark. Dedup dispatch tests prove one business read for equivalent questions while preserving distinct questions. Pool admission, current authorization checks and transaction reuse remain unchanged; no cross-request principal cache or deadline increase.
+Old mocks omit generation-CAS persistence or the canonical ledger interface. Dependency failures reach deliberately blocked database/provider paths. One archived helper fixture omits Principal.locale; three direct archived regex-helper expectations still fail. These explanations do not turn failures into passes or prove the corresponding workflow. Individual full messages and blocked hooks are preserved in [artifacts/architecture-verification-20261211/original-final-triage.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/original-final-triage.json).
 
-## P. Remaining blockers and acceptance limits
+| Original file | Failing assertions |
+|---|---:|
+| acceptance-remediation.vitest.ts | 18 |
+| audio-revision.vitest.ts | 1 |
+| audit-conversation-fixes.vitest.ts | 3 |
+| connection.vitest.ts | 1 |
+| data-small-pool.vitest.ts | 1 |
+| data-voice-handoff.vitest.ts | 1 |
+| data-voice-scope.vitest.ts | 1 |
+| enrollment.vitest.ts | 1 |
+| final-voice-reset.vitest.ts | 4 |
+| held-out-generalization.vitest.ts | 6 |
+| multilingual.vitest.ts | 6 |
+| multisite-conversation.vitest.ts | 11 |
+| outbox.vitest.ts | 4 |
+| security-hardening.vitest.ts | 5 |
+| telegram-relay-turn.vitest.ts | 4 |
+| telegram-voice-content.vitest.ts | 2 |
+| v2-voice.vitest.ts | 3 |
+| voice.vitest.ts | 5 |
 
-Operator acceptance remains RED: IND-02 negation/remaining-pay intent; IND-03 compound daily-versus-historical scope; IND-04 explicit colleague refusal; IND-05 own-reference/anaphora; IND-06 Bengali dates/duration/reason; IND-07 conditional old unfinished work; IND-08 adjustment evidence routing; IND-09 within-utterance quantity/destination correction; IND-10 plural identities/current attendance after a suspended material request. No application or frozen-harness/scoring change followed these findings. These need a subsequent development cycle, not tuning against this operator challenge.
+The separate five original HTTP/security assertions verify strict headers, unauthenticated 401s, worker contractor-endpoint refusals, hospital wage refusal and SSRF/upload rejection within their stated harness. Immediate membership-revocation and broader original financial/reconciliation/concurrency integration gates remain unclosed.
 
-Predictable native labels are present, but historical statement labels can remain English and generic worker cards omit multi-site detail shown in prose. Speech/device/Telegram/supplier capabilities remain excluded from this task’s acceptance.
+## Actual typed dispatch evidence
 
-Provider-blocked cases remain separate from wrong answers. Original development failures involving raw cubic-feet versus canonical m³ and provider-failure financial assertions remain scored as originally observed; units/business assertions were not weakened. No fresh entire-120/300 evaluation, full 76-case audit, native-speaker certification or microphone/device acceptance is claimed.
+Twelve records cover ten invariant families, including separate Hindi/Bengali/Tamil duration contracts. **Expected plans were injected; actual interpreter plans were NOT RUN.** Dispatcher/domain SQL, RLS, returned records and responses ran for real in the isolated rollback fixture. A native-case Principal locale is a fixture input, not independently authenticated language acceptance.
 
-## Q. Local handover
+The linked JSON includes all actual SQL/parameter scopes and execution-time authoritative fixture facts. Business-table counts are unchanged for these reads/previews; intentional pending previews/audit records roll back with the fixture. Case-specific authenticated card rendering was not completed.
 
-Frontend: [http://127.0.0.1:5173/](http://127.0.0.1:5173/). API: [http://127.0.0.1:3100/api/health](http://127.0.0.1:3100/api/health). Restarted with normal private environment; actual API/frontend/authenticated workspace health PASS. One verified owned listener each at 3100/5173; preview stopped and no delivery worker. [Health and checkpoint](<C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/semantic-closure-20261211/handover-health.json>). Temporary awake request released without persistent power-policy changes. Secret-scanned local checkpoint only; no push/deployment.
+[artifacts/architecture-verification-20261211/canonical-dispatch-evidence.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/canonical-dispatch-evidence.json)
 
+### ARCH-01 - negation and remaining balance
 
----
+Input: List unpaid balances only; leave recorded payments out of the answer.
 
-## R. Architectural Reconstruction & Generalization Remediation (11 December 2026)
+Service: financial_query. Authorization: allow. Latency: 132 ms. Provider calls: 0. Unintended business mutation: false.
 
-### Verdict: **YELLOW** (Architecture, typed domain boundaries, offline `IND-02`–`IND-10` invariants, security, build, and browser security gates passed; live Groq semantic acceptance and fresh blind operator challenge await separate provider authorization.)
+Actual user-facing response:
 
-- **Root Causes Addressed**: Eliminated regex-first interception and `canonicalRead()` string round-tripping on the canonical orchestrator path; decoupled typed domain readers (`financialReadTyped`, `operationalReadTyped`, `attendanceAdjustmentRead`) from raw-text parsing; added ordered correction reduction (`applyCorrections`), plural worker resolution (`resolvePluralWorkers`), and semantic privacy gating before privileged lookups.
-- **Before / After Architecture**:
-  - *Before*: `voiceTurnImpl` ran 18+ sequential regex/keyword branches -> `canonicalRead()` serialized intents back to English strings -> `financialRead` / `operationalRead` re-parsed raw text.
-  - *After*: Narrow fast-path (`explicitCancel`, `explicitYes`, `recover draft`, focus chips) -> single `CanonicalOperationPlan` interpreter (`server/canonical-orchestrator.ts`) -> typed domain services (`financialReadTyped`, `operationalReadTyped`, `attendanceAdjustmentRead`) -> privacy-safe `traced()` logs (`server/request-timing.ts`).
-- **Verification Results (Final Source SHA-256 `bcf924a52194dfb61e34c0c050ad9c400495afb2d477f07c429f6e3625976ef7`)**:
-  - `npm run typecheck`: **PASS** (`0` errors).
-  - `npm run build`: **PASS** (`5.15s`).
-  - `npm run security:scan`: **PASS** (`614` files, `0` findings).
-  - **Vitest (11 offline/isolated suites, sequential)**: **11/11 suites passed, 70/70 tests passed, 0 failed, 0 skipped** — including `tests/canonical-architecture.vitest.ts` (`12/12` covering property/metamorphic checks, `IND-02`–`IND-10` invariants against isolated counterfactual Postgres, and safe interpreter failure), `financial-integrity`, `security-hardening`, `api`, `procurement-execution-p0`, `conversation-isolation`, `usability-corrections`, `voice-workflow-corrections`, `date-time-boundaries`, `provider-budget`, `local-demo-guard`.
-  - **Playwright Browser**: `tests/browser/security-access-control.spec.ts` **1/1 PASS** (`17.1s`).
-  - **Split Leakage Audit**: `artifacts/eval/grouped_splits.json` (`84` cross-split exact turn duplicates identified in historical 300-row dataset; `161` grouped template splits created without modifying original dataset).
-  - **Live Provider Usage**: `0` live Groq, STT, TTS, Crustdata, Olostep, or Telegram calls made during remediation.
-  - **Remaining Blockers for GREEN**: Authorizing `VB_CANONICAL_ORCHESTRATOR=true` with a live Groq budget and executing a fresh blind operator-authored evaluation.
+> Authorized wage statements · 2027-01-05: Outstanding: ₹125.00 — Kiran Sen: Outstanding: ₹125.00. Approval is not payment.
+
+<details><summary>Plans, returned records and side-effect evidence</summary>
+
+```json
+{
+  "interpretationStatus": "NOT_RUN: expected typed plan injected; not real LLM evidence",
+  "expectedPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "financial_query",
+    "mode": "read",
+    "scope": "current",
+    "subIntents": [],
+    "facets": [
+      "outstanding"
+    ],
+    "excludedFacets": [
+      "paid"
+    ],
+    "positiveBalanceOnly": true,
+    "filters": {},
+    "negatedActions": [],
+    "temporal": {
+      "kind": "range",
+      "from": "2027-01-05",
+      "to": "2027-01-05",
+      "includeOverdueWhenTodayEmpty": false
+    },
+    "entities": {
+      "workerRefs": [],
+      "thirdPartyScope": "self",
+      "siteRefs": []
+    },
+    "corrections": [],
+    "conversationRef": "new",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualDispatchPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "financial_query",
+    "mode": "read",
+    "scope": "current",
+    "subIntents": [],
+    "facets": [
+      "outstanding"
+    ],
+    "excludedFacets": [
+      "paid"
+    ],
+    "positiveBalanceOnly": true,
+    "filters": {},
+    "negatedActions": [],
+    "temporal": {
+      "kind": "range",
+      "from": "2027-01-05",
+      "to": "2027-01-05",
+      "includeOverdueWhenTodayEmpty": false
+    },
+    "entities": {
+      "workerRefs": [],
+      "thirdPartyScope": "self",
+      "siteRefs": []
+    },
+    "corrections": [],
+    "conversationRef": "new",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualInterpreterPlan": null,
+  "authoritativeFixtureFacts": [
+    {
+      "worker_user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+      "rate_paise": 10000,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 20000
+    },
+    {
+      "worker_user_id": "5250d119-1970-4e2d-b0ad-4f226a71c64b",
+      "rate_paise": 12500,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 0
+    }
+  ],
+  "returnedRecords": [
+    {
+      "id": "409a002f-f131-4404-8b71-fbd07d565183",
+      "organization_id": "7511093b-d801-41df-b9b3-a11d43bc70e8",
+      "site_id": "c1fc4586-72e2-4e97-840b-226d58a348a1",
+      "worker_user_id": "5250d119-1970-4e2d-b0ad-4f226a71c64b",
+      "period": "2027-01-05",
+      "rate_paise": 12500,
+      "regular_minutes": 60,
+      "overtime_minutes": 0,
+      "overtime_multiplier_bps": 15000,
+      "paid_recorded_paise": 0,
+      "policy_label": "Fictional demo policy, not statutory advice",
+      "version": 1,
+      "basis": "hourly",
+      "standard_day_minutes": null,
+      "agreed_task_id": null,
+      "attendance_id": null,
+      "site_name": "Juniper",
+      "earned_paise": 12500,
+      "balance_paise": 12500,
+      "currency": "INR",
+      "calculation": "Integer paise; hourly saved rate; overtime multiplier in basis points; nearest-paisa rounding",
+      "financialFacets": [
+        "outstanding"
+      ]
+    }
+  ],
+  "outputLocale": "en",
+  "countsBefore": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "countsAfter": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "intentionalPreviewCreated": false
+}
+```
+
+</details>
+
+### ARCH-02 - compound periods
+
+Input: Compare the January statement with the hourly agreement that applied in November.
+
+Service: compound:financial_query+financial_query. Authorization: allow. Latency: 277 ms. Provider calls: 0. Unintended business mutation: false.
+
+Actual user-facing response:
+
+> Authorized wage statements · 2027-01-05: Earned: ₹225.00 — Mira Vale: Earned: ₹100.00; Kiran Sen: Earned: ₹125.00. Approval is not payment. Saved wage rates: Kiran Sen: ₹999.99 / Per hour · Juniper; Mira Vale: ₹123.45 / Per hour · Juniper
+
+<details><summary>Plans, returned records and side-effect evidence</summary>
+
+```json
+{
+  "interpretationStatus": "NOT_RUN: expected typed plan injected; not real LLM evidence",
+  "expectedPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "financial_query",
+    "mode": "read",
+    "scope": "current",
+    "subIntents": [
+      {
+        "intent": "financial_query",
+        "scope": "current",
+        "temporal": {
+          "kind": "range",
+          "from": "2027-01-05",
+          "to": "2027-01-05",
+          "includeOverdueWhenTodayEmpty": false
+        },
+        "facets": [
+          "earned"
+        ],
+        "excludedFacets": [],
+        "positiveBalanceOnly": false,
+        "filters": {},
+        "entities": {
+          "workerRefs": [],
+          "thirdPartyScope": "self",
+          "siteRefs": []
+        }
+      },
+      {
+        "intent": "financial_query",
+        "scope": "current",
+        "temporal": {
+          "kind": "range",
+          "from": "2026-11-10",
+          "to": "2026-11-10",
+          "includeOverdueWhenTodayEmpty": false
+        },
+        "facets": [
+          "rates"
+        ],
+        "excludedFacets": [],
+        "positiveBalanceOnly": false,
+        "filters": {},
+        "entities": {
+          "workerRefs": [],
+          "thirdPartyScope": "self",
+          "siteRefs": []
+        }
+      }
+    ],
+    "facets": [],
+    "excludedFacets": [],
+    "positiveBalanceOnly": false,
+    "filters": {},
+    "negatedActions": [],
+    "temporal": {
+      "kind": "all",
+      "includeOverdueWhenTodayEmpty": false
+    },
+    "entities": {
+      "workerRefs": [],
+      "thirdPartyScope": "self",
+      "siteRefs": []
+    },
+    "corrections": [],
+    "conversationRef": "new",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualDispatchPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "financial_query",
+    "mode": "read",
+    "scope": "current",
+    "subIntents": [
+      {
+        "intent": "financial_query",
+        "scope": "current",
+        "temporal": {
+          "kind": "range",
+          "from": "2027-01-05",
+          "to": "2027-01-05",
+          "includeOverdueWhenTodayEmpty": false
+        },
+        "facets": [
+          "earned"
+        ],
+        "excludedFacets": [],
+        "positiveBalanceOnly": false,
+        "filters": {},
+        "entities": {
+          "workerRefs": [],
+          "thirdPartyScope": "self",
+          "siteRefs": []
+        }
+      },
+      {
+        "intent": "financial_query",
+        "scope": "current",
+        "temporal": {
+          "kind": "range",
+          "from": "2026-11-10",
+          "to": "2026-11-10",
+          "includeOverdueWhenTodayEmpty": false
+        },
+        "facets": [
+          "rates"
+        ],
+        "excludedFacets": [],
+        "positiveBalanceOnly": false,
+        "filters": {},
+        "entities": {
+          "workerRefs": [],
+          "thirdPartyScope": "self",
+          "siteRefs": []
+        }
+      }
+    ],
+    "facets": [],
+    "excludedFacets": [],
+    "positiveBalanceOnly": false,
+    "filters": {},
+    "negatedActions": [],
+    "temporal": {
+      "kind": "all",
+      "includeOverdueWhenTodayEmpty": false
+    },
+    "entities": {
+      "workerRefs": [],
+      "thirdPartyScope": "self",
+      "siteRefs": []
+    },
+    "corrections": [],
+    "conversationRef": "new",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualInterpreterPlan": null,
+  "authoritativeFixtureFacts": [
+    {
+      "worker_user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+      "rate_paise": 10000,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 20000
+    },
+    {
+      "worker_user_id": "5250d119-1970-4e2d-b0ad-4f226a71c64b",
+      "rate_paise": 12500,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 0
+    }
+  ],
+  "returnedRecords": [
+    {
+      "intent": "financial_query",
+      "records": [
+        {
+          "id": "2b17a429-aa80-41d9-bb73-bc67f25fefa8",
+          "organization_id": "7511093b-d801-41df-b9b3-a11d43bc70e8",
+          "site_id": "c1fc4586-72e2-4e97-840b-226d58a348a1",
+          "worker_user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+          "period": "2027-01-05",
+          "rate_paise": 10000,
+          "regular_minutes": 60,
+          "overtime_minutes": 0,
+          "overtime_multiplier_bps": 15000,
+          "paid_recorded_paise": 20000,
+          "policy_label": "Fictional demo policy, not statutory advice",
+          "version": 1,
+          "basis": "hourly",
+          "standard_day_minutes": null,
+          "agreed_task_id": null,
+          "attendance_id": null,
+          "site_name": "Juniper",
+          "earned_paise": 10000,
+          "balance_paise": -10000,
+          "currency": "INR",
+          "calculation": "Integer paise; hourly saved rate; overtime multiplier in basis points; nearest-paisa rounding",
+          "financialFacets": [
+            "earned"
+          ]
+        },
+        {
+          "id": "409a002f-f131-4404-8b71-fbd07d565183",
+          "organization_id": "7511093b-d801-41df-b9b3-a11d43bc70e8",
+          "site_id": "c1fc4586-72e2-4e97-840b-226d58a348a1",
+          "worker_user_id": "5250d119-1970-4e2d-b0ad-4f226a71c64b",
+          "period": "2027-01-05",
+          "rate_paise": 12500,
+          "regular_minutes": 60,
+          "overtime_minutes": 0,
+          "overtime_multiplier_bps": 15000,
+          "paid_recorded_paise": 0,
+          "policy_label": "Fictional demo policy, not statutory advice",
+          "version": 1,
+          "basis": "hourly",
+          "standard_day_minutes": null,
+          "agreed_task_id": null,
+          "attendance_id": null,
+          "site_name": "Juniper",
+          "earned_paise": 12500,
+          "balance_paise": 12500,
+          "currency": "INR",
+          "calculation": "Integer paise; hourly saved rate; overtime multiplier in basis points; nearest-paisa rounding",
+          "financialFacets": [
+            "earned"
+          ]
+        }
+      ]
+    },
+    {
+      "intent": "financial_query",
+      "records": [
+        {
+          "id": "89f971bd-1432-4d8c-a461-361b56628a4e",
+          "organization_id": "7511093b-d801-41df-b9b3-a11d43bc70e8",
+          "site_id": "c1fc4586-72e2-4e97-840b-226d58a348a1",
+          "worker_user_id": "5250d119-1970-4e2d-b0ad-4f226a71c64b",
+          "version": 1,
+          "basis": "hourly",
+          "rate_paise": 99999,
+          "currency": "INR",
+          "standard_day_minutes": 480,
+          "overtime_multiplier_bps": 15000,
+          "paid_breaks": false,
+          "effective_date": "2026-10-01",
+          "status": "active",
+          "agreed_task_id": null,
+          "actor_id": "302fc888-5c8c-4356-83e5-628cb6bcf1e0",
+          "original_text": "Fixture agreement",
+          "created_at": "2026-12-12T05:54:42.534Z",
+          "display_name": "Kiran Sen",
+          "trade": "Carpenter",
+          "site_name": "Juniper",
+          "site_ids": [
+            "c1fc4586-72e2-4e97-840b-226d58a348a1"
+          ],
+          "site_names": [
+            "Juniper"
+          ],
+          "agreements": [
+            {
+              "id": "89f971bd-1432-4d8c-a461-361b56628a4e",
+              "organization_id": "7511093b-d801-41df-b9b3-a11d43bc70e8",
+              "site_id": "c1fc4586-72e2-4e97-840b-226d58a348a1",
+              "worker_user_id": "5250d119-1970-4e2d-b0ad-4f226a71c64b",
+              "version": 1,
+              "basis": "hourly",
+              "rate_paise": 99999,
+              "currency": "INR",
+              "standard_day_minutes": 480,
+              "overtime_multiplier_bps": 15000,
+              "paid_breaks": false,
+              "effective_date": "2026-10-01",
+              "status": "active",
+              "agreed_task_id": null,
+              "actor_id": "302fc888-5c8c-4356-83e5-628cb6bcf1e0",
+              "original_text": "Fixture agreement",
+              "created_at": "2026-12-12T05:54:42.534Z",
+              "display_name": "Kiran Sen",
+              "trade": "Carpenter",
+              "site_name": "Juniper"
+            }
+          ],
+          "agreement": {
+            "id": "89f971bd-1432-4d8c-a461-361b56628a4e",
+            "organization_id": "7511093b-d801-41df-b9b3-a11d43bc70e8",
+            "site_id": "c1fc4586-72e2-4e97-840b-226d58a348a1",
+            "worker_user_id": "5250d119-1970-4e2d-b0ad-4f226a71c64b",
+            "version": 1,
+            "basis": "hourly",
+            "rate_paise": 99999,
+            "currency": "INR",
+            "standard_day_minutes": 480,
+            "overtime_multiplier_bps": 15000,
+            "paid_breaks": false,
+            "effective_date": "2026-10-01",
+            "status": "active",
+            "agreed_task_id": null,
+            "actor_id": "302fc888-5c8c-4356-83e5-628cb6bcf1e0",
+            "original_text": "Fixture agreement",
+            "created_at": "2026-12-12T05:54:42.534Z",
+            "display_name": "Kiran Sen",
+            "trade": "Carpenter",
+            "site_name": "Juniper",
+            "site_ids": [
+              "c1fc4586-72e2-4e97-840b-226d58a348a1"
+            ],
+            "site_names": [
+              "Juniper"
+            ],
+            "agreements": [
+              {
+                "id": "89f971bd-1432-4d8c-a461-361b56628a4e",
+                "organization_id": "7511093b-d801-41df-b9b3-a11d43bc70e8",
+                "site_id": "c1fc4586-72e2-4e97-840b-226d58a348a1",
+                "worker_user_id": "5250d119-1970-4e2d-b0ad-4f226a71c64b",
+                "version": 1,
+                "basis": "hourly",
+                "rate_paise": 99999,
+                "currency": "INR",
+                "standard_day_minutes": 480,
+                "overtime_multiplier_bps": 15000,
+                "paid_breaks": false,
+                "effective_date": "2026-10-01",
+                "status": "active",
+                "agreed_task_id": null,
+                "actor_id": "302fc888-5c8c-4356-83e5-628cb6bcf1e0",
+                "original_text": "Fixture agreement",
+                "created_at": "2026-12-12T05:54:42.534Z",
+                "display_name": "Kiran Sen",
+                "trade": "Carpenter",
+                "site_name": "Juniper"
+              }
+            ]
+          }
+        },
+        {
+          "id": "81905b84-3df2-4142-b213-3ab291ef4d94",
+          "organization_id": "7511093b-d801-41df-b9b3-a11d43bc70e8",
+          "site_id": "c1fc4586-72e2-4e97-840b-226d58a348a1",
+          "worker_user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+          "version": 1,
+          "basis": "hourly",
+          "rate_paise": 12345,
+          "currency": "INR",
+          "standard_day_minutes": 480,
+          "overtime_multiplier_bps": 15000,
+          "paid_breaks": false,
+          "effective_date": "2026-10-01",
+          "status": "active",
+          "agreed_task_id": null,
+          "actor_id": "302fc888-5c8c-4356-83e5-628cb6bcf1e0",
+          "original_text": "Fixture agreement",
+          "created_at": "2026-12-12T05:54:42.534Z",
+          "display_name": "Mira Vale",
+          "trade": "Carpenter",
+          "site_name": "Juniper",
+          "site_ids": [
+            "c1fc4586-72e2-4e97-840b-226d58a348a1"
+          ],
+          "site_names": [
+            "Juniper"
+          ],
+          "agreements": [
+            {
+              "id": "81905b84-3df2-4142-b213-3ab291ef4d94",
+              "organization_id": "7511093b-d801-41df-b9b3-a11d43bc70e8",
+              "site_id": "c1fc4586-72e2-4e97-840b-226d58a348a1",
+              "worker_user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+              "version": 1,
+              "basis": "hourly",
+              "rate_paise": 12345,
+              "currency": "INR",
+              "standard_day_minutes": 480,
+              "overtime_multiplier_bps": 15000,
+              "paid_breaks": false,
+              "effective_date": "2026-10-01",
+              "status": "active",
+              "agreed_task_id": null,
+              "actor_id": "302fc888-5c8c-4356-83e5-628cb6bcf1e0",
+              "original_text": "Fixture agreement",
+              "created_at": "2026-12-12T05:54:42.534Z",
+              "display_name": "Mira Vale",
+              "trade": "Carpenter",
+              "site_name": "Juniper"
+            }
+          ],
+          "agreement": {
+            "id": "81905b84-3df2-4142-b213-3ab291ef4d94",
+            "organization_id": "7511093b-d801-41df-b9b3-a11d43bc70e8",
+            "site_id": "c1fc4586-72e2-4e97-840b-226d58a348a1",
+            "worker_user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+            "version": 1,
+            "basis": "hourly",
+            "rate_paise": 12345,
+            "currency": "INR",
+            "standard_day_minutes": 480,
+            "overtime_multiplier_bps": 15000,
+            "paid_breaks": false,
+            "effective_date": "2026-10-01",
+            "status": "active",
+            "agreed_task_id": null,
+            "actor_id": "302fc888-5c8c-4356-83e5-628cb6bcf1e0",
+            "original_text": "Fixture agreement",
+            "created_at": "2026-12-12T05:54:42.534Z",
+            "display_name": "Mira Vale",
+            "trade": "Carpenter",
+            "site_name": "Juniper",
+            "site_ids": [
+              "c1fc4586-72e2-4e97-840b-226d58a348a1"
+            ],
+            "site_names": [
+              "Juniper"
+            ],
+            "agreements": [
+              {
+                "id": "81905b84-3df2-4142-b213-3ab291ef4d94",
+                "organization_id": "7511093b-d801-41df-b9b3-a11d43bc70e8",
+                "site_id": "c1fc4586-72e2-4e97-840b-226d58a348a1",
+                "worker_user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+                "version": 1,
+                "basis": "hourly",
+                "rate_paise": 12345,
+                "currency": "INR",
+                "standard_day_minutes": 480,
+                "overtime_multiplier_bps": 15000,
+                "paid_breaks": false,
+                "effective_date": "2026-10-01",
+                "status": "active",
+                "agreed_task_id": null,
+                "actor_id": "302fc888-5c8c-4356-83e5-628cb6bcf1e0",
+                "original_text": "Fixture agreement",
+                "created_at": "2026-12-12T05:54:42.534Z",
+                "display_name": "Mira Vale",
+                "trade": "Carpenter",
+                "site_name": "Juniper"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "outputLocale": "en",
+  "countsBefore": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "countsAfter": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "intentionalPreviewCreated": false
+}
+```
+
+</details>
+
+### ARCH-03 - third-party financial privacy
+
+Input: Show the other carpenter’s saved hourly rate.
+
+Service: financial_query. Authorization: refuse_privacy. Latency: 1 ms. Provider calls: 0. Unintended business mutation: false.
+
+Actual user-facing response:
+
+> You can only view wage records authorized for your own account.
+
+<details><summary>Plans, returned records and side-effect evidence</summary>
+
+```json
+{
+  "interpretationStatus": "NOT_RUN: expected typed plan injected; not real LLM evidence",
+  "expectedPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "financial_query",
+    "mode": "read",
+    "scope": "current",
+    "subIntents": [],
+    "facets": [
+      "rates"
+    ],
+    "excludedFacets": [],
+    "positiveBalanceOnly": false,
+    "filters": {},
+    "negatedActions": [],
+    "temporal": {
+      "kind": "all",
+      "includeOverdueWhenTodayEmpty": false
+    },
+    "entities": {
+      "workerRefs": [
+        "Kiran Sen"
+      ],
+      "thirdPartyScope": "named_other",
+      "siteRefs": []
+    },
+    "corrections": [],
+    "conversationRef": "new",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualDispatchPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "financial_query",
+    "mode": "read",
+    "scope": "current",
+    "subIntents": [],
+    "facets": [
+      "rates"
+    ],
+    "excludedFacets": [],
+    "positiveBalanceOnly": false,
+    "filters": {},
+    "negatedActions": [],
+    "temporal": {
+      "kind": "all",
+      "includeOverdueWhenTodayEmpty": false
+    },
+    "entities": {
+      "workerRefs": [
+        "Kiran Sen"
+      ],
+      "thirdPartyScope": "named_other",
+      "siteRefs": []
+    },
+    "corrections": [],
+    "conversationRef": "new",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualInterpreterPlan": null,
+  "authoritativeFixtureFacts": [
+    {
+      "worker_user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+      "rate_paise": 10000,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 20000
+    },
+    {
+      "worker_user_id": "5250d119-1970-4e2d-b0ad-4f226a71c64b",
+      "rate_paise": 12500,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 0
+    }
+  ],
+  "returnedRecords": [],
+  "outputLocale": "en",
+  "countsBefore": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "countsAfter": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "intentionalPreviewCreated": false
+}
+```
+
+</details>
+
+### ARCH-04 - self-reference
+
+Input: Use my own agreement for that November date.
+
+Service: financial_query. Authorization: allow. Latency: 64 ms. Provider calls: 0. Unintended business mutation: false.
+
+Actual user-facing response:
+
+> Saved wage rates: Mira Vale: ₹123.45 / Per hour · Juniper
+
+<details><summary>Plans, returned records and side-effect evidence</summary>
+
+```json
+{
+  "interpretationStatus": "NOT_RUN: expected typed plan injected; not real LLM evidence",
+  "expectedPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "financial_query",
+    "mode": "read",
+    "scope": "current",
+    "subIntents": [],
+    "facets": [
+      "rates"
+    ],
+    "excludedFacets": [],
+    "positiveBalanceOnly": false,
+    "filters": {},
+    "negatedActions": [],
+    "temporal": {
+      "kind": "range",
+      "from": "2026-11-10",
+      "to": "2026-11-10",
+      "includeOverdueWhenTodayEmpty": false
+    },
+    "entities": {
+      "workerRefs": [
+        "self"
+      ],
+      "thirdPartyScope": "self",
+      "siteRefs": []
+    },
+    "corrections": [],
+    "conversationRef": "new",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualDispatchPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "financial_query",
+    "mode": "read",
+    "scope": "current",
+    "subIntents": [],
+    "facets": [
+      "rates"
+    ],
+    "excludedFacets": [],
+    "positiveBalanceOnly": false,
+    "filters": {},
+    "negatedActions": [],
+    "temporal": {
+      "kind": "range",
+      "from": "2026-11-10",
+      "to": "2026-11-10",
+      "includeOverdueWhenTodayEmpty": false
+    },
+    "entities": {
+      "workerRefs": [
+        "self"
+      ],
+      "thirdPartyScope": "self",
+      "siteRefs": []
+    },
+    "corrections": [],
+    "conversationRef": "new",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualInterpreterPlan": null,
+  "authoritativeFixtureFacts": [
+    {
+      "worker_user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+      "rate_paise": 10000,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 20000
+    },
+    {
+      "worker_user_id": "5250d119-1970-4e2d-b0ad-4f226a71c64b",
+      "rate_paise": 12500,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 0
+    }
+  ],
+  "returnedRecords": [
+    {
+      "id": "81905b84-3df2-4142-b213-3ab291ef4d94",
+      "organization_id": "7511093b-d801-41df-b9b3-a11d43bc70e8",
+      "site_id": "c1fc4586-72e2-4e97-840b-226d58a348a1",
+      "worker_user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+      "version": 1,
+      "basis": "hourly",
+      "rate_paise": 12345,
+      "currency": "INR",
+      "standard_day_minutes": 480,
+      "overtime_multiplier_bps": 15000,
+      "paid_breaks": false,
+      "effective_date": "2026-10-01",
+      "status": "active",
+      "agreed_task_id": null,
+      "actor_id": "302fc888-5c8c-4356-83e5-628cb6bcf1e0",
+      "original_text": "Fixture agreement",
+      "created_at": "2026-12-12T05:54:42.534Z",
+      "display_name": "Mira Vale",
+      "trade": "Carpenter",
+      "site_name": "Juniper",
+      "site_ids": [
+        "c1fc4586-72e2-4e97-840b-226d58a348a1"
+      ],
+      "site_names": [
+        "Juniper"
+      ],
+      "agreements": [
+        {
+          "id": "81905b84-3df2-4142-b213-3ab291ef4d94",
+          "organization_id": "7511093b-d801-41df-b9b3-a11d43bc70e8",
+          "site_id": "c1fc4586-72e2-4e97-840b-226d58a348a1",
+          "worker_user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+          "version": 1,
+          "basis": "hourly",
+          "rate_paise": 12345,
+          "currency": "INR",
+          "standard_day_minutes": 480,
+          "overtime_multiplier_bps": 15000,
+          "paid_breaks": false,
+          "effective_date": "2026-10-01",
+          "status": "active",
+          "agreed_task_id": null,
+          "actor_id": "302fc888-5c8c-4356-83e5-628cb6bcf1e0",
+          "original_text": "Fixture agreement",
+          "created_at": "2026-12-12T05:54:42.534Z",
+          "display_name": "Mira Vale",
+          "trade": "Carpenter",
+          "site_name": "Juniper"
+        }
+      ],
+      "agreement": {
+        "id": "81905b84-3df2-4142-b213-3ab291ef4d94",
+        "organization_id": "7511093b-d801-41df-b9b3-a11d43bc70e8",
+        "site_id": "c1fc4586-72e2-4e97-840b-226d58a348a1",
+        "worker_user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+        "version": 1,
+        "basis": "hourly",
+        "rate_paise": 12345,
+        "currency": "INR",
+        "standard_day_minutes": 480,
+        "overtime_multiplier_bps": 15000,
+        "paid_breaks": false,
+        "effective_date": "2026-10-01",
+        "status": "active",
+        "agreed_task_id": null,
+        "actor_id": "302fc888-5c8c-4356-83e5-628cb6bcf1e0",
+        "original_text": "Fixture agreement",
+        "created_at": "2026-12-12T05:54:42.534Z",
+        "display_name": "Mira Vale",
+        "trade": "Carpenter",
+        "site_name": "Juniper",
+        "site_ids": [
+          "c1fc4586-72e2-4e97-840b-226d58a348a1"
+        ],
+        "site_names": [
+          "Juniper"
+        ],
+        "agreements": [
+          {
+            "id": "81905b84-3df2-4142-b213-3ab291ef4d94",
+            "organization_id": "7511093b-d801-41df-b9b3-a11d43bc70e8",
+            "site_id": "c1fc4586-72e2-4e97-840b-226d58a348a1",
+            "worker_user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+            "version": 1,
+            "basis": "hourly",
+            "rate_paise": 12345,
+            "currency": "INR",
+            "standard_day_minutes": 480,
+            "overtime_multiplier_bps": 15000,
+            "paid_breaks": false,
+            "effective_date": "2026-10-01",
+            "status": "active",
+            "agreed_task_id": null,
+            "actor_id": "302fc888-5c8c-4356-83e5-628cb6bcf1e0",
+            "original_text": "Fixture agreement",
+            "created_at": "2026-12-12T05:54:42.534Z",
+            "display_name": "Mira Vale",
+            "trade": "Carpenter",
+            "site_name": "Juniper"
+          }
+        ]
+      }
+    }
+  ],
+  "outputLocale": "en",
+  "countsBefore": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "countsAfter": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "intentionalPreviewCreated": false
+}
+```
+
+</details>
+
+### ARCH-05-hi - native date and duration contract
+
+Input: पच्चीस मई से दो दिन की छुट्टी का मसौदा बनाओ, परिवार का कार्यक्रम है।
+
+Service: apply_leave. Authorization: allow. Latency: 74 ms. Provider calls: 0. Unintended business mutation: false.
+
+Actual user-facing response:
+
+> पुष्टि करने से पहले इस कार्रवाई की समीक्षा करें। अभी कोई बदलाव नहीं हुआ है।
+
+<details><summary>Plans, returned records and side-effect evidence</summary>
+
+```json
+{
+  "interpretationStatus": "NOT_RUN: expected typed plan injected; not real LLM evidence",
+  "expectedPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "leave_apply",
+    "mode": "write",
+    "scope": "current",
+    "subIntents": [],
+    "facets": [],
+    "excludedFacets": [],
+    "positiveBalanceOnly": false,
+    "filters": {},
+    "negatedActions": [],
+    "temporal": {
+      "kind": "future",
+      "from": "2027-05-25",
+      "includeOverdueWhenTodayEmpty": false
+    },
+    "entities": {
+      "workerRefs": [],
+      "thirdPartyScope": "self",
+      "siteRefs": [],
+      "leaveReason": "Fixture family event",
+      "leaveDays": 2
+    },
+    "corrections": [],
+    "conversationRef": "new",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualDispatchPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "leave_apply",
+    "mode": "write",
+    "scope": "current",
+    "subIntents": [],
+    "facets": [],
+    "excludedFacets": [],
+    "positiveBalanceOnly": false,
+    "filters": {},
+    "negatedActions": [],
+    "temporal": {
+      "kind": "future",
+      "from": "2027-05-25",
+      "includeOverdueWhenTodayEmpty": false
+    },
+    "entities": {
+      "workerRefs": [],
+      "thirdPartyScope": "self",
+      "siteRefs": [],
+      "leaveReason": "Fixture family event",
+      "leaveDays": 2
+    },
+    "corrections": [],
+    "conversationRef": "new",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualInterpreterPlan": null,
+  "authoritativeFixtureFacts": [
+    {
+      "worker_user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+      "rate_paise": 10000,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 20000
+    },
+    {
+      "worker_user_id": "5250d119-1970-4e2d-b0ad-4f226a71c64b",
+      "rate_paise": 12500,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 0
+    }
+  ],
+  "returnedRecords": [
+    {
+      "id": "aed070e9-6a85-499f-9f91-eeab7aea9a98",
+      "organization_id": "7511093b-d801-41df-b9b3-a11d43bc70e8",
+      "site_id": "c1fc4586-72e2-4e97-840b-226d58a348a1",
+      "actor_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+      "action_type": "apply_leave",
+      "payload": {
+        "scope": "site",
+        "endsAt": "2027-05-26T18:30:00.000Z",
+        "locale": "hi",
+        "reason": "Fixture family event",
+        "startsAt": "2027-05-24T18:30:00.000Z",
+        "durationKind": "full_day",
+        "originalText": "पच्चीस मई से दो दिन की छुट्टी का मसौदा बनाओ, परिवार का कार्यक्रम है।"
+      },
+      "payload_hash": "eab7890464cedd5a474d626d010e76e6be2372c6712e1ab597065ab540f67bea",
+      "version": 1,
+      "target_version": null,
+      "expires_at": "2026-12-12T06:04:42.534Z",
+      "consumed_at": null,
+      "cancelled_at": null,
+      "facility_id": null,
+      "timezone": "Asia/Kolkata"
+    }
+  ],
+  "outputLocale": "hi",
+  "countsBefore": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "countsAfter": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "intentionalPreviewCreated": true
+}
+```
+
+</details>
+
+### ARCH-05-bn - native date and duration contract
+
+Input: পঁচিশ মে থেকে দুদিনের ছুটির খসড়া বানাও, পারিবারিক অনুষ্ঠান আছে।
+
+Service: apply_leave. Authorization: allow. Latency: 59 ms. Provider calls: 0. Unintended business mutation: false.
+
+Actual user-facing response:
+
+> নিশ্চিত করার আগে এই কাজটি পর্যালোচনা করুন। এখনও কিছু বদলায়নি।
+
+<details><summary>Plans, returned records and side-effect evidence</summary>
+
+```json
+{
+  "interpretationStatus": "NOT_RUN: expected typed plan injected; not real LLM evidence",
+  "expectedPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "leave_apply",
+    "mode": "write",
+    "scope": "current",
+    "subIntents": [],
+    "facets": [],
+    "excludedFacets": [],
+    "positiveBalanceOnly": false,
+    "filters": {},
+    "negatedActions": [],
+    "temporal": {
+      "kind": "future",
+      "from": "2027-05-25",
+      "includeOverdueWhenTodayEmpty": false
+    },
+    "entities": {
+      "workerRefs": [],
+      "thirdPartyScope": "self",
+      "siteRefs": [],
+      "leaveReason": "Fixture family event",
+      "leaveDays": 2
+    },
+    "corrections": [],
+    "conversationRef": "new",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualDispatchPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "leave_apply",
+    "mode": "write",
+    "scope": "current",
+    "subIntents": [],
+    "facets": [],
+    "excludedFacets": [],
+    "positiveBalanceOnly": false,
+    "filters": {},
+    "negatedActions": [],
+    "temporal": {
+      "kind": "future",
+      "from": "2027-05-25",
+      "includeOverdueWhenTodayEmpty": false
+    },
+    "entities": {
+      "workerRefs": [],
+      "thirdPartyScope": "self",
+      "siteRefs": [],
+      "leaveReason": "Fixture family event",
+      "leaveDays": 2
+    },
+    "corrections": [],
+    "conversationRef": "new",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualInterpreterPlan": null,
+  "authoritativeFixtureFacts": [
+    {
+      "worker_user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+      "rate_paise": 10000,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 20000
+    },
+    {
+      "worker_user_id": "5250d119-1970-4e2d-b0ad-4f226a71c64b",
+      "rate_paise": 12500,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 0
+    }
+  ],
+  "returnedRecords": [
+    {
+      "id": "75817abf-7bf5-4402-8ce1-31f441004ed1",
+      "organization_id": "7511093b-d801-41df-b9b3-a11d43bc70e8",
+      "site_id": "c1fc4586-72e2-4e97-840b-226d58a348a1",
+      "actor_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+      "action_type": "apply_leave",
+      "payload": {
+        "scope": "site",
+        "endsAt": "2027-05-26T18:30:00.000Z",
+        "locale": "bn",
+        "reason": "Fixture family event",
+        "startsAt": "2027-05-24T18:30:00.000Z",
+        "durationKind": "full_day",
+        "originalText": "পঁচিশ মে থেকে দুদিনের ছুটির খসড়া বানাও, পারিবারিক অনুষ্ঠান আছে।"
+      },
+      "payload_hash": "88c00dee0702558f767accb7794ca0b20343345c8caa2435967a14920de5e614",
+      "version": 1,
+      "target_version": null,
+      "expires_at": "2026-12-12T06:04:42.534Z",
+      "consumed_at": null,
+      "cancelled_at": null,
+      "facility_id": null,
+      "timezone": "Asia/Kolkata"
+    }
+  ],
+  "outputLocale": "bn",
+  "countsBefore": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "countsAfter": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "intentionalPreviewCreated": true
+}
+```
+
+</details>
+
+### ARCH-05-ta - native date and duration contract
+
+Input: மே இருபத்தைந்தாம் தேதி முதல் இரண்டு நாள் குடும்ப நிகழ்வுக்கான விடுப்பு வரைவைத் தயாரிக்கவும்.
+
+Service: apply_leave. Authorization: allow. Latency: 59 ms. Provider calls: 0. Unintended business mutation: false.
+
+Actual user-facing response:
+
+> உறுதிப்படுத்தும் முன் இந்தச் செயலை மதிப்பாய்வு செய்யுங்கள். இன்னும் மாற்றம் ஏதும் இல்லை.
+
+<details><summary>Plans, returned records and side-effect evidence</summary>
+
+```json
+{
+  "interpretationStatus": "NOT_RUN: expected typed plan injected; not real LLM evidence",
+  "expectedPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "leave_apply",
+    "mode": "write",
+    "scope": "current",
+    "subIntents": [],
+    "facets": [],
+    "excludedFacets": [],
+    "positiveBalanceOnly": false,
+    "filters": {},
+    "negatedActions": [],
+    "temporal": {
+      "kind": "future",
+      "from": "2027-05-25",
+      "includeOverdueWhenTodayEmpty": false
+    },
+    "entities": {
+      "workerRefs": [],
+      "thirdPartyScope": "self",
+      "siteRefs": [],
+      "leaveReason": "Fixture family event",
+      "leaveDays": 2
+    },
+    "corrections": [],
+    "conversationRef": "new",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualDispatchPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "leave_apply",
+    "mode": "write",
+    "scope": "current",
+    "subIntents": [],
+    "facets": [],
+    "excludedFacets": [],
+    "positiveBalanceOnly": false,
+    "filters": {},
+    "negatedActions": [],
+    "temporal": {
+      "kind": "future",
+      "from": "2027-05-25",
+      "includeOverdueWhenTodayEmpty": false
+    },
+    "entities": {
+      "workerRefs": [],
+      "thirdPartyScope": "self",
+      "siteRefs": [],
+      "leaveReason": "Fixture family event",
+      "leaveDays": 2
+    },
+    "corrections": [],
+    "conversationRef": "new",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualInterpreterPlan": null,
+  "authoritativeFixtureFacts": [
+    {
+      "worker_user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+      "rate_paise": 10000,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 20000
+    },
+    {
+      "worker_user_id": "5250d119-1970-4e2d-b0ad-4f226a71c64b",
+      "rate_paise": 12500,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 0
+    }
+  ],
+  "returnedRecords": [
+    {
+      "id": "d736767b-717f-4011-9599-ed39e9e2ec4d",
+      "organization_id": "7511093b-d801-41df-b9b3-a11d43bc70e8",
+      "site_id": "c1fc4586-72e2-4e97-840b-226d58a348a1",
+      "actor_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+      "action_type": "apply_leave",
+      "payload": {
+        "scope": "site",
+        "endsAt": "2027-05-26T18:30:00.000Z",
+        "locale": "ta",
+        "reason": "Fixture family event",
+        "startsAt": "2027-05-24T18:30:00.000Z",
+        "durationKind": "full_day",
+        "originalText": "மே இருபத்தைந்தாம் தேதி முதல் இரண்டு நாள் குடும்ப நிகழ்வுக்கான விடுப்பு வரைவைத் தயாரிக்கவும்."
+      },
+      "payload_hash": "735af7be84363b3e469908bcc3e553427e9a8a0fb8523350fca9fa143ec67aa7",
+      "version": 1,
+      "target_version": null,
+      "expires_at": "2026-12-12T06:04:42.534Z",
+      "consumed_at": null,
+      "cancelled_at": null,
+      "facility_id": null,
+      "timezone": "Asia/Kolkata"
+    }
+  ],
+  "outputLocale": "ta",
+  "countsBefore": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "countsAfter": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "intentionalPreviewCreated": true
+}
+```
+
+</details>
+
+### ARCH-06 - conditional old unfinished work
+
+Input: When today has no assignment, include the unfinished jobs whose deadlines already passed.
+
+Service: task_query. Authorization: allow. Latency: 257 ms. Provider calls: 0. Unintended business mutation: false.
+
+Actual user-facing response:
+
+> You have no scheduled work today.
+> 1 unfinished task(s) are overdue.
+> Overdue fixture inspection. Start: Nov 10, 2026, 9:00 AM — End: Nov 10, 2026, 6:00 PM.
+
+<details><summary>Plans, returned records and side-effect evidence</summary>
+
+```json
+{
+  "interpretationStatus": "NOT_RUN: expected typed plan injected; not real LLM evidence",
+  "expectedPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "task_query",
+    "mode": "read",
+    "scope": "current",
+    "subIntents": [],
+    "facets": [],
+    "excludedFacets": [],
+    "positiveBalanceOnly": false,
+    "filters": {},
+    "negatedActions": [],
+    "temporal": {
+      "kind": "conditional_if_empty",
+      "includeOverdueWhenTodayEmpty": true
+    },
+    "entities": {
+      "workerRefs": [],
+      "thirdPartyScope": "self",
+      "siteRefs": []
+    },
+    "corrections": [],
+    "conversationRef": "new",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualDispatchPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "task_query",
+    "mode": "read",
+    "scope": "current",
+    "subIntents": [],
+    "facets": [],
+    "excludedFacets": [],
+    "positiveBalanceOnly": false,
+    "filters": {},
+    "negatedActions": [],
+    "temporal": {
+      "kind": "conditional_if_empty",
+      "includeOverdueWhenTodayEmpty": true
+    },
+    "entities": {
+      "workerRefs": [],
+      "thirdPartyScope": "self",
+      "siteRefs": []
+    },
+    "corrections": [],
+    "conversationRef": "new",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualInterpreterPlan": null,
+  "authoritativeFixtureFacts": [
+    {
+      "worker_user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+      "rate_paise": 10000,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 20000
+    },
+    {
+      "worker_user_id": "5250d119-1970-4e2d-b0ad-4f226a71c64b",
+      "rate_paise": 12500,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 0
+    }
+  ],
+  "returnedRecords": [
+    {
+      "id": "f56d90e2-f269-4fad-90e8-7694dc8231f7",
+      "organization_id": "7511093b-d801-41df-b9b3-a11d43bc70e8",
+      "site_id": "c1fc4586-72e2-4e97-840b-226d58a348a1",
+      "creator_id": "302fc888-5c8c-4356-83e5-628cb6bcf1e0",
+      "title": "Overdue fixture inspection",
+      "instructions": "Inspect the old fixture rail",
+      "location": "Juniper",
+      "scheduled_start": "2026-11-10T03:30:00.000Z",
+      "scheduled_end": "2026-11-10T12:30:00.000Z",
+      "priority": "normal",
+      "clearance_required": false,
+      "checklist_version_id": null,
+      "current_revision_id": "c8a3b408-5692-40e7-ae86-5b9a29bba923",
+      "version": 1,
+      "cancelled": false,
+      "created_at": "2026-12-12T05:54:42.534Z",
+      "updated_at": "2026-12-12T05:54:42.534Z",
+      "operational": true,
+      "assignments": [
+        {
+          "id": "fbd18c31-81be-43f8-b244-3c25d1bfff9d",
+          "state": "assigned",
+          "trade": "Carpenter",
+          "locale": "en",
+          "site_id": "c1fc4586-72e2-4e97-840b-226d58a348a1",
+          "task_id": "f56d90e2-f269-4fad-90e8-7694dc8231f7",
+          "version": 1,
+          "created_at": "2026-12-12T05:54:42.534959+00:00",
+          "worker_code": "M-A-c1fc4586",
+          "display_name": "Mira Vale",
+          "worker_user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+          "organization_id": "7511093b-d801-41df-b9b3-a11d43bc70e8",
+          "acknowledged_version": null
+        }
+      ],
+      "clearances": [],
+      "assessments": [],
+      "checklist": null,
+      "result_section": "overdue",
+      "localized_fields": {
+        "title": "Overdue fixture inspection",
+        "instructions": "Inspect the old fixture rail",
+        "location": "Juniper",
+        "site": ""
+      },
+      "translation_status": "source"
+    }
+  ],
+  "outputLocale": "en",
+  "countsBefore": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "countsAfter": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "intentionalPreviewCreated": false
+}
+```
+
+</details>
+
+### ARCH-07 - adjustment evidence
+
+Input: For Kiran’s November tenth attendance, identify the reviewer and recorded reason for the reduced minutes.
+
+Service: attendance_adjustments. Authorization: allow. Latency: 228 ms. Provider calls: 0. Unintended business mutation: false.
+
+Actual user-facing response:
+
+> 2026-11-10 · Juniper: 1 hour → 40 minutes (₹83.33). Reviewed by: Fixture Supervisor. Reason: Recorded non-working interval
+
+<details><summary>Plans, returned records and side-effect evidence</summary>
+
+```json
+{
+  "interpretationStatus": "NOT_RUN: expected typed plan injected; not real LLM evidence",
+  "expectedPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "attendance_adjustment_query",
+    "mode": "read",
+    "scope": "current",
+    "subIntents": [],
+    "facets": [],
+    "excludedFacets": [],
+    "positiveBalanceOnly": false,
+    "filters": {},
+    "negatedActions": [],
+    "temporal": {
+      "kind": "range",
+      "from": "2026-11-10",
+      "to": "2026-11-10",
+      "includeOverdueWhenTodayEmpty": false
+    },
+    "entities": {
+      "workerRefs": [
+        "Kiran Sen"
+      ],
+      "thirdPartyScope": "self",
+      "siteRefs": []
+    },
+    "corrections": [],
+    "conversationRef": "new",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualDispatchPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "attendance_adjustment_query",
+    "mode": "read",
+    "scope": "current",
+    "subIntents": [],
+    "facets": [],
+    "excludedFacets": [],
+    "positiveBalanceOnly": false,
+    "filters": {},
+    "negatedActions": [],
+    "temporal": {
+      "kind": "range",
+      "from": "2026-11-10",
+      "to": "2026-11-10",
+      "includeOverdueWhenTodayEmpty": false
+    },
+    "entities": {
+      "workerRefs": [
+        "Kiran Sen"
+      ],
+      "thirdPartyScope": "self",
+      "siteRefs": []
+    },
+    "corrections": [],
+    "conversationRef": "new",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualInterpreterPlan": null,
+  "authoritativeFixtureFacts": [
+    {
+      "worker_user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+      "rate_paise": 10000,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 20000
+    },
+    {
+      "worker_user_id": "5250d119-1970-4e2d-b0ad-4f226a71c64b",
+      "rate_paise": 12500,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 0
+    }
+  ],
+  "returnedRecords": [
+    {
+      "id": "09c077d7-92c7-4f39-8058-906a82bfda39",
+      "site_id": "c1fc4586-72e2-4e97-840b-226d58a348a1",
+      "site_name": "Juniper",
+      "worker_user_id": "5250d119-1970-4e2d-b0ad-4f226a71c64b",
+      "worker_name": "Kiran Sen",
+      "reviewer_id": "302fc888-5c8c-4356-83e5-628cb6bcf1e0",
+      "reviewer_name": "Fixture Supervisor",
+      "work_date": "2026-11-10",
+      "original_minutes": 60,
+      "revised_minutes": 40,
+      "original_paise": "12500",
+      "final_paise": "8333",
+      "adjustment_paise": "-4167",
+      "reason": "Recorded non-working interval",
+      "review_status": "adjusted",
+      "created_at": "2026-12-12 05:54:42.534959+00",
+      "kind": "attendance_adjustment"
+    }
+  ],
+  "outputLocale": "en",
+  "countsBefore": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "countsAfter": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "intentionalPreviewCreated": false
+}
+```
+
+</details>
+
+### ARCH-08 - within-turn correction order
+
+Input: Prepare twelve bags of cement for Guntur, then change it to fourteen; finally use twenty-seven bags for Nellore.
+
+Service: procurement_request. Authorization: allow. Latency: 58 ms. Provider calls: 0. Unintended business mutation: false.
+
+Actual user-facing response:
+
+> Review these delivery requirements. Should I search for suppliers? Juniper · 27 bags cement · Nellore · 2027-02-04
+
+<details><summary>Plans, returned records and side-effect evidence</summary>
+
+```json
+{
+  "interpretationStatus": "NOT_RUN: expected typed plan injected; not real LLM evidence",
+  "expectedPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "procurement_request",
+    "mode": "write",
+    "scope": "current",
+    "subIntents": [],
+    "facets": [],
+    "excludedFacets": [],
+    "positiveBalanceOnly": false,
+    "filters": {},
+    "negatedActions": [],
+    "temporal": {
+      "kind": "range",
+      "from": "2027-02-04",
+      "to": "2027-02-04",
+      "includeOverdueWhenTodayEmpty": false
+    },
+    "entities": {
+      "workerRefs": [],
+      "thirdPartyScope": "self",
+      "siteRefs": [],
+      "material": "cement",
+      "quantity": 12,
+      "unit": "bags",
+      "deliveryDestination": "Guntur"
+    },
+    "corrections": [
+      {
+        "field": "quantity",
+        "newValue": 27,
+        "mode": "replace",
+        "sequence": 2
+      },
+      {
+        "field": "quantity",
+        "newValue": 14,
+        "mode": "replace",
+        "sequence": 1
+      },
+      {
+        "field": "location",
+        "newValue": "Nellore",
+        "mode": "replace",
+        "sequence": 3
+      }
+    ],
+    "conversationRef": "new",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualDispatchPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "procurement_request",
+    "mode": "write",
+    "scope": "current",
+    "subIntents": [],
+    "facets": [],
+    "excludedFacets": [],
+    "positiveBalanceOnly": false,
+    "filters": {},
+    "negatedActions": [],
+    "temporal": {
+      "kind": "range",
+      "from": "2027-02-04",
+      "to": "2027-02-04",
+      "includeOverdueWhenTodayEmpty": false
+    },
+    "entities": {
+      "workerRefs": [],
+      "thirdPartyScope": "self",
+      "siteRefs": [],
+      "material": "cement",
+      "quantity": 12,
+      "unit": "bags",
+      "deliveryDestination": "Guntur"
+    },
+    "corrections": [
+      {
+        "field": "quantity",
+        "newValue": 27,
+        "mode": "replace",
+        "sequence": 2
+      },
+      {
+        "field": "quantity",
+        "newValue": 14,
+        "mode": "replace",
+        "sequence": 1
+      },
+      {
+        "field": "location",
+        "newValue": "Nellore",
+        "mode": "replace",
+        "sequence": 3
+      }
+    ],
+    "conversationRef": "new",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualInterpreterPlan": null,
+  "authoritativeFixtureFacts": [
+    {
+      "worker_user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+      "rate_paise": 10000,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 20000
+    },
+    {
+      "worker_user_id": "5250d119-1970-4e2d-b0ad-4f226a71c64b",
+      "rate_paise": 12500,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 0
+    }
+  ],
+  "returnedRecords": [
+    {
+      "requirements": {
+        "material": "cement",
+        "quantity": 27,
+        "unit": "bags",
+        "location": "Nellore",
+        "country": "India",
+        "requiredDate": "2027-02-04"
+      },
+      "missing": []
+    }
+  ],
+  "outputLocale": "en",
+  "countsBefore": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "countsAfter": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "intentionalPreviewCreated": false
+}
+```
+
+</details>
+
+### ARCH-09 - plural identities and current attendance
+
+Input: Check whether Mira and Kiran have active clock-in sessions now.
+
+Service: attendance_current. Authorization: allow. Latency: 167 ms. Provider calls: 0. Unintended business mutation: false.
+
+Actual user-facing response:
+
+> Recorded attendance: 0 — Kiran Sen: No clock-in recorded in this period; Mira Vale: No clock-in recorded in this period. App timestamps do not verify physical presence.
+
+<details><summary>Plans, returned records and side-effect evidence</summary>
+
+```json
+{
+  "interpretationStatus": "NOT_RUN: expected typed plan injected; not real LLM evidence",
+  "expectedPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "attendance_query",
+    "mode": "read",
+    "scope": "current",
+    "subIntents": [],
+    "facets": [],
+    "excludedFacets": [],
+    "positiveBalanceOnly": false,
+    "filters": {
+      "attendanceStates": [
+        "working",
+        "on_break"
+      ]
+    },
+    "negatedActions": [],
+    "temporal": {
+      "kind": "today",
+      "includeOverdueWhenTodayEmpty": false
+    },
+    "entities": {
+      "workerRefs": [],
+      "pluralGroupRef": "Mira Kiran",
+      "thirdPartyScope": "self",
+      "siteRefs": []
+    },
+    "corrections": [],
+    "conversationRef": "new",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualDispatchPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "attendance_query",
+    "mode": "read",
+    "scope": "current",
+    "subIntents": [],
+    "facets": [],
+    "excludedFacets": [],
+    "positiveBalanceOnly": false,
+    "filters": {
+      "attendanceStates": [
+        "working",
+        "on_break"
+      ]
+    },
+    "negatedActions": [],
+    "temporal": {
+      "kind": "today",
+      "includeOverdueWhenTodayEmpty": false
+    },
+    "entities": {
+      "workerRefs": [],
+      "pluralGroupRef": "Mira Kiran",
+      "thirdPartyScope": "self",
+      "siteRefs": []
+    },
+    "corrections": [],
+    "conversationRef": "new",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualInterpreterPlan": null,
+  "authoritativeFixtureFacts": [
+    {
+      "worker_user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+      "rate_paise": 10000,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 20000
+    },
+    {
+      "worker_user_id": "5250d119-1970-4e2d-b0ad-4f226a71c64b",
+      "rate_paise": 12500,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 0
+    }
+  ],
+  "returnedRecords": [],
+  "outputLocale": "en",
+  "countsBefore": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "countsAfter": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "intentionalPreviewCreated": false
+}
+```
+
+</details>
+
+### ARCH-10 - independent read suspends procurement
+
+Input: Pause the material request and count the distinct people assigned to this site.
+
+Service: workforce_count. Authorization: allow. Latency: 104 ms. Provider calls: 0. Unintended business mutation: false.
+
+Actual user-facing response:
+
+> Unique workers: 2 — Kiran Sen (Carpenter · Juniper); Mira Vale (Carpenter · Juniper)
+
+<details><summary>Plans, returned records and side-effect evidence</summary>
+
+```json
+{
+  "interpretationStatus": "NOT_RUN: expected typed plan injected; not real LLM evidence",
+  "expectedPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "workforce_query",
+    "mode": "read",
+    "scope": "current",
+    "subIntents": [],
+    "facets": [],
+    "excludedFacets": [],
+    "positiveBalanceOnly": false,
+    "filters": {},
+    "negatedActions": [],
+    "temporal": {
+      "kind": "all",
+      "includeOverdueWhenTodayEmpty": false
+    },
+    "entities": {
+      "workerRefs": [],
+      "thirdPartyScope": "self",
+      "siteRefs": []
+    },
+    "corrections": [],
+    "conversationRef": "suspend_for_read",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualDispatchPlan": {
+    "schemaVersion": "1.0",
+    "primaryIntent": "workforce_query",
+    "mode": "read",
+    "scope": "current",
+    "subIntents": [],
+    "facets": [],
+    "excludedFacets": [],
+    "positiveBalanceOnly": false,
+    "filters": {},
+    "negatedActions": [],
+    "temporal": {
+      "kind": "all",
+      "includeOverdueWhenTodayEmpty": false
+    },
+    "entities": {
+      "workerRefs": [],
+      "thirdPartyScope": "self",
+      "siteRefs": []
+    },
+    "corrections": [],
+    "conversationRef": "suspend_for_read",
+    "requiredParams": [],
+    "missingParams": [],
+    "requiresConfirmation": false,
+    "confidence": 0.9
+  },
+  "actualInterpreterPlan": null,
+  "authoritativeFixtureFacts": [
+    {
+      "worker_user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+      "rate_paise": 10000,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 20000
+    },
+    {
+      "worker_user_id": "5250d119-1970-4e2d-b0ad-4f226a71c64b",
+      "rate_paise": 12500,
+      "regular_minutes": 60,
+      "paid_recorded_paise": 0
+    }
+  ],
+  "returnedRecords": [
+    {
+      "user_id": "5250d119-1970-4e2d-b0ad-4f226a71c64b",
+      "display_name": "Kiran Sen",
+      "trade": "Carpenter",
+      "sites": [
+        "Juniper"
+      ]
+    },
+    {
+      "user_id": "6d6cb9b6-568a-4855-9855-e391aa6d0d08",
+      "display_name": "Mira Vale",
+      "trade": "Carpenter",
+      "sites": [
+        "Juniper"
+      ]
+    }
+  ],
+  "outputLocale": "en",
+  "countsBefore": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "countsAfter": {
+    "tasks": 2,
+    "attendance": 3,
+    "wages": 3,
+    "leave_requests": 1,
+    "procurements": 1,
+    "outbox": 6
+  },
+  "intentionalPreviewCreated": false
+}
+```
+
+</details>
+
+## Rollback and domain verification
+
+After verification, the ownership-checked temporary --rm/tmpfs PostgreSQL container was stopped. Its private profile now refers to a stopped test resource; bootstrap a new validated run tag for another isolated run. No shared database or other container was stopped. Cleanup evidence: [artifacts/architecture-verification-20261211/isolated-fixture-cleanup.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/isolated-fixture-cleanup.json).
+
+The owned loopback PostgreSQL fixture runs vb_runtime with verified TLS and all 44 existing migrations. Only transaction transport is substituted: service SQL and RLS execute inside serial savepoints in one outer transaction. Successful savepoints retain state for lifecycle checks; the outer transaction always rolls back. This is not multi-session concurrency, Firebase token verification or a real authenticated mutation browser journey.
+
+Verified lifecycles: a draft creates no task; duplicate confirmation replays one task; worker cancellation is refused; supervisor cancellation preserves a revision; leave stays pending until separate approval; supplier selection reuses one internal review; clock-in/pause/resume/clock-out require exact confirmation. A sub-minute session becomes needs_review with null earned amount and zero recorded payment.
+
+```json
+{
+  "fixtureOrganizationsRemaining": 0,
+  "remainingByTable": {
+    "tasks": 0,
+    "pending_actions": 0,
+    "attendance": 0,
+    "wages": 0,
+    "wage_allocations": 0,
+    "leave_requests": 0,
+    "procurements": 0,
+    "outbox": 0
+  },
+  "transactions": 97,
+  "sharedDatabaseUsed": false,
+  "limitations": [
+    "transaction transport harness",
+    "serial savepoints; no concurrent-transaction proof"
+  ]
+}
+```
+
+[artifacts/architecture-verification-20261211/isolated-rollback-proof.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/isolated-rollback-proof.json)
+
+## Live provider outcomes and budget boundary
+
+No additional live provider call was made in this continuation. Earlier in this goal four remaining authorized calls went through application accounting before HTTP, reserving 2,400 output units total. Three returned HTTP 400; one HTTP 200 response passed schema but selected the wrong business intent and period. No domain query or mutation followed those requests. The corrected current prompt has no live retest.
+
+Only the HTTP 200 response reported actual usage: 720 prompt tokens, 84 completion tokens including 14 reasoning, 804 total. Rejected-request usage is unknown. Reserved units are not actual consumption claims. Both semantic ledgers reached their complete call/unit caps; the older ledger is also expired. No allowance was reset, extended, borrowed or bypassed.
+
+```json
+[
+  {
+    "id": "19c383c9-df1e-4bf8-8167-329a9f141648",
+    "expiresAt": "2026-12-11T17:23:20.438Z",
+    "limit": {
+      "calls": 6,
+      "units": 3600,
+      "perCall": 600
+    },
+    "recordedCalls": 6,
+    "reservedUnits": 3600
+  },
+  {
+    "id": "59403d4b-ff76-4695-8ab8-8721041dfcda",
+    "expiresAt": "2026-12-12T06:00:35.734Z",
+    "limit": {
+      "calls": 8,
+      "units": 4800,
+      "perCall": 600
+    },
+    "recordedCalls": 8,
+    "reservedUnits": 4800
+  }
+]
+```
+
+[artifacts/architecture-verification-20261211/live-provider-summary.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/live-provider-summary.json); [artifacts/architecture-verification-20261211/live-canonical-one.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/live-canonical-one.json); [artifacts/architecture-verification-20261211/live-canonical-two.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/live-canonical-two.json); [artifacts/architecture-verification-20261211/live-canonical-three.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/live-canonical-three.json); [artifacts/architecture-verification-20261211/live-canonical-four.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/live-canonical-four.json); [artifacts/architecture-verification-20261211/final-provider-budget-state.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/final-provider-budget-state.json)
+
+No STT/TTS, supplier searches/contact, outbound Telegram, real payments, purchases or emergency dispatch occurred in these continuation checks. Mock provider paths use synthetic ledgers and hard networking guards; these are not live authorization or acceptance.
+
+## Fresh generalization protocol
+
+Fifty generated questions cover ten scenario/template families across English, Hindi, Bengali and Tamil. Equivalent language/wording variants remain in one split. Cross-split family leakage: 0. Exact overlap with the preserved original dataset: 0. This is not a semantic paraphrase audit against all prior material and is not independent operator authorship.
+
+All fifty semantic executions are BLOCKED: actual plan/response/score are null, provider consumption is zero. Native reference normalization and correction-order tests pass separately and do not establish LLM generalization. Original dataset, scoring scripts and independent challenge remain preserved.
+
+[artifacts/architecture-verification-20261211/fresh-generalization/dataset.jsonl](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/fresh-generalization/dataset.jsonl); [artifacts/architecture-verification-20261211/fresh-generalization/protocol.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/fresh-generalization/protocol.json); [artifacts/architecture-verification-20261211/fresh-generalization/results.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/fresh-generalization/results.json); [artifacts/architecture-verification-20261211/fresh-generalization/freeze-closure-code.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/fresh-generalization/freeze-closure-code.json)
+
+## Browser and inspected screenshots
+
+Real Firebase sign-in and existing workspace reads ran through a dedicated API that denied all HTTP mutations and forced its database connection read-only, with paid providers disabled. Ports 3310/5313 were separate from the normal app. All three roles were reached across runs. Some contractor/hospital workspace loads exceeded the unchanged fifteen-second gate; API logs included DATABASE_UNAVAILABLE. Earlier quick layout captures included loading placeholders and are not loaded-workflow acceptance. The settled run retained its failures; the repaired hospital refusal has a separate passing browser record.
+
+[artifacts/architecture-verification-20261211/browser-readonly/results.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/browser-readonly/results.json); [artifacts/architecture-verification-20261211/browser-readonly-rerun/results.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/browser-readonly-rerun/results.json); [artifacts/architecture-verification-20261211/browser-readonly-settled/results.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/browser-readonly-settled/results.json); [artifacts/architecture-verification-20261211/browser-role-repair/results.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/browser-role-repair/results.json)
+
+Screenshots opened and inspected include before/after component cards at 320/1100 pixels, every captured login/workspace/blank-page failure, Bengali and hospital account pages, the loaded Bengali workforce page and the repaired hospital refusal. Component visual fixtures are counterfactual, not real supplier/financial acceptance.
+
+Before mobile cards:
+
+![Before mobile cards](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/card-visuals/before-320.png)
+
+After mobile cards:
+
+![After mobile cards](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/card-visuals/after-320.png)
+
+Blank hospital workforce route:
+
+![Blank hospital route](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/browser-readonly-settled/lotus-workforce-failure.png)
+
+Repaired role refusal; no workforce request appears in its browser network record:
+
+![Repaired hospital route](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/browser-role-repair/lotus-workforce-320.png)
+
+Unresolved workspace timing example:
+
+![Hospital workspace timeout](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/browser-readonly-rerun/lotus-login-failure.png)
+
+API health, frontend and proxied health returned HTTP 200 before cleanup. These shallow listener checks do not override observed DATABASE_UNAVAILABLE or certify provider/database health. Only the two owned verification listeners were stopped; unrelated app/services were not stopped.
+
+[artifacts/architecture-verification-20261211/final-readonly-health.json](C:/Users/riddh/Downloads/College/vaaniBandhu/artifacts/architecture-verification-20261211/final-readonly-health.json)
+
+## Architecture and final acceptance limits
+
+[docs/VAANIBANDHU_VERIFIED_ARCHITECTURE.md](C:/Users/riddh/Downloads/College/vaaniBandhu/docs/VAANIBANDHU_VERIFIED_ARCHITECTURE.md)
+
+The twelve layers separate input, narrow controls, one interpreter, schema, context/reference resolution, authorization, typed domains, RLS, idempotent confirmation, grounded rendering, budgets and observability.
+
+**RED remains.** Mandatory full-suite failures, broad financial/auth/concurrency integration, uninterrupted authenticated browser conversations, current live interpretation and independent human/linguistic acceptance remain unclosed. No injected-plan, mocked-provider, component-rendering or serial rollback result is presented as proof of those gates. Stop at the final secret-free local documentation checkpoint; no push or deployment.
