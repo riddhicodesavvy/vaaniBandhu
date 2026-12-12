@@ -1,6 +1,6 @@
 import {beforeEach,expect,it,vi} from 'vitest';
 const fx=vi.hoisted(()=>({gate:vi.fn(),draft:vi.fn(),cancel:vi.fn(),catalog:vi.fn(),task:vi.fn()}));
-vi.mock('../server/domain.ts',()=>({roleGate:fx.gate,draftAction:fx.draft,cancelDraft:fx.cancel,getTask:fx.task}));
+vi.mock('../server/domain.ts',()=>({roleGate:fx.gate,draftAction:async(p:any,type:any,payload:any,requestId:any,replacesId?:string)=>{if(replacesId)await fx.cancel(p,replacesId);return fx.draft(p,type,payload,requestId);},cancelDraft:fx.cancel,getTask:fx.task,getTaskAcrossSites:async(p:any,id:string)=>({principal:p,task:await fx.task(p,id)})}));
 vi.mock('../server/sites.ts',()=>({organizationWorkers:fx.catalog,authorizedSites:async()=>[],matchSites:()=>[],principalAtSite:async(p:any)=>p}));
 import {validateCanonicalPlan} from '../server/canonical-plan.ts';
 import {executeCanonicalPlan} from '../server/canonical-orchestrator.ts';
@@ -8,7 +8,7 @@ const ids={actor:'00000000-0000-4000-8000-000000000001',worker:'00000000-0000-40
 const p={id:ids.actor,firebaseUid:'fixture',role:'contractor',locale:'en',siteId:'north',organizationId:'org',facilityId:null,authTime:Date.now()/1000} as const;
 const taskSlots={workerUserId:ids.worker,title:'Repair landing rail',instructions:'Replace loose rail brackets',location:'North landing',scheduledStart:'2027-01-05T09:00:00+05:30',scheduledEnd:'2027-01-05T17:00:00+05:30'};
 const plan=(type:string,payload:any,extra:any={})=>validateCanonicalPlan({primaryIntent:'domain_action',mode:'write',action:{type,payload},...extra});
-beforeEach(()=>{vi.clearAllMocks();fx.gate.mockReset();fx.catalog.mockResolvedValue([{user_id:ids.worker,display_name:'Mira Vale',worker_code:'W-A',site_id:'north',trade:'Carpenter'}]);fx.draft.mockResolvedValue({id:'draft',version:1,payload_hash:'hash'});fx.task.mockResolvedValue({id:ids.task,version:4,current_revision_id:'revision',assignments:[{id:'assignment',worker_user_id:ids.worker}]});});
+beforeEach(()=>{vi.clearAllMocks();fx.gate.mockReset();fx.cancel.mockReset();fx.catalog.mockResolvedValue([{user_id:ids.worker,display_name:'Mira Vale',worker_code:'W-A',site_id:'north',trade:'Carpenter'}]);fx.draft.mockResolvedValue({id:'draft',version:1,payload_hash:'hash'});fx.task.mockResolvedValue({id:ids.task,version:4,current_revision_id:'revision',assignments:[{id:'assignment',worker_user_id:ids.worker}]});});
 it('partial typed slots produce clarification without a draft or mutation',async()=>{
  const memory:any={};const result=await executeCanonicalPlan(p,plan('create_task',{instructions:'Replace brackets'}),memory,false,'req');expect(result.authOutcome).toBe('needs_clarification');expect(fx.draft).not.toHaveBeenCalled();expect(memory.proposal.slots.instructions).toBe('Replace brackets');
 });
@@ -29,3 +29,7 @@ it('cancellation errors preserve the old confirmation binding and prevent replac
 });
 it('read plans cannot carry action payloads',()=>expect(()=>validateCanonicalPlan({primaryIntent:'financial_query',mode:'read',action:{type:'clock_in_attendance',payload:{}}})).toThrow());
 it('an explicitly negated action cannot create even a confirmation draft',async()=>{const r=await executeCanonicalPlan(p,plan('create_task',taskSlots,{negatedActions:['create_task']}),{},false,'req');expect(r.authOutcome).toBe('needs_clarification');expect(fx.draft).not.toHaveBeenCalled();expect(fx.catalog).not.toHaveBeenCalled();});
+it('a current manual worker selection overrides an invented model recipient',async()=>{const memory={focus:{workerUserId:ids.worker,siteId:'north'},focusBoundToCurrentTurn:true};await executeCanonicalPlan(p,plan('create_task',{...taskSlots,workerUserId:ids.actor}),memory,false,'req');expect(fx.draft).toHaveBeenCalledWith(p,'create_task',expect.objectContaining({workerUserId:ids.worker}),'req');});
+it('an unrecognized recipient ID cannot create a task preview',async()=>{const r=await executeCanonicalPlan(p,plan('create_task',{...taskSlots,workerUserId:ids.actor}),{},false,'req');expect(r.authOutcome).toBe('needs_clarification');expect(fx.draft).not.toHaveBeenCalled();});
+
+it('a successfully replaced preview clears stale recovery eligibility',async()=>{const memory:any={activeOperation:'tasks',pendingActionId:'old',recoverableActionId:'old'};await executeCanonicalPlan(p,plan('create_task',taskSlots),memory,false,'req');expect(memory.recoverableActionId).toBeUndefined();expect(memory.pendingActionId).toBe('draft');});

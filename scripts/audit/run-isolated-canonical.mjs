@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {execFileSync,spawnSync} from 'node:child_process';
 const root=path.resolve('artifacts/architecture-verification-20261211');
-const profile=JSON.parse(fs.readFileSync(path.join(root,'isolated-db-verified/profile.json'),'utf8'));
+const runTag=process.env.VB_ISOLATED_RUN_TAG;
+if(runTag&&!/^[a-z][a-z0-9-]{0,39}$/.test(runTag))throw Error('Invalid isolated run tag');
+const profile=JSON.parse(fs.readFileSync(path.join(root,'isolated-db-'+(runTag||'verified'),'profile.json'),'utf8'));
 for(const key of ['DATABASE_URL','APP_DATABASE_URL']){
  const url=new URL(profile[key]);
  if(url.hostname!=='127.0.0.1'||url.port!=='65433'||url.pathname!=='/vb_architecture')throw Error('Refusing a non-isolated database target');

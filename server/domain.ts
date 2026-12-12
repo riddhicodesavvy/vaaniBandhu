@@ -111,7 +111,7 @@ export async function listWages(p:Principal,existingDb?:Db){const read=async(db:
  requireCondition(Date.now()/1000-p.authTime<600,403,'RECENT_AUTH_REQUIRED','Sign in again to view wages securely.');
  return (await demoListQuery(db,p,'SELECT w.*,s.name site_name FROM vb.wages w JOIN vb.sites s ON s.id=w.site_id AND s.organization_id=w.organization_id WHERE w.organization_id=$1 AND w.site_id=$2 ORDER BY w.period DESC,w.id',[p.organizationId,p.siteId])).rows.map(row=>({...row,...wageCalculation(row)}));
 };return visibleDemoData(p,await(existingDb?read(existingDb):transaction(p,read)));}
-export async function draftAction(p:Principal,type:ActionType,input:unknown,requestId:string){
+export async function draftAction(p:Principal,type:ActionType,input:unknown,requestId:string,replacesId?:string){
  if(input&&typeof input==='object'&&'taskId' in input&&typeof input.taskId==='string'){const resolved=await getTaskAcrossSites(p,input.taskId);p=resolved.principal;}
  if(type==='send_task_message'){
   const v=actionSchemas.send_task_message.parse(input),task=await getTask(p,v.taskId);
@@ -119,15 +119,16 @@ export async function draftAction(p:Principal,type:ActionType,input:unknown,requ
   requireCondition(!v.taskRevisionId||v.taskRevisionId===task.current_revision_id,409,'VERSION_CONFLICT','Task revision changed; review a new message preview.');
   input={...v,expectedVersion:task.version,taskRevisionId:task.current_revision_id};
  }
- if(attendanceActions.includes(type))return transaction(p,async db=>{roleGate(p,type);const valid=actionSchemas[type].parse(input);const payload=actionSchemas[type].parse({...valid,summary:await attendanceSummary(p,type,valid,db)});const digest=hash(payload);const row=(await db.query('INSERT INTO vb.pending_actions(organization_id,site_id,actor_id,action_type,payload,payload_hash,target_version,facility_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',[p.organizationId,p.siteId,p.id,type,JSON.stringify(payload),digest,'expectedVersion' in payload?payload.expectedVersion:null,p.facilityId])).rows[0];await audit(db,p,'draft.created',row.id,requestId,{actionType:type});return {...row,site_name:p.name,timezone:p.timezone};});
+ if(attendanceActions.includes(type))return transaction(p,async db=>{roleGate(p,type);if(replacesId)await cancelDraftInTransaction(db,p,replacesId);const valid=actionSchemas[type].parse(input);const payload=actionSchemas[type].parse({...valid,summary:await attendanceSummary(p,type,valid,db)});const digest=hash(payload);const row=(await db.query('INSERT INTO vb.pending_actions(organization_id,site_id,actor_id,action_type,payload,payload_hash,target_version,facility_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',[p.organizationId,p.siteId,p.id,type,JSON.stringify(payload),digest,'expectedVersion' in payload?payload.expectedVersion:null,p.facilityId])).rows[0];await audit(db,p,'draft.created',row.id,requestId,{actionType:type});return {...row,site_name:p.name,timezone:p.timezone};});
  roleGate(p,type);let payload:any=actionSchemas[type].parse(input);if(attendanceActions.includes(type))payload=actionSchemas[type].parse({...payload,summary:await attendanceSummary(p,type,payload)});if(leaveWageActions.includes(type)&&type!=='apply_leave')payload=actionSchemas[type].parse({...payload,summary:await leaveWageSummary(p,type,payload)});if(P1_ACTION_TYPES.includes(type))payload=actionSchemas[type].parse({...payload,summary:await p1Summary(p,type,payload)});if('procurementId' in payload){const record=await getProcurement(p,payload.procurementId);requireCondition(record.version===payload.expectedVersion,409,'VERSION_CONFLICT','Review the current procurement version.');payload=actionSchemas[type].parse({...payload,summary:procurementSummary(record)});}if(['cancel_unavailability','open_wage_dispute','reply_wage_dispute'].includes(type))payload=actionSchemas[type].parse({...payload,summary:await workforceSummary(p,type,payload)});if('sourceRecordingIds' in payload&&payload.sourceRecordingIds?.length)await validateSourceRecordings(p,payload.sourceRecordingIds);const digest=hash(payload);
  return transaction(p,async db=>{
+  if(replacesId)await cancelDraftInTransaction(db,p,replacesId);
   if('taskId' in payload&&payload.taskId)await taskForUpdate(db,p,payload.taskId,'expectedVersion'in payload?payload.expectedVersion:undefined);
   const row=(await db.query('INSERT INTO vb.pending_actions(organization_id,site_id,actor_id,action_type,payload,payload_hash,target_version,facility_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',[p.organizationId,p.siteId,p.id,type,JSON.stringify(payload),digest,'expectedVersion'in payload?payload.expectedVersion:null,p.facilityId])).rows[0];
   await audit(db,p,'draft.created',row.id,requestId,{actionType:type});return {...row,site_name:p.name,timezone:p.timezone};
  });
 }
-export async function cancelDraft(p:Principal,id:string){return transaction(p,async db=>{
+async function cancelDraftInTransaction(db:Db,p:Principal,id:string){
  const existing=(await db.query('SELECT id,consumed_at,cancelled_at,expires_at FROM vb.pending_actions WHERE id=$1 AND actor_id=$2 FOR UPDATE',[id,p.id])).rows[0];
  requireCondition(existing,404,'DRAFT_NOT_FOUND','Active draft unavailable.');
  requireCondition(!existing.consumed_at,409,'ALREADY_COMMITTED','This action was already confirmed and saved. Use revision or correction controls to change it.');
@@ -136,7 +137,8 @@ export async function cancelDraft(p:Principal,id:string){return transaction(p,as
  const sessions=(await db.query("SELECT id,context FROM vb.conversation_sessions WHERE actor_id=$1 AND context->>'pendingActionId'=$2",[p.id,id])).rows;
  for(const s of sessions){const ctx={...s.context};delete ctx.pendingActionId;delete ctx.pendingBinding;ctx.eligibleActionIds=[];if(ctx.proposal?.actionType)delete ctx.proposal;await db.query('UPDATE vb.conversation_sessions SET context=$1,updated_at=now() WHERE id=$2',[JSON.stringify(ctx),s.id]);}
  return {cancelled:true,alreadyCancelled:already,id};
-});}
+}
+export async function cancelDraft(p:Principal,id:string){return transaction(p,db=>cancelDraftInTransaction(db,p,id));}
 async function assignableWorker(db:Db,p:Principal,v:any){
  requireCondition(p.siteId,403,'SITE_REQUIRED','A site membership is required.');
  await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[p.organizationId+':'+v.workerUserId]);

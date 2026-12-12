@@ -8,7 +8,7 @@ vi.mock('../server/attendance-wages.ts',()=>({attendanceData:async()=>({statemen
 import {financialReadTyped} from '../server/financial-queries.ts';
 import {operationalReadTyped} from '../server/voice-queries.ts';
 import type {Principal} from '../server/db.ts';
-const p={id:'supervisor',role:'contractor',locale:'en',siteId:'north',organizationId:'org',timezone:'Asia/Kolkata',displayName:'Supervisor'} as Principal;
+const p={id:'supervisor',role:'contractor',locale:'en',siteId:'north',organizationId:'org',timezone:'Asia/Kolkata',displayName:'Supervisor',authTime:Date.now()/1000} as Principal;
 beforeEach(()=>{vi.clearAllMocks();fx.transactions=0;fx.catalog.mockResolvedValue([{user_id:'a',display_name:'Mira Vale',worker_code:'A',trade:'painter',site_id:'north',site_name:'Juniper'},{user_id:'b',display_name:'Kiran Sen',worker_code:'B',trade:'mason',site_id:'north',site_name:'Juniper'},{user_id:'c',display_name:'Lena Noor',worker_code:'C',trade:'carpenter',site_id:'south',site_name:'Harbor'}]);});
 it('an unresolved financial reference never becomes a broad wage read',async()=>{const r=await financialReadTyped(p,{workerRefs:['Unknown Person'],facets:['outstanding']});expect(fx.transactions).toBe(0);expect(r.records).toEqual([]);expect(r.text).toMatch(/which|specify|name/i);});
 it('distinct explicitly selected workers are resolved individually and returned together',async()=>{const r=await financialReadTyped(p,{workerRefs:['Mira Vale','Kiran Sen'],facets:['outstanding']});expect(r.records.map((w:any)=>w.worker_user_id).sort()).toEqual(['a','b']);expect(r.text).toContain('600.00');});

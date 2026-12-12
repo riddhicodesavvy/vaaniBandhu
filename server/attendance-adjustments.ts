@@ -3,6 +3,7 @@ import { scopedRows } from './scoped-read.ts';
 import { formatDuration } from '../web/src/services/duration.ts';
 import { formatPaise } from '../web/src/services/money.ts';
 import type { Locale } from './media.ts';
+import type {CalendarPeriod} from './temporal-contract.ts';
 
 export interface AttendanceAdjustmentRecord {
   id: string;
@@ -34,6 +35,7 @@ export async function listAttendanceAdjustments(
   p: Principal,
   allSites = true,
   workerUserId?: string,
+  options: {workerUserIds?:string[];period?:CalendarPeriod} = {},
 ): Promise<AttendanceAdjustmentRecord[]> {
   return scopedRows(p, allSites, async (at) =>
     transaction(at, async (db) => {
@@ -44,7 +46,9 @@ export async function listAttendanceAdjustments(
                cp.display_name AS reviewer_name,
                att.work_date::text AS work_date,
                a.original_minutes, a.revised_minutes,
-               a.original_paise, a.final_paise, a.adjustment_paise,
+               CASE WHEN $7::boolean THEN a.original_paise ELSE NULL END AS original_paise,
+               CASE WHEN $7::boolean THEN a.final_paise ELSE NULL END AS final_paise,
+               CASE WHEN $7::boolean THEN a.adjustment_paise ELSE NULL END AS adjustment_paise,
                a.reason, a.review_status, a.created_at::text AS created_at
         FROM vb.attendance_adjustments a
         JOIN vb.sites s ON s.id = a.site_id
@@ -53,31 +57,35 @@ export async function listAttendanceAdjustments(
         LEFT JOIN vb.contractor_profiles cp ON cp.organization_id = a.organization_id AND cp.site_id = a.site_id AND cp.user_id = a.reviewer_id
         WHERE a.organization_id = $1 AND a.site_id = $2
           AND ($3::uuid IS NULL OR a.worker_user_id = $3::uuid)
+          AND ($4::uuid[] IS NULL OR a.worker_user_id=ANY($4::uuid[]))
+          AND ($5::date IS NULL OR att.work_date >= $5::date)
+          AND ($6::date IS NULL OR att.work_date <= $6::date)
         ORDER BY a.created_at DESC
         LIMIT 20
       `;
-      return (await db.query(sql, [at.organizationId, at.siteId, targetWorker])).rows;
+      return (await db.query(sql, [at.organizationId, at.siteId, targetWorker,options.workerUserIds||null,options.period?.from||null,options.period?.to||null,Date.now()/1000-at.authTime<600])).rows.map(row=>({...row,kind:'attendance_adjustment'}));
     }),
   );
 }
 
 export async function attendanceAdjustmentRead(
   p: Principal,
-  options: { allSites?: boolean; workerUserId?: string } = {},
+  options: { allSites?: boolean; workerUserId?: string;workerUserIds?:string[];period?:CalendarPeriod } = {},
 ) {
-  const rows = await listAttendanceAdjustments(p, options.allSites ?? true, options.workerUserId);
+  const rows = await listAttendanceAdjustments(p, options.allSites ?? true, options.workerUserId,options);
   if (!rows.length) {
     return { outputLocale: p.locale, text: noneMsg[p.locale], records: [] };
   }
   const summary = rows
     .slice(0, 5)
     .map((r) => {
-      const by = r.reviewer_name || 'Supervisor';
+      const labels={en:{supervisor:'Supervisor',by:'Reviewed by',reason:'Reason'},hi:{supervisor:'पर्यवेक्षक',by:'समीक्षक',reason:'कारण'},bn:{supervisor:'তত্ত্বাবধায়ক',by:'পর্যালোচক',reason:'কারণ'},ta:{supervisor:'மேற்பார்வையாளர்',by:'மதிப்பாய்வாளர்',reason:'காரணம்'}}[p.locale];
+      const by = r.reviewer_name || labels.supervisor;
       const orig = formatDuration(r.original_minutes, p.locale);
       const rev = formatDuration(r.revised_minutes, p.locale);
       const amt = r.final_paise != null ? ` (${formatPaise(r.final_paise, p.locale)})` : '';
-      return `${r.work_date || r.created_at.slice(0, 10)} · ${r.site_name}: ${orig} → ${rev}${amt} by ${by}. Reason: ${r.reason}`;
+      return `${r.work_date || r.created_at.slice(0, 10)} · ${r.site_name}: ${orig} → ${rev}${amt}. ${labels.by}: ${by}. ${labels.reason}: ${r.reason}`;
     })
     .join('; ');
-  return { outputLocale: (p.role === 'worker' && p.locale === 'en' ? 'en' : undefined) as Locale | undefined, text: summary, records: rows };
+  return { outputLocale: p.locale as Locale, text: summary, records: rows };
 }

@@ -20,7 +20,7 @@ export interface TurnTrace {
   dbSummary?: Record<string, number>;
   responseType?: string;
   cardTypes?: string[];
-  providerUsage?: { provider: string; reservedUnits: number };
+  providerUsage?: { provider: string; reservedUnits: number; httpStatus?:number; promptTokens?:number; completionTokens?:number; totalTokens?:number };
   failureCode?: string;
 }
 

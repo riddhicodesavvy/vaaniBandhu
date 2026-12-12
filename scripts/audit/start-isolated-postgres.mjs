@@ -5,11 +5,13 @@ import {execFileSync} from 'node:child_process';
 import pg from 'pg';
 
 // This bootstrap never reads DATABASE_URL or writes the application's .env.
-const root=path.resolve('artifacts/architecture-verification-20261211/isolated-db-verified');
+const runTag=process.env.VB_ISOLATED_RUN_TAG;
+if(runTag&&!/^[a-z][a-z0-9-]{0,39}$/.test(runTag))throw Error('Invalid isolated run tag');
+const root=path.resolve('artifacts/architecture-verification-20261211/isolated-db-'+(runTag||'verified'));
 fs.mkdirSync(root,{recursive:true});
 const profileFile=path.join(root,'profile.json');
 if(fs.existsSync(profileFile))throw Error('Isolated profile already exists; inspect/reuse it rather than replacing state.');
-const name='vb-architecture-isolated-verified-20261211',port=65433,image='vaanibandhu-keploy-postgres:local';
+const name='vb-architecture-isolated-'+(runTag||'verified-20261211'),port=65433,image='vaanibandhu-keploy-postgres:local';
 const docker=args=>execFileSync('docker',['--context','desktop-linux',...args],{encoding:'utf8',windowsHide:true,stdio:['ignore','pipe','pipe']}).trim();
 const openssl='C:/Program Files/Git/usr/bin/openssl.exe';
 const key=path.join(root,'server.key'),cert=path.join(root,'server.crt');

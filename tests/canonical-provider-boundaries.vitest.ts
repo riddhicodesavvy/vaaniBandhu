@@ -2,6 +2,7 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 const fx=vi.hoisted(()=>({reserve:vi.fn()}));
 vi.mock('../server/interpretation-budget.ts',()=>({reserveInterpretation:fx.reserve}));
 import {groqCanonicalInterpreter} from '../server/canonical-orchestrator.ts';
+import {traced} from '../server/request-timing.ts';
 const context={role:'contractor',locale:'en',timezone:'Asia/Kolkata',suspendedOperations:[],sites:[]} as const;
 const plan={primaryIntent:'task_query',mode:'read'};
 const tool=(name='emit_canonical_plan')=>({function:{name,arguments:JSON.stringify(plan)}});
@@ -32,4 +33,10 @@ it('valid typed tool response is accepted with one reserved request',async()=>{
 it('provider-side schema rejection is reported as invalid interpretation',async()=>{
  vi.stubGlobal('fetch',vi.fn(async()=>({ok:false,status:400,json:async()=>({error:{code:'tool_use_failed'}})})));
  await expect(groqCanonicalInterpreter('Read my tasks',context as any)).rejects.toMatchObject({code:'INVALID_SEMANTIC_RESPONSE',status:422});
+});
+it('trace distinguishes reserved capacity from provider-reported token usage',async()=>{
+ vi.stubEnv('VB_TRACE_REQUESTS','true');
+ const log=vi.spyOn(console,'log').mockImplementation(()=>{});
+ vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,status:200,json:async()=>({usage:{prompt_tokens:720,completion_tokens:84,total_tokens:804},choices:[{message:{tool_calls:[tool()]}}]})})));
+ try{await traced('fixture-usage',()=>groqCanonicalInterpreter('Read my tasks',context as any));const trace=JSON.parse(log.mock.calls.at(-1)![0]);expect(trace.providerUsage).toMatchObject({provider:'groq',reservedUnits:600,promptTokens:720,completionTokens:84,totalTokens:804,httpStatus:200});expect(JSON.stringify(trace)).not.toContain('Read my tasks');}finally{log.mockRestore();vi.unstubAllEnvs();}
 });

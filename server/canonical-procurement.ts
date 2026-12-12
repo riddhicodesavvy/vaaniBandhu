@@ -4,7 +4,9 @@ import {applyCorrections} from './correction-reducer.ts';
 import {authorizedSites,principalAtSite} from './sites.ts';
 import {requirementsSchema} from './sponsors/providers.ts';
 import {missingProcurement} from './procurement-state.ts';
-import {executeSupplierResearch} from './procurement.ts';
+import {executeSupplierResearch,getResearch,createProcurementDraft,reviewProcurement} from './procurement.ts';
+import {prepareCanonicalAction} from './canonical-actions.ts';
+import {validateCanonicalPlan} from './canonical-plan.ts';
 import {hash} from './idempotency.ts';
 import {requireCondition} from './errors.ts';
 import {enterOperation} from './conversation-context.ts';
@@ -15,6 +17,24 @@ export async function canonicalProcurement(p:Principal,plan:CanonicalOperationPl
  enterOperation(memory,{mode:plan.conversationRef==='resume'?'resume':'operation',operation:'procurement'});
  const continued=plan.conversationRef!=='new';
  const previous=continued?memory.supplier:undefined;
+ if(plan.primaryIntent==='procurement_select'){
+  const binding=previous?.researchBinding;
+  requireCondition(previous?.researchId&&binding?.siteId===previous.siteId&&binding?.requirementsHash===hash(previous.requirements)&&!plan.corrections.length,409,'RESEARCH_CHANGED','Review the current supplier requirements and comparison before selecting.');
+  p=await principalAtSite(p,binding.siteId);
+  const comparison=await getResearch(p,previous.researchId);
+  requireCondition(hash(comparison.requirements)===binding.requirementsHash,409,'RESEARCH_CHANGED','The comparison no longer matches the reviewed requirements.');
+  const choice=plan.entities.supplierChoice;
+  const selected=!choice?[]:'index' in choice?[comparison.suppliers[choice.index-1]].filter(Boolean):'id' in choice?comparison.suppliers.filter(s=>s.id===choice.id):comparison.suppliers.filter(s=>s.name.toLocaleLowerCase()===choice.name.toLocaleLowerCase());
+  requireCondition(selected.length===1,409,'SUPPLIER_CHOICE_REQUIRED','Choose exactly one supplier from the current comparison.');
+  const supplier=selected[0],r=comparison.requirements;
+  requireCondition(r.quantity&&r.unit,409,'QUANTITY_REQUIRED','Review quantity and unit before preparing procurement.');
+  const created=await createProcurementDraft(p,{researchId:comparison.id,supplierId:supplier.id,quantity:r.quantity,unit:r.unit},'canonical-selection:'+comparison.id+':'+supplier.id,requestId);
+  let record=created.body.record;
+  if(record.state==='draft')record=(await reviewProcurement(p,record.id,record.version,'canonical-review:'+record.id,requestId)).body.record;
+  requireCondition(record.state==='under_review',409,'PROCUREMENT_CHANGED','This procurement decision has already changed. Review its current record.');
+  const result=await prepareCanonicalAction(p,validateCanonicalPlan({primaryIntent:'domain_action',mode:'write',conversationRef:'continue',action:{type:'approve_procurement',payload:{procurementId:record.id,expectedVersion:record.version,uncertaintiesAcknowledged:true}}}),memory,requestId);
+  return {...result,records:[record,...result.records]};
+ }
  if(plan.primaryIntent==='procurement_research'){
   const parsed=requirementsSchema.safeParse(previous?.requirements);
   const ready=parsed.success&&!missingProcurement(parsed.data).length;
@@ -41,5 +61,6 @@ export async function canonicalProcurement(p:Principal,plan:CanonicalOperationPl
  memory.supplier={...(changed?{}:previous),siteId:p.siteId,requirements,phase:ready?'READY_TO_SEARCH':'AWAITING_CLARIFICATION',awaitingResearch:ready,operationVersion:(previous?.operationVersion||0)+(changed?1:0),...(ready?{researchBinding:{siteId:p.siteId,requirementsHash:hash(requirements)}}:{})};
  memory.activeOperation='procurement';
  const text=ready?({en:'Review these delivery requirements. Should I search for suppliers?',hi:'डिलीवरी की इन शर्तों की समीक्षा करें। क्या मैं आपूर्तिकर्ता खोजूँ?',bn:'এই ডেলিভারির শর্তগুলি দেখুন। সরবরাহকারী খুঁজব কি?',ta:'இந்த விநியோகத் தேவைகளை மதிப்பாய்வு செய்யுங்கள். வழங்குநர்களைத் தேடவா?'}[p.locale]):({en:'Please provide the missing or invalid material, quantity, unit, destination and delivery date.',hi:'सामग्री, मात्रा, इकाई, गंतव्य और डिलीवरी की तारीख की अधूरी या गलत जानकारी स्पष्ट करें।',bn:'সামগ্রী, পরিমাণ, একক, গন্তব্য ও ডেলিভারির তারিখের অসম্পূর্ণ বা ভুল তথ্য স্পষ্ট করুন।',ta:'பொருள், அளவு, அலகு, இலக்கு மற்றும் விநியோகத் தேதியில் விடுபட்ட அல்லது தவறான தகவலைத் தெளிவாக்குங்கள்.'}[p.locale]);
- return {replyText:text,outputLocale:p.locale,records:[{requirements,missing}],authOutcome:ready?'allow':'needs_clarification',domainOperation:'procurement_request'};
+ const summary=[site?.name,[requirements.quantity,requirements.unit,requirements.material].filter(value=>value!==undefined&&value!==null&&value!=='').join(' '),requirements.location,requirements.requiredDate||requirements.requiredAt,requirements.deliveryWindow].filter(Boolean).join(' · ');
+ return {replyText:text+(summary?' '+summary:''),outputLocale:p.locale,records:[{requirements,missing}],authOutcome:ready?'allow':'needs_clarification',domainOperation:'procurement_request'};
 }

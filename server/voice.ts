@@ -138,18 +138,22 @@ async function voiceTurnImpl(p: Principal, input: z.infer<typeof turnInput>, req
     const suspended = Object.keys(memory.operationContexts || {});
     if (!explicitCancel(input.text) && !explicitYes(input.text) && !/^recover(?: procurement)? draft[.!।\s]*$/iu.test(input.text.trim())) {
       if (input.sourceRecordingId) { await validateSourceRecordings(origin, [input.sourceRecordingId]); memory.sourceRecordingIds = [...new Set([...(memory.sourceRecordingIds || []), input.sourceRecordingId])].slice(-8); }
+      memory.messages=[...memory.messages,{role:'user' as const,content:input.text}].slice(-8);
+      if(memory.pendingActionId){(memory as any).recoverableActionId=memory.pendingActionId;memory.pendingBinding=undefined;memory.eligibleActionIds=[];}
       requireCondition(await persistConversation(origin,row.id,requestId,'user',input.spokenLocale||input.locale,input.text,memory),409,'CONVERSATION_CHANGED','A newer turn changed this conversation.');
       const interpret = options?.interpreter || groqCanonicalInterpreter;
-      const plan = await timed('interpretation', () => interpret(input.text, { role: p.role, locale: input.locale, timezone: p.timezone || 'Asia/Kolkata', activeOperation: memory.activeOperation, suspendedOperations: suspended, currentDateTime:new Date().toISOString(), identity:{displayName:p.displayName}, conversation:{messages:memory.messages,proposal:memory.proposal,focus:input.focus||memory.focus,supplier:memory.supplier}, sites: sites.map(s => ({ id: s.id, name: s.name, address: s.address ?? undefined })) }));
+      const plan = await timed('interpretation', () => interpret(input.text, { role: p.role, locale: input.locale, timezone: p.timezone || 'Asia/Kolkata', activeOperation: memory.activeOperation, suspendedOperations: suspended, currentDateTime:new Date().toISOString(), identity:{displayName:p.displayName}, conversation:{messages:memory.messages.slice(0,-1),proposal:memory.proposal,focus:input.focus||memory.focus,supplier:memory.supplier}, sites: sites.map(s => ({ id: s.id, name: s.name, address: s.address ?? undefined })) }));
       if(input.focus)memory.focus=input.focus;
+      (memory as any).focusBoundToCurrentTurn=!!input.focus;
       (memory as any).incomingSourceRecordingIds=input.sourceRecordingId?[input.sourceRecordingId]:[];
       (memory as any).sourceChannel=channel==='telegram'?'telegram':'pwa';
+      (memory as any).currentUtterance=input.text;
       const exec = await executeCanonicalPlan(origin, plan, memory, input.allSites === true, requestId);
       const rendered = exec.outputLocale === input.locale ? exec.replyText : await translate(exec.replyText, input.locale);
       const unavailable=input.locale!=='en'&&exec.outputLocale!==input.locale&&!nativeScript[input.locale].test(rendered);
       const replyText=unavailable?translationNotice[input.locale]:rendered;
       annotateTurnTrace({ routingPath: 'canonical_orchestrator', semanticIntent: plan.primaryIntent, subIntents: plan.subIntents.map(s => s.intent), extractedSlotKeys: Object.entries(plan.entities).filter(([, v]) => v != null && (!Array.isArray(v) || v.length > 0)).map(([k]) => k), activeOperation: memory.activeOperation, suspendedOperations: Object.keys(memory.operationContexts || {}), domainOperation: exec.domainOperation, authOutcome: exec.authOutcome });
-      memory.messages = [...memory.messages, { role: 'user' as const, content: input.text }, { role: 'assistant' as const, content: replyText }].slice(-8);
+      memory.messages = [...memory.messages, { role: 'assistant' as const, content: replyText }].slice(-8);
       const saved = await persistConversation(origin,row.id,requestId,'assistant',input.locale,replyText,memory);
       if (!saved && exec.pendingAction) await domain.cancelDraft(origin,exec.pendingAction.id);
       requireCondition(saved,409,'CONVERSATION_CHANGED','A newer turn changed this conversation.');

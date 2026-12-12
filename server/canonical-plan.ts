@@ -19,6 +19,7 @@ export const canonicalIntentEnum = z.enum([
   'leave_status',
   'procurement_request',
   'procurement_research',
+  'procurement_select',
   'safety_incident',
   'hospital_handover',
   'workforce_query',
@@ -30,7 +31,7 @@ export const canonicalIntentEnum = z.enum([
 
 export type CanonicalIntent = z.infer<typeof canonicalIntentEnum>;
 export const canonicalReadIntents=new Set<CanonicalIntent>(['financial_query','attendance_query','attendance_adjustment_query','task_query','leave_status','workforce_query','availability_query']);
-export const canonicalWriteIntents=new Set<CanonicalIntent>(['task_create','task_revise','task_cancel','task_message','leave_apply','procurement_request','procurement_research','safety_incident','hospital_handover','domain_action']);
+export const canonicalWriteIntents=new Set<CanonicalIntent>(['task_create','task_revise','task_cancel','task_message','leave_apply','procurement_request','procurement_research','procurement_select','safety_incident','hospital_handover','domain_action']);
 const calendarDate=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value=>{const date=new Date(value+'T12:00:00Z');return Number.isFinite(+date)&&date.toISOString().slice(0,10)===value;},'Use an actual ISO calendar date');
 
 export const temporalSpecSchema = z.object({
@@ -39,7 +40,10 @@ export const temporalSpecSchema = z.object({
   to: calendarDate.nullable().optional(),
   rawExpression: z.string().max(160).nullable().optional(),
   includeOverdueWhenTodayEmpty: z.boolean().default(false),
+  startsAt:z.iso.datetime({offset:true}).nullable().optional(),
+  endsAt:z.iso.datetime({offset:true}).nullable().optional(),
 }).strict().superRefine((value,ctx)=>{
+ if(value.startsAt&&value.endsAt&&Date.parse(value.endsAt)<=Date.parse(value.startsAt))ctx.addIssue({code:'custom',path:['endsAt'],message:'End must be after start'});
  if(value.from&&value.to&&value.to<value.from)ctx.addIssue({code:'custom',path:['to'],message:'End date precedes start date'});
  if(value.kind==='range'&&(!value.from||!value.to))ctx.addIssue({code:'custom',message:'A range requires both calendar dates'});
 });
@@ -61,6 +65,11 @@ export const entityRefsSchema = z.object({
   leaveDays: z.number().int().min(1).max(366).nullable().optional(),
   leaveDurationKind: z.enum(['full_day', 'partial_day']).nullable().optional(),
   paymentAmountPaise: z.number().int().nonnegative().nullable().optional(),
+  supplierChoice:z.union([
+    z.object({index:z.number().int().min(1).max(100)}).strict(),
+    z.object({id:z.string().min(1).max(300)}).strict(),
+    z.object({name:z.string().trim().min(1).max(160)}).strict(),
+  ]).optional(),
 }).strict();
 
 const correctionValues={material:z.string().min(1).max(80),quantity:z.number().positive().finite(),unit:z.string().min(1).max(40),location:z.string().min(1).max(200),deliveryWindow:z.enum(['morning','afternoon','evening','']),requiredDate:calendarDate,specification:z.string().max(1000),notes:z.string().max(2000),startsAt:z.iso.datetime({offset:true}),endsAt:z.iso.datetime({offset:true}),reason:z.string().min(1).max(1000),scope:z.enum(['site','organization']),durationKind:z.enum(['full_day','partial_day'])};
@@ -74,6 +83,13 @@ export const correctionPatchSchema = z.object({
  if(value.mode==='replace'&&!correctionValues[value.field].safeParse(value.newValue).success)ctx.addIssue({code:'custom',path:['newValue'],message:'Correction value does not match its field'});
 });
 
+export const queryFiltersSchema=z.object({
+ unfinishedOnly:z.boolean().optional(),
+ taskStates:z.array(z.enum(['assigned','acknowledged','in_progress','paused','blocked','submitted','completed','cancelled'])).max(8).optional(),
+ attendanceStates:z.array(z.enum(['working','on_break','submitted_for_verification','verified','rejected','needs_correction'])).max(6).optional(),
+ attendanceMode:z.enum(['current','history','verification_queue']).optional(),
+ leaveStates:z.array(z.enum(['pending','approved','rejected','clarification_requested','cancelled'])).max(5).optional(),
+}).strict();
 export const subIntentSchema = z.object({
   intent: canonicalIntentEnum,
   scope: z.enum(['current', 'all_authorized']).default('current'),
@@ -81,6 +97,7 @@ export const subIntentSchema = z.object({
   facets: z.array(z.enum(['earned', 'paid', 'outstanding', 'rates', 'proposed'])).max(5).default([]),
   excludedFacets: z.array(z.enum(['earned', 'paid', 'outstanding', 'rates', 'proposed'])).max(5).default([]),
   positiveBalanceOnly: z.boolean().default(false),
+  filters:queryFiltersSchema.default({}),
   entities: entityRefsSchema.default({
     workerRefs: [],
     thirdPartyScope: 'self',
@@ -97,6 +114,7 @@ export const canonicalOperationPlanSchema = z.object({
   facets: z.array(z.enum(['earned', 'paid', 'outstanding', 'rates', 'proposed'])).max(5).default([]),
   excludedFacets: z.array(z.enum(['earned', 'paid', 'outstanding', 'rates', 'proposed'])).max(5).default([]),
   positiveBalanceOnly: z.boolean().default(false),
+  filters:queryFiltersSchema.default({}),
   negatedActions: z.array(z.string().max(80)).max(5).default([]),
   temporal: temporalSpecSchema.default({ kind: 'all', includeOverdueWhenTodayEmpty: false }),
   entities: entityRefsSchema.default({
