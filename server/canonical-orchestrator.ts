@@ -85,7 +85,8 @@ export async function groqCanonicalInterpreter(
     const failure=await response.json().catch(()=>null) as any;
     if(response.status===400&&failure?.error?.code==='tool_use_failed')throw new AppError(422,'INVALID_SEMANTIC_RESPONSE','The provider could not produce a valid interpretation. Nothing was changed; please clarify or use the manual controls.');
     if(response.status===401||response.status===403)throw new AppError(503,'ASSISTANT_AUTH_ERROR','The interpretation provider rejected its credentials. Use the manual controls.');
-    throw new AppError(response.status === 429 ? 429 : 503, response.status === 429 ? 'ASSISTANT_RATE_LIMITED' : 'ASSISTANT_UNAVAILABLE', 'The voice assistant is temporarily unavailable. Your draft is preserved.', true);
+    if(response.status===429)throw new AppError(429,'ASSISTANT_RATE_LIMITED','The interpretation provider is rate-limited. Wait briefly and retry, or use the manual controls. Your draft is preserved.',true);
+    throw new AppError(503, 'ASSISTANT_UNAVAILABLE', 'The voice assistant is temporarily unavailable. Your draft is preserved.', true);
   }
   try {
     const body = (await response.json()) as any;

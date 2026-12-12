@@ -34,6 +34,10 @@ it('provider-side schema rejection is reported as invalid interpretation',async(
  vi.stubGlobal('fetch',vi.fn(async()=>({ok:false,status:400,json:async()=>({error:{code:'tool_use_failed'}})})));
  await expect(groqCanonicalInterpreter('Read my tasks',context as any)).rejects.toMatchObject({code:'INVALID_SEMANTIC_RESPONSE',status:422});
 });
+it('provider throttling gives actionable rate-limit guidance while preserving the draft',async()=>{
+ vi.stubGlobal('fetch',vi.fn(async()=>({ok:false,status:429,json:async()=>({error:{code:'rate_limit_exceeded'}})})));
+ await expect(groqCanonicalInterpreter('Read the authorized records',context as any)).rejects.toMatchObject({status:429,code:'ASSISTANT_RATE_LIMITED',message:expect.stringMatching(/rate-limited.*retry.*manual.*draft.*preserved/i)});
+});
 it('trace distinguishes reserved capacity from provider-reported token usage',async()=>{
  vi.stubEnv('VB_TRACE_REQUESTS','true');
  const log=vi.spyOn(console,'log').mockImplementation(()=>{});
