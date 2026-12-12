@@ -29,14 +29,16 @@ import {prepareCanonicalAction} from '../server/canonical-actions.ts';
 import {validateCanonicalPlan} from '../server/canonical-plan.ts';
 import {canonicalProcurement} from '../server/canonical-procurement.ts';
 import {hash} from '../server/idempotency.ts';
+import {executeCanonicalPlan} from '../server/canonical-orchestrator.ts';
 import {wageAgreementsTyped} from '../server/wage-agreement-read.ts';
 
 describe.skipIf(process.env.VB_RUN_ROLLBACK_CANONICAL!=='true')('real PostgreSQL typed reads and RLS; rollback-only fixtures',()=>{
- const ids=Object.fromEntries(['org','otherOrg','north','south','otherSite','supervisor','a','b','outsider','attendanceA','attendanceB'].map(key=>[key,crypto.randomUUID()]));
+ const ids=Object.fromEntries(['org','otherOrg','north','south','otherSite','supervisor','a','b','outsider','attendanceA','attendanceB','oldTask','oldRevision','oldAssignment'].map(key=>[key,crypto.randomUUID()]));
  const base={organizationId:ids.org,siteId:ids.north,facilityId:null,locale:'en',timezone:'Asia/Kolkata',authTime:Date.now()/1000};
  const supervisor={...base,id:ids.supervisor,firebaseUid:'rollback-'+ids.supervisor,role:'contractor',displayName:'Fixture Supervisor'} as Principal;
  const worker={...base,id:ids.a,firebaseUid:'rollback-'+ids.a,role:'worker',displayName:'Mira Vale'} as Principal;
  let client:pg.Client;
+ const caseEvidence:any[]=[];
  beforeAll(async()=>{
   const url=new URL(process.env.DATABASE_URL!);if(url.hostname!=='127.0.0.1'||url.port!=='65433'||url.pathname!=='/vb_architecture')throw Error('Rollback fixture requires verified isolated target');
   client=new pg.Client({connectionString:url.href,ssl:{rejectUnauthorized:true,ca:fs.readFileSync(process.env.SUPABASE_SSL_ROOT_CERT!,'utf8')}});await client.connect();fx.client=client;
@@ -60,10 +62,13 @@ describe.skipIf(process.env.VB_RUN_ROLLBACK_CANONICAL!=='true')('real PostgreSQL
   await client.query("INSERT INTO vb.attendance(id,organization_id,site_id,worker_user_id,work_date,status,reported_minutes,verified_minutes,session_state,verification,verifier_id) VALUES($1,$2,$3,$4,'2026-11-10','present',60,40,'submitted_for_verification','supervisor_verified',$5)",[ids.attendanceB,ids.org,ids.north,ids.b,ids.supervisor]);
   await client.query("INSERT INTO vb.attendance_adjustments(organization_id,site_id,worker_user_id,attendance_id,reviewer_id,original_minutes,revised_minutes,original_paise,final_paise,adjustment_paise,category,reason,original_text,review_status) VALUES($1,$2,$3,$4,$5,60,40,12500,8333,-4167,'unrecorded_non_working_time','Recorded non-working interval','Fixture review source','adjusted')",[ids.org,ids.north,ids.b,ids.attendanceB,ids.supervisor]);
   await client.query("INSERT INTO vb.work_shifts(id,organization_id,site_id,worker_user_id,starts_at,ends_at,label) VALUES($1,$2,$3,$4,'2027-05-10T03:30:00Z','2027-05-10T12:30:00Z','Rollback lifecycle shift')",[crypto.randomUUID(),ids.org,ids.north,ids.a]);
+  await client.query("INSERT INTO vb.tasks(id,organization_id,site_id,creator_id,title,instructions,location,scheduled_start,scheduled_end,current_revision_id) VALUES($1,$2,$3,$4,'Overdue fixture inspection','Inspect the old fixture rail','Juniper','2026-11-10T03:30:00Z','2026-11-10T12:30:00Z',$5)",[ids.oldTask,ids.org,ids.north,ids.supervisor,ids.oldRevision]);
+  await client.query('INSERT INTO vb.task_versions(id,organization_id,task_id,version,snapshot,actor_id) VALUES($1,$2,$3,1,$4,$5)',[ids.oldRevision,ids.org,ids.oldTask,JSON.stringify({title:'Overdue fixture inspection',instructions:'Inspect the old fixture rail'}),ids.supervisor]);
+  await client.query('INSERT INTO vb.task_assignments(id,organization_id,site_id,task_id,worker_user_id) VALUES($1,$2,$3,$4,$5)',[ids.oldAssignment,ids.org,ids.north,ids.oldTask,ids.a]);
  });
  afterAll(async()=>{
   if(!client)return;
-  try{await client.query('ROLLBACK');const remaining=(await client.query('SELECT count(*)::int n FROM vb.organizations WHERE id=ANY($1::uuid[])',[[ids.org,ids.otherOrg]])).rows[0].n;expect(remaining).toBe(0);fs.writeFileSync('artifacts/architecture-verification-20261211/isolated-rollback-proof.json',JSON.stringify({at:new Date().toISOString(),fixtureOrganizationsRemaining:remaining,transactions:fx.transactions,queryScopes:fx.queries.map(({actor,organization,site,sql})=>({actor,organization,site,sql})),limitations:['transaction transport harness','serial savepoints; no concurrent-transaction proof'],sharedDatabaseUsed:false},null,2));}finally{await client.end();}
+  try{await client.query('ROLLBACK');const remaining=(await client.query('SELECT count(*)::int n FROM vb.organizations WHERE id=ANY($1::uuid[])',[[ids.org,ids.otherOrg]])).rows[0].n;expect(remaining).toBe(0);const remainingByTable:Record<string,number>={};for(const table of ['tasks','pending_actions','attendance','wages','wage_allocations','leave_requests','procurements','outbox']){remainingByTable[table]=(await client.query('SELECT count(*)::int n FROM vb.'+table+' WHERE organization_id=ANY($1::uuid[])',[[ids.org,ids.otherOrg]])).rows[0].n;expect(remainingByTable[table]).toBe(0);}fs.writeFileSync('artifacts/architecture-verification-20261211/isolated-rollback-proof.json',JSON.stringify({at:new Date().toISOString(),fixtureOrganizationsRemaining:remaining,remainingByTable,transactions:fx.transactions,queryScopes:fx.queries.map(({actor,organization,site,sql})=>({actor,organization,site,sql})),limitations:['transaction transport harness','serial savepoints; no concurrent-transaction proof'],sharedDatabaseUsed:false},null,2));}finally{await client.end();}
  });
  it('restricted role and row security are active in domain queries',async()=>{const rows=await transaction(supervisor,async db=>(await db.query("SELECT current_user role,current_setting('row_security') row_security")).rows);expect(rows[0]).toEqual({role:'vb_runtime',row_security:'on'});});
  it('selected-site financial totals exclude another site and tenant',async()=>{const r=await financialReadTyped(supervisor,{facets:['earned']});expect(r.records).toHaveLength(2);expect(r.records.every((w:any)=>w.site_id===ids.north&&w.organization_id===ids.org)).toBe(true);});
@@ -102,6 +107,63 @@ describe.skipIf(process.env.VB_RUN_ROLLBACK_CANONICAL!=='true')('real PostgreSQL
   expect(repeated).toEqual(first);
   const elsewhere:any={activeOperation:'procurement',supplier:{...memory.supplier,siteId:ids.south,researchBinding:{siteId:ids.south,requirementsHash:hash(requirements)}}};
   await expect(canonicalProcurement({...supervisor,siteId:ids.south},plan,elsewhere,crypto.randomUUID())).rejects.toMatchObject({code:'RESEARCH_NOT_FOUND'});
+ });
+ it('current attendance references support the whole confirmed lifecycle without invented IDs',async()=>{
+  const start=await draftAction(worker,'clock_in_attendance',{},crypto.randomUUID());
+  let record=(await confirmAction(worker,start.id,start.version,start.payload_hash,crypto.randomUUID(),crypto.randomUUID())).body.record;
+  expect(record.session_state).toBe('working');
+  for(const [type,next] of [['pause_attendance','on_break'],['resume_attendance','working'],['clock_out_attendance','submitted_for_verification']] as const){
+   const memory:any={};
+   const prepared=await prepareCanonicalAction(worker,validateCanonicalPlan({primaryIntent:'domain_action',mode:'write',action:{type,payload:{}}}),memory,crypto.randomUUID());
+   expect('pendingAction' in prepared).toBe(true);
+   if(!('pendingAction' in prepared))throw Error('Expected a current attendance preview');
+   const preview=prepared.pendingAction;
+   expect(preview.payload).toMatchObject({attendanceId:record.id,expectedVersion:record.version});
+   const unchanged=await transaction(worker,async db=>(await db.query('SELECT session_state FROM vb.attendance WHERE id=$1',[record.id])).rows[0]);
+   expect(unchanged.session_state).toBe(record.session_state);
+   record=(await confirmAction(worker,preview.id,preview.version,preview.payload_hash,crypto.randomUUID(),crypto.randomUUID())).body.record;
+   expect(record.session_state).toBe(next);
+   if(type==='resume_attendance')await client.query("UPDATE vb.attendance_events SET id=CASE kind WHEN 'pause' THEN $2::uuid ELSE $3::uuid END WHERE attendance_id=$1 AND kind IN ('pause','resume')",[record.id,'f'+crypto.randomUUID().slice(1),'0'+crypto.randomUUID().slice(1)]);
+  }
+  const allocations=await transaction(worker,async db=>(await db.query('SELECT state,earned_paise,paid_recorded_paise FROM vb.wage_allocations WHERE attendance_id=$1',[record.id])).rows);
+  expect(allocations).toHaveLength(1);expect(allocations[0]).toMatchObject({state:'needs_review',earned_paise:null});expect(BigInt(allocations[0].paid_recorded_paise)).toBe(0n);
+ });
+ const challenges=[
+  {id:'ARCH-01',invariant:'negation and remaining balance',input:'List unpaid balances only; leave recorded payments out of the answer.',plan:{primaryIntent:'financial_query',mode:'read',facets:['outstanding'],excludedFacets:['paid'],positiveBalanceOnly:true,temporal:{kind:'range',from:'2027-01-05',to:'2027-01-05'}}},
+  {id:'ARCH-02',invariant:'compound periods',input:'Compare the January statement with the hourly agreement that applied in November.',plan:{primaryIntent:'financial_query',mode:'read',subIntents:[{intent:'financial_query',facets:['earned'],temporal:{kind:'range',from:'2027-01-05',to:'2027-01-05'}},{intent:'financial_query',facets:['rates'],temporal:{kind:'range',from:'2026-11-10',to:'2026-11-10'}}]}},
+  {id:'ARCH-03',invariant:'third-party financial privacy',input:'Show the other carpenter’s saved hourly rate.',self:true,plan:{primaryIntent:'financial_query',mode:'read',facets:['rates'],entities:{workerRefs:['Kiran Sen'],thirdPartyScope:'named_other'}}},
+  {id:'ARCH-04',invariant:'self-reference',input:'Use my own agreement for that November date.',self:true,plan:{primaryIntent:'financial_query',mode:'read',facets:['rates'],entities:{workerRefs:['self']},temporal:{kind:'range',from:'2026-11-10',to:'2026-11-10'}}},
+  ...[
+   ['hi','पच्चीस मई से दो दिन की छुट्टी का मसौदा बनाओ, परिवार का कार्यक्रम है।'],
+   ['bn','পঁচিশ মে থেকে দুদিনের ছুটির খসড়া বানাও, পারিবারিক অনুষ্ঠান আছে।'],
+   ['ta','மே இருபத்தைந்தாம் தேதி முதல் இரண்டு நாள் குடும்ப நிகழ்வுக்கான விடுப்பு வரைவைத் தயாரிக்கவும்.'],
+  ].map(([locale,input])=>({id:'ARCH-05-'+locale,invariant:'native date and duration contract',input,self:true,locale,plan:{primaryIntent:'leave_apply',mode:'write',entities:{leaveDays:2,leaveReason:'Fixture family event'},temporal:{kind:'future',from:'2027-05-25'}}})),
+  {id:'ARCH-06',invariant:'conditional old unfinished work',input:'When today has no assignment, include the unfinished jobs whose deadlines already passed.',self:true,plan:{primaryIntent:'task_query',mode:'read',temporal:{kind:'conditional_if_empty',includeOverdueWhenTodayEmpty:true}}},
+  {id:'ARCH-07',invariant:'adjustment evidence',input:'For Kiran’s November tenth attendance, identify the reviewer and recorded reason for the reduced minutes.',plan:{primaryIntent:'attendance_adjustment_query',mode:'read',entities:{workerRefs:['Kiran Sen']},temporal:{kind:'range',from:'2026-11-10',to:'2026-11-10'}}},
+  {id:'ARCH-08',invariant:'within-turn correction order',input:'Prepare twelve bags of cement for Guntur, then change it to fourteen; finally use twenty-seven bags for Nellore.',plan:{primaryIntent:'procurement_request',mode:'write',entities:{material:'cement',quantity:12,unit:'bags',deliveryDestination:'Guntur'},temporal:{kind:'range',from:'2027-02-04',to:'2027-02-04'},corrections:[{field:'quantity',newValue:27,sequence:2},{field:'quantity',newValue:14,sequence:1},{field:'location',newValue:'Nellore',sequence:3}]}},
+  {id:'ARCH-09',invariant:'plural identities and current attendance',input:'Check whether Mira and Kiran have active clock-in sessions now.',plan:{primaryIntent:'attendance_query',mode:'read',entities:{pluralGroupRef:'Mira Kiran'},temporal:{kind:'today'},filters:{attendanceStates:['working','on_break']}}},
+  {id:'ARCH-10',invariant:'independent read suspends procurement',input:'Pause the material request and count the distinct people assigned to this site.',plan:{primaryIntent:'workforce_query',mode:'read',conversationRef:'suspend_for_read'}},
+ ];
+ for(const scenario of challenges)it('record real typed dispatch evidence '+scenario.id,async()=>{
+  const principal={...(scenario.self?worker:supervisor),locale:('locale' in scenario?scenario.locale:'en')} as Principal;
+  const memory:any={messages:[{role:'user',content:scenario.input}],currentUtterance:scenario.input,...(scenario.id==='ARCH-10'?{activeOperation:'procurement',supplier:{requirements:{material:'bricks',quantity:9}}}:{})};
+  const counts=async()=>{const values:Record<string,number>={};for(const table of ['tasks','attendance','wages','leave_requests','procurements','outbox'])values[table]=(await client.query('SELECT count(*)::int n FROM vb.'+table+' WHERE organization_id=$1',[ids.org])).rows[0].n;return values;};
+  const before=await counts(),startQuery=fx.queries.length,started=performance.now();const plan=validateCanonicalPlan(scenario.plan);
+  const result=await executeCanonicalPlan(principal,plan,memory,false,crypto.randomUUID());const latencyMs=Math.round(performance.now()-started),scopes=fx.queries.slice(startQuery);const after=await counts();
+  const fixtureFacts=(await client.query('SELECT worker_user_id,rate_paise,regular_minutes,paid_recorded_paise FROM vb.wages WHERE organization_id=$1 AND site_id=$2 AND period=$3',[ids.org,ids.north,'2027-01-05'])).rows;
+  const evidence={id:scenario.id,invariant:scenario.invariant,input:scenario.input,interpretationStatus:'NOT_RUN: expected typed plan injected; not real LLM evidence',expectedPlan:plan,actualPlan:plan,service:result.domainOperation,authorization:result.authOutcome,databaseQueryScopes:scopes,authoritativeFixtureFacts:fixtureFacts,returnedRecords:result.records,finalResponse:result.replyText,outputLocale:result.outputLocale,countsBefore:before,countsAfter:after,latencyMs,providerCalls:0,intentionalPreviewCreated:!!result.pendingAction,unintendedBusinessMutation:JSON.stringify(before)!==JSON.stringify(after)};
+  caseEvidence.push(evidence);fs.writeFileSync('artifacts/architecture-verification-20261211/canonical-dispatch-evidence.json',JSON.stringify({at:new Date().toISOString(),sourceHash:crypto.createHash('sha256').update(fs.readFileSync('tests/canonical-isolated-rollback.vitest.ts')).digest('hex'),limitations:['Injected expected plans do not prove natural-language interpretation','Actual SQL/RLS and domain responses in rollback-only fixture','No authenticated HTTP or concurrent-transaction proof'],cases:caseEvidence},null,2));
+  expect(after).toEqual(before);
+  if(scenario.id==='ARCH-01'){expect((result.records as any[]).map(row=>row.worker_user_id)).toEqual([ids.b]);const fact=fixtureFacts.find(row=>row.worker_user_id===ids.b);expect((result.records as any[])[0].balance_paise).toBe(Number(fact.rate_paise)*fact.regular_minutes/60-Number(fact.paid_recorded_paise));}
+  else if(scenario.id==='ARCH-02')expect(result.records).toHaveLength(2);
+  else if(scenario.id==='ARCH-03'){expect(result.authOutcome).toBe('refuse_privacy');expect(scopes).toEqual([]);}
+  else if(scenario.id==='ARCH-04')expect((result.records as any[]).map(row=>row.worker_user_id)).toEqual([ids.a]);
+  else if(scenario.id.startsWith('ARCH-05')){expect(result.pendingAction?.payload).toMatchObject({startsAt:'2027-05-24T18:30:00.000Z',endsAt:'2027-05-26T18:30:00.000Z'});expect(result.outputLocale).toBe(principal.locale);}
+  else if(scenario.id==='ARCH-06')expect((result.records as any[]).map(row=>row.id)).toEqual([ids.oldTask]);
+  else if(scenario.id==='ARCH-07')expect((result.records as any[])[0]).toMatchObject({worker_user_id:ids.b,reviewer_id:ids.supervisor,original_minutes:60,revised_minutes:40});
+  else if(scenario.id==='ARCH-08')expect(memory.supplier.requirements).toMatchObject({quantity:27,location:'Nellore'});
+  else if(scenario.id==='ARCH-09')expect(result.records).toEqual([]);
+  else if(scenario.id==='ARCH-10'){expect(result.records).toHaveLength(2);expect(memory.supplier).toBeUndefined();expect(memory.operationContexts.procurement.supplier.requirements.quantity).toBe(9);}
  });
  it('a failed replacement insert preserves the previous usable preview',async()=>{
   const slots={workerUserId:ids.a,title:'Original rollback preview',instructions:'Inspect fixture rail',location:'Juniper',scheduledStart:'2027-05-10T04:30:00Z',scheduledEnd:'2027-05-10T05:30:00Z'};

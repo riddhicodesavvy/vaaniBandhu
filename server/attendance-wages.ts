@@ -16,10 +16,10 @@ const activeStates=['working','on_break'];
 const hydratedRows=(rows:any[]):any[]=>rows.map(row=>Object.fromEntries(Object.entries(row).map(([key,value])=>[key,/_at$/.test(key)&&typeof value==='string'&&Number.isFinite(Date.parse(value))?new Date(value):value])));
 async function lock(db:Db,id:string){await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['attendance:'+id]);}
 async function agreement(db:Db,worker:string,date:string,at:Date|string){return (await db.query("SELECT * FROM vb.worker_wage_agreements WHERE worker_user_id=$1 AND site_id=current_setting('app.site_id')::uuid AND effective_date<=$2 AND created_at<=$3 ORDER BY effective_date DESC,version DESC LIMIT 1",[worker,date,at])).rows[0]||null;}
-async function events(db:Db,id:string){return (await db.query('SELECT * FROM vb.attendance_events WHERE attendance_id=$1 ORDER BY occurred_at,id',[id])).rows;}
+async function events(db:Db,id:string){return (await db.query(`SELECT * FROM vb.attendance_events WHERE attendance_id=$1 ORDER BY occurred_at,CASE WHEN jsonb_typeof(snapshot->'version')='number' THEN (snapshot->>'version')::numeric END NULLS LAST,id`,[id])).rows;}
 export async function attendanceStatement(db:Db,row:any){
  const snapshot=(await db.query(`SELECT now() AS time,
- COALESCE((SELECT json_agg(e ORDER BY e.occurred_at,e.id) FROM vb.attendance_events e WHERE attendance_id=$1),'[]') events,
+ COALESCE((SELECT json_agg(e ORDER BY e.occurred_at,CASE WHEN jsonb_typeof(e.snapshot->'version')='number' THEN (e.snapshot->>'version')::numeric END NULLS LAST,e.id) FROM vb.attendance_events e WHERE attendance_id=$1),'[]') events,
  (SELECT row_to_json(x) FROM (SELECT a.*,a.earned_paise::text AS earned_paise,CASE WHEN a.state='approved' AND w.attendance_id IS NOT DISTINCT FROM a.attendance_id THEN COALESCE(w.paid_recorded_paise,a.paid_recorded_paise) ELSE a.paid_recorded_paise END::text AS paid_recorded_paise FROM vb.wage_allocations a LEFT JOIN vb.wages w ON w.id=a.wage_id WHERE a.attendance_id=$1 LIMIT 1) x) allocation,
  COALESCE((SELECT json_agg(x ORDER BY x.created_at) FROM vb.attendance_adjustments x WHERE attendance_id=$1),'[]') adjustments`,[row.id])).rows[0];
  const a=row.agreement_snapshot,live=activeStates.includes(row.session_state),breaks=snapshot.events.filter((e:any)=>['pause','resume'].includes(e.kind));

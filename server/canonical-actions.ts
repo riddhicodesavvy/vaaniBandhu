@@ -6,6 +6,8 @@ import {organizationWorkers,principalAtSite} from './sites.ts';
 import {resolveWorkerCandidates} from './worker-resolution.ts';
 import {missingQuestion} from './missing-question.ts';
 import {enterOperation,type Operation} from './conversation-context.ts';
+import {attendanceRecordsTyped} from './attendance-read.ts';
+import {applyCorrections} from './correction-reducer.ts';
 
 /** Typed preparation only. All consequential changes retain domain confirmation. */
 export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperationPlan,memory:Record<string,any>,requestId:string){
@@ -27,7 +29,7 @@ export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperation
  memory.sourceRecordingIds=plan.conversationRef==='new'?incomingRecordings:[...new Set([...(memory.sourceRecordingIds||[]),...incomingRecordings])].slice(-8);
  const same=plan.conversationRef==='continue'||plan.conversationRef==='correct';
  const prior=same&&memory.proposal?.actionType===action.type?memory.proposal.slots:{};
- const slots:Record<string,any>={...prior,...action.payload};
+ const slots:Record<string,any>=applyCorrections({...prior,...action.payload},plan.corrections).slots;
  const clarify=(fields:string[])=>{
   memory.proposal={kind:'draft',actionType:action.type,slots};
   return {replyText:missingQuestion(fields,p.locale),outputLocale:p.locale,records:[],authOutcome:'needs_clarification',domainOperation:action.type};
@@ -50,6 +52,17 @@ export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperation
  if(workerIds.length){
   if(p.role==='worker'&&workerIds.some(id=>id!==p.id))return {replyText:({en:'You can only change records authorized for your own account.',hi:'आप केवल अपने खाते के अधिकृत रिकॉर्ड बदल सकते हैं।',bn:'আপনি কেবল নিজের অ্যাকাউন্টের অনুমোদিত নথি পরিবর্তন করতে পারেন।',ta:'உங்கள் கணக்கிற்கு அனுமதிக்கப்பட்ட பதிவுகளை மட்டுமே மாற்ற முடியும்.'}[p.locale]),outputLocale:p.locale,records:[],authOutcome:'refuse_privacy',domainOperation:action.type};
   if(p.role==='contractor'){const catalog=(await organizationWorkers(p)).filter(worker=>worker.site_id===p.siteId);if(workerIds.some(id=>!catalog.some(worker=>worker.user_id===id)))return clarify(['workerUserId']);}
+ }
+ if('attendanceId' in actionSchemas[action.type].shape){
+  const id=focusBound&&focus?.attendanceId?focus.attendanceId:slots.attendanceId;
+  if(!id&&p.role!=='worker')return clarify(['attendanceId']);
+  const records=await attendanceRecordsTyped(p,{period:{from:'0001-01-01',to:'9999-12-31'},...(id?{attendanceId:id}:{states:['working','on_break']}),...(p.role==='worker'?{workerUserIds:[p.id]}:{})});
+  if(records.length!==1||id&&records[0].id!==id)return clarify(['attendanceId']);
+  const record=records[0];slots.attendanceId=record.id;
+  if('expectedVersion' in actionSchemas[action.type].shape){
+   if(slots.expectedVersion!=null&&slots.expectedVersion!==record.version)return clarify(['expectedVersion']);
+   slots.expectedVersion=record.version;
+  }
  }
  if('taskId' in actionSchemas[action.type].shape){
   const id=focusBound&&focus?.taskId?focus.taskId:plan.entities.taskId||slots.taskId||memory.focus?.taskId;

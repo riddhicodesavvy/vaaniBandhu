@@ -6,7 +6,7 @@ import {API} from 'typescript/unstable/sync';
 
 // Static inventory is navigation evidence; it does not assert reachability or correctness.
 const root=path.resolve('artifacts/architecture-verification-20261211');
-const paths=fs.readdirSync('server').filter(file=>file.endsWith('.ts')).map(file=>'server/'+file);
+const paths=fs.readdirSync('server',{recursive:true}).map(String).filter(file=>file.endsWith('.ts')).map(file=>'server/'+file.replaceAll('\\','/'));
 const branches=[],calls=[],flags=[];
 const callNames=new Set(['canonicalRead','deterministicRequest','classifyVoiceIntent','interpretRequest','groq','groqCanonicalInterpreter','executeCanonicalPlan','financialRead','financialReadTyped','operationalRead','operationalReadTyped','compoundRead','leaveVoicePlan','supplierVoice','supplierTurn','applyCorrections','resolvePluralWorkers','thirdPartyScope','reserveProvider','reserveInterpretation','backupCompletion']);
 const hashes=[];
@@ -20,17 +20,18 @@ for(const file of paths){
  if(!ast)throw Error('Source file missing from compiler snapshot: '+file);
  const location=node=>({file,line:ast.getLineAndCharacterOfPosition(node.getStart(ast)).line+1});
  hashes.push({file,sha256:crypto.createHash('sha256').update(source).digest('hex')});
- function visit(node){
+ function visit(node,owner="module"){
+  if(ts.isFunctionDeclaration(node)&&node.name)owner=node.name.getText(ast);
   if(['server/voice.ts','server/voice-intents.ts'].includes(file)){
-   if(ts.isIfStatement(node)||ts.isConditionalExpression(node))branches.push({...location(node),kind:ts.isIfStatement(node)?'if':'conditional',condition:node.expression?.getText(ast)||node.condition?.getText(ast)});
+   if(ts.isIfStatement(node)||ts.isConditionalExpression(node))branches.push({...location(node),owner,kind:ts.isIfStatement(node)?'if':'conditional',condition:node.expression?.getText(ast)||node.condition?.getText(ast)});
    if(ts.isCaseClause(node))branches.push({...location(node),kind:'case',condition:node.expression.getText(ast)});
   }
   if(ts.isCallExpression(node)){
    const name=node.expression.getText(ast);
-   if(callNames.has(name))calls.push({...location(node),callee:name});
+   if(callNames.has(name))calls.push({...location(node),owner,callee:name});
   }
-  if(ts.isPropertyAccessExpression(node)&&['env','process.env'].includes(node.expression.getText(ast)))flags.push({...location(node),name:node.name.getText(ast)});
-  node.forEachChild(visit);
+  if(ts.isPropertyAccessExpression(node)&&['env','process.env','settings','this.settings'].includes(node.expression.getText(ast)))flags.push({...location(node),name:node.name.getText(ast),access:node.expression.getText(ast)});
+  node.forEachChild(child=>visit(child,owner));
  }
  visit(ast);
 }

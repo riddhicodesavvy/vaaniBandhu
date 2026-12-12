@@ -38,7 +38,9 @@ export function enterOperation(memory:Record<string,any>,turn:{mode:ReturnType<t
  const snapshot=Object.fromEntries(Object.entries(memory).filter(([key])=>!persistent.has(key)));
  if(active&&Object.keys(snapshot).length)contexts[active]=snapshot;
  for(const key of Object.keys(memory))if(!persistent.has(key))delete memory[key];
- memory.messages=[];memory.operationContexts=contexts;memory.activeOperation=turn.mode==='read'?undefined:next;
+ // Transcript belongs to this conversation; only operation-owned slots and
+ // confirmation bindings are suspended. Dropping turns breaks later references.
+ memory.operationContexts=contexts;memory.activeOperation=turn.mode==='read'?undefined:next;
  if(turn.mode==='resume'&&next&&contexts[next]){
   const {pendingActionId,pendingBinding,eligibleActionIds,...draft}=contexts[next];
   Object.assign(memory,draft); // A saved action must be reviewed/bound again before yes.
