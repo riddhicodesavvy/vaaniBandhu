@@ -128,7 +128,7 @@ export async function voiceTurn(p:Principal,input:z.infer<typeof turnInput>,requ
 async function voiceTurnImpl(p: Principal, input: z.infer<typeof turnInput>, requestId: string, channel = 'pwa', options?: { interpreter?: CanonicalInterpreter }) {
   input = { ...input, locale: p.locale }; validateIncomingText(input.text);
   const origin = p; const row = await session(p, input.sessionId, input.locale, channel), memory = (row.context || { messages: [] }) as Memory; memory.messages ??= []; memory.originSiteId ??= origin.siteId;
-  if(input.focus?.taskId&&input.focus.taskRevisionId){
+  if(!explicitCancel(input.text)&&input.focus?.taskId&&input.focus.taskRevisionId){
     const {task}=await domain.getTaskAcrossSites(origin,input.focus.taskId);
     requireCondition(task.current_revision_id===input.focus.taskRevisionId,409,'TASK_CHANGED','The task changed. Open its latest details and review again.');
   }

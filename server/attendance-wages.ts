@@ -1,5 +1,5 @@
 import {querySequence} from './query-sequence.ts';
-import {agreementReviewText,automaticAttendanceTime,attendanceDecisionText} from './attendance-review-copy.ts';
+import {agreementReviewText,automaticAttendanceTime,attendanceDecisionText,attendanceReviewSections} from './attendance-review-copy.ts';
 import {wageLabels} from '../web/src/services/business-labels.ts';
 import {labels,attendanceState} from '../web/src/services/attendance-copy.ts';
 import {randomUUID} from 'node:crypto';
@@ -28,10 +28,11 @@ export async function attendanceStatement(db:Db,row:any){
  const proposed=live?(duration.elapsedMinutes>1440?null:attendanceAmount(a,duration.workingMinutes)?.earnedPaise):row.original_calculated_paise;
  return {...row,kind:'attendance_statement',recorded_minutes:live?duration.workingMinutes:row.reported_minutes,break_intervals:hydratedRows(breaks),proposed_paise:proposed??null,allocation:snapshot.allocation?hydratedRows([snapshot.allocation])[0]:null,adjustments:hydratedRows(snapshot.adjustments)};
 }
-export function statementText(row:any,p:Principal){
+function statementLines(row:any,p:Principal){
  const l=p.locale,d=(n:number)=>formatDuration(n,l),money=(n:any)=>n==null?labels[l].pending:formatPaise(n,l),a=row.agreement_snapshot,adjusted=row.verified_minutes??row.recorded_minutes;
- return `${row.display_name||''} · ${String(row.work_date).slice(0,10)}. ${labels[l].recorded}: ${d(row.recorded_minutes)}. ${labels[l].breaks}: ${d(row.break_minutes||0)}. ${labels[l].rate}: ${a?money(a.rate_paise)+' · '+wageLabels[l][a.basis as 'hourly'|'daily'|'task']:labels[l].pending}. ${labels[l].original}: ${money(row.proposed_paise)}. ${labels[l].payable}: ${d(adjusted)}. ${labels[l].approved}: ${row.allocation?.state==='approved'?money(row.allocation.earned_paise):labels[l].pending}. ${row.review_reason?labels[l].reason+': '+row.review_reason+'. ':''}${row.adjustments?.map((r:any)=>labels[l].adjustment+': '+d(r.original_minutes-r.revised_minutes)+'; '+money(r.adjustment_paise)).join('. ')||''}. ${labels[l].paid}: ${money(row.allocation?.paid_recorded_paise)}. ${labels[l].balance}: ${row.allocation?.state==='approved'?money(BigInt(row.allocation.earned_paise)-BigInt(row.allocation.paid_recorded_paise||0)):labels[l].pending}. ${labels[l].status}: ${attendanceState(row.session_state,l)}. ${labels[l].unpaid}`;
+ return [`${row.display_name||''} · ${String(row.work_date).slice(0,10)}.`,`${labels[l].recorded}: ${d(row.recorded_minutes)}.`,`${labels[l].breaks}: ${d(row.break_minutes||0)}.`,`${labels[l].rate}: ${a?money(a.rate_paise)+' · '+wageLabels[l][a.basis as 'hourly'|'daily'|'task']:labels[l].pending}.`,`${labels[l].original}: ${money(row.proposed_paise)}.`,`${labels[l].payable}: ${d(adjusted)}.`,`${labels[l].approved}: ${row.allocation?.state==='approved'?money(row.allocation.earned_paise):labels[l].pending}.`,...(row.review_reason?[`${labels[l].reason}: ${row.review_reason}.`]:[]),...(row.adjustments||[]).map((r:any)=>`${labels[l].adjustment}: ${d(r.original_minutes-r.revised_minutes)}; ${money(r.adjustment_paise)}.`),`${labels[l].paid}: ${money(row.allocation?.paid_recorded_paise)}.`,`${labels[l].balance}: ${row.allocation?.state==='approved'?money(BigInt(row.allocation.earned_paise)-BigInt(row.allocation.paid_recorded_paise||0)):labels[l].pending}.`,`${labels[l].status}: ${attendanceState(row.session_state,l)}.`,labels[l].unpaid];
 }
+export function statementText(row:any,p:Principal){return statementLines(row,p).join(' ');}
 const recent=(p:Principal)=>requireCondition(Date.now()/1000-p.authTime<600,403,'RECENT_AUTH_REQUIRED','Sign in again to review wage details.');
 export const privateRecord=(p:Principal,r:any)=>Date.now()/1000-p.authTime<600?r:{...r,wageRecentAuthRequired:true,agreement_snapshot:null,agreement_id:null,original_calculated_paise:null,proposed_paise:null,allocation:null,adjustments:[]};
 export async function attendanceSummary(p:Principal,type:string,v:any,existingDb?:Db){const run=async(db:Db)=>{
@@ -52,7 +53,9 @@ export async function attendanceSummary(p:Principal,type:string,v:any,existingDb
   const snap=row.agreement_snapshot||await agreement(db,row.worker_user_id,String(row.work_date).slice(0,10),row.created_at);
   const statement=await attendanceStatement(db,{...row,agreement_snapshot:snap}),next=attendanceAmount(snap,revised);
   if(v.decision==='adjust'){const origPaise=row.original_calculated_paise??attendanceAmount(snap,row.reported_minutes)?.earnedPaise??null;const cut=formatDuration(row.reported_minutes-revised,p.locale),before=origPaise==null?labels[p.locale].pending:formatPaise(origPaise,p.locale),after=next?formatPaise(next.earnedPaise,p.locale):labels[p.locale].pending;return `${row.display_name}: ${labels[p.locale].recorded}: ${formatDuration(row.reported_minutes,p.locale)}. ${labels[p.locale].reason}: ${v.reason}. ${labels[p.locale].adjustment}: ${cut}; ${origPaise!=null&&next?formatPaise(BigInt(origPaise)-BigInt(next.earnedPaise),p.locale):labels[p.locale].pending}. ${labels[p.locale].payable}: ${formatDuration(revised,p.locale)}. ${labels[p.locale].original}: ${before}; ${labels[p.locale].approved}: ${after}. ${labels[p.locale].unpaid}`;}
-  return statementText(statement,p)+` ${attendanceDecisionText(p.locale,v.decision)}: ${formatDuration(revised,p.locale)}; ${next?formatPaise(next.earnedPaise,p.locale):labels[p.locale].pending}. ${v.reason||''}`;
+  const headings=attendanceReviewSections(p.locale);
+  const proposed=v.decision==='reject'?`${attendanceDecisionText(p.locale,v.decision)}. ${headings.rejected}`:`${attendanceDecisionText(p.locale,v.decision)}: ${formatDuration(revised,p.locale)}; ${next?formatPaise(next.earnedPaise,p.locale):labels[p.locale].pending}.`;
+  return [headings.recorded,...statementLines(statement,p),'',headings.proposed,proposed,...(v.reason?[`${labels[p.locale].reason}: ${v.reason}`]:[])].join('\n');
  }
  requireCondition(row.worker_user_id===p.id&&activeStates.includes(row.session_state),409,'NO_ACTIVE_ATTENDANCE','No active attendance session.');
  requireCondition(type!=='pause_attendance'||row.session_state==='working',409,'ALREADY_ON_BREAK','Already on break.');requireCondition(type!=='resume_attendance'||row.session_state==='on_break',409,'NOT_ON_BREAK','No break is active.');

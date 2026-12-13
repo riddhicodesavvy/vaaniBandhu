@@ -53,20 +53,22 @@ export async function workspaceSnapshot(p:Principal,allSites:boolean){
  return transaction(p,async db=>{
   const sites=p.role==='hospital'?[]:await authorizedSites(p,db),selected=allSites?sites:sites.filter(s=>s.id===p.siteId);
   const scopedList=p.role==='hospital'?[p]:selected.map(s=>({...p,siteId:s.id,name:s.name,timezone:s.timezone}));
-  const taskLists:any[][]=[],workers:any[]=[],questionLists:any[][]=[],reportLists:{incidents:any[];handovers:any[]}[]=[];
+  const taskLists:any[][]=[],workers:any[]=[],questionLists:any[][]=[],checklistLists:any[][]=[],reportLists:{incidents:any[];handovers:any[]}[]=[];
   for(const sp of scopedList){
    if(scopedList.length>1||sp.siteId!==p.siteId)await db.query("SELECT set_config('app.site_id',$1,true)",[sp.siteId||'']);
-   if(p.role!=='hospital')taskLists.push((await domain.listTasks(sp,db)).map(t=>({...t,site_name:sp.name,timezone:sp.timezone})));
+   if(p.role!=='hospital'){
+    taskLists.push((await domain.listTasks(sp,db)).map(t=>({...t,site_name:sp.name,timezone:sp.timezone})));
+    checklistLists.push(await domain.listChecklists(sp,db));
+   }
    if(p.role==='contractor')workers.push(...(await domain.listWorkers(sp,'',db)).map(w=>({...w,site_name:sp.name})));
    questionLists.push(await domain.listClarifications(sp,db));
    reportLists.push(await domain.listIncidents(sp,db));
   }
-  const checklistLists=p.role==='hospital'||!scopedList.length?[]:await (async()=>{if(scopedList.length>1||scopedList[0].siteId!==p.siteId)await db.query("SELECT set_config('app.site_id',$1,true)",[scopedList[0].siteId||'']);return domain.listChecklists(scopedList[0],db);})();
   const tasks=dedupeById(taskLists.flat()).sort((a,b)=>+new Date(b.created_at)-+new Date(a.created_at));
   const questions=dedupeById(questionLists.flat()).sort((a:any,b:any)=>+new Date(b.created_at)-+new Date(a.created_at));
   const incidentsAll=dedupeById(reportLists.flatMap(r=>r.incidents)).sort((a:any,b:any)=>+new Date(b.created_at)-+new Date(a.created_at));
   const handoversAll=dedupeById(reportLists.flatMap(r=>r.handovers)).sort((a:any,b:any)=>+new Date(b.created_at)-+new Date(a.created_at));
-  const checklists=dedupeById(checklistLists);
+  const checklists=dedupeById(checklistLists.flat());
   const visible=(rows:any[])=>allSites||p.role==='hospital'?rows:rows.filter(r=>r.site_id===p.siteId);
   const q=visible(questions),incidents=visible(incidentsAll),handovers=visible(handoversAll);
   const directory=groupWorkers(workers),zone=p.timezone||'Asia/Kolkata';

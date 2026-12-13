@@ -38,5 +38,28 @@ try{
   }catch(error){result.error=error.message;await page.screenshot({path:path.join(output,code+'-unexpected.png'),fullPage:true}).catch(()=>{});}
   finally{results.push(result);await context.close();}
  }
+ for(const feature of ['Authentication','VoiceWorkspace','WorkforceScreen']){
+  const context=await browser.newContext({viewport:{width:320,height:800},serviceWorkers:'block'}),page=await context.newPage();let failing=true,intercepted=0;const writes=[];
+  const result={feature,faultInjection:'Local compiled feature chunk returns HTTP503; actual UI/auth emulator,not upstream provider outage',passed:false};
+  page.on('request',request=>{const url=new URL(request.url());if(url.pathname.startsWith('/api/')&&!['GET','HEAD'].includes(request.method()))writes.push({path:url.pathname,method:request.method()});});
+  try{
+   await context.route('**/*',route=>{const url=new URL(route.request().url());if(url.hostname!=='127.0.0.1')return route.abort();if(failing&&url.pathname.startsWith('/assets/'+feature+'-')&&url.pathname.endsWith('.js')){intercepted++;return route.fulfill({status:503,contentType:'text/javascript',body:'/* injected unavailable chunk */'});}return route.continue();});
+   await page.goto(target);
+   if(feature!=='Authentication'){
+    await page.getByLabel('Email',{exact:true}).fill(account.email);await page.getByLabel('Password',{exact:true}).fill(account.password);await page.getByRole('button',{name:'Sign in',exact:true}).click();
+    if(feature==='WorkforceScreen'){await page.locator('.voice-workspace h1').waitFor();await page.goto(target+'/#workforce');}
+   }
+   const alert=page.getByRole('alert');await alert.getByRole('button',{name:c.retry,exact:true}).waitFor();if(!intercepted)throw Error('Expected compiled feature request was not intercepted');
+   result.failureText=await alert.innerText();if(/assets\/|https?:|Error:|stack|TypeError/.test(result.failureText))throw Error('Internal loading error leaked into customer copy');
+   result.failureScreenshot=feature+'-chunk-failure.png';await page.screenshot({path:path.join(output,result.failureScreenshot),fullPage:true});
+   failing=false;await alert.getByRole('button',{name:c.retry,exact:true}).click();
+   if(feature==='Authentication')await page.getByLabel('Email',{exact:true}).waitFor();
+   else if(feature==='VoiceWorkspace')await page.locator('.voice-workspace h1').waitFor();
+   else await page.locator('main[data-screen="workforce"] .record-card').first().waitFor();
+   if(await page.getByRole('alert').count())throw Error('Recovered feature retains an obsolete failure');if(writes.length)throw Error('Chunk recovery attempted an API mutation');
+   result.intercepted=intercepted;result.apiWrites=writes.length;result.recoveredScreenshot=feature+'-chunk-recovered.png';await page.screenshot({path:path.join(output,result.recoveredScreenshot),fullPage:true});result.passed=true;
+  }catch(error){result.error=error.message;await page.screenshot({path:path.join(output,feature+'-chunk-unexpected.png'),fullPage:true}).catch(()=>{});}
+  finally{results.push(result);await context.close();}
+ }
 }finally{await browser.close();fs.writeFileSync(path.join(output,'results.json'),JSON.stringify({at:new Date().toISOString(),target,results},null,2));}
 const failed=results.filter(row=>!row.passed).length;console.log(JSON.stringify({checks:results.length,failed,output}));if(failed)process.exitCode=1;

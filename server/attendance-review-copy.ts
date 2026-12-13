@@ -14,6 +14,9 @@ export function agreementReviewText(p:Principal,name:string,value:{ratePaise:num
  return `${name}: ${formatPaise(value.ratePaise,p.locale)} · ${wageLabels[p.locale][value.basis]}. ${t.effective}: ${date}. ${t.overtime}: ${formatDuration(value.standardDayMinutes,p.locale)} · ${multiplier}×. ${value.paidBreaks?t.paid:t.unpaid}. ${t.history}`;
 }
 export function automaticAttendanceTime(locale:Principal['locale']){return text[locale].automatic;}
+export function attendanceReviewSections(locale:Principal['locale']){
+ return {en:{recorded:'Current record',proposed:'Proposed decision',rejected:'No wage approval or payment will be created.'},hi:{recorded:'मौजूदा रिकॉर्ड',proposed:'प्रस्तावित निर्णय',rejected:'वेतन की स्वीकृति या भुगतान दर्ज नहीं होगा।'},bn:{recorded:'বর্তমান নথি',proposed:'প্রস্তাবিত সিদ্ধান্ত',rejected:'মজুরি অনুমোদন বা পরিশোধ নথিভুক্ত হবে না।'},ta:{recorded:'தற்போதைய பதிவு',proposed:'முன்மொழியப்பட்ட முடிவு',rejected:'ஊதிய அங்கீகாரமோ பணம் செலுத்திய பதிவோ உருவாக்கப்படாது.'}}[locale];
+}
 export function attendanceDecisionText(locale:Principal['locale'],decision:'approve'|'adjust'|'reject'){
  return {en:{approve:'Approve attendance as recorded',adjust:'Adjust recorded working time',reject:'Reject attendance'},hi:{approve:'दर्ज उपस्थिति स्वीकृत करें',adjust:'दर्ज कार्य समय सुधारें',reject:'उपस्थिति अस्वीकार करें'},bn:{approve:'নথিভুক্ত হাজিরা অনুমোদন করুন',adjust:'নথিভুক্ত কাজের সময় সংশোধন করুন',reject:'হাজিরা প্রত্যাখ্যান করুন'},ta:{approve:'பதிவான வருகையை அங்கீகரியுங்கள்',adjust:'பதிவான வேலை நேரத்தைத் திருத்துங்கள்',reject:'வருகையை நிராகரியுங்கள்'}}[locale][decision];
 }

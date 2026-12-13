@@ -33,6 +33,11 @@ it('written task details remain available beside acknowledgment when provider sp
  const task:any={id:'task',version:1,title:'Inspect fixture brackets',location:'Landing',site_name:'Juniper',cancelled:false,scheduled_start:'2027-01-05T03:30:00Z',assignments:[{state:'assigned',display_name:'Mira Vale',trade:'Carpenter'}]};const c=copy('en');
  const html=renderToStaticMarkup(createElement(TaskCard,{task,c,locale:'en',timezone:'Asia/Kolkata',open:vi.fn(),listen:vi.fn(),nextAction:vi.fn(),nextLabel:c.acknowledge,speechAvailable:false}));expect(html).toContain(c.details);expect(html).toContain(c.acknowledge);expect(html).not.toContain(c.listen);
 });
+it('manual review preserves labeled summary lines as text and escapes embedded markup',()=>{
+ const w:any={locale:'en',identity:{principal:{role:'contractor',displayName:'Supervisor',timezone:'Asia/Kolkata'}},draft:{action_type:'verify_attendance',payload:{summary:'Current record\nRate: ₹100.00\n\nProposed decision\n<script>private</script>'}},busy:false,data:{tasks:[],workers:[]}};
+ const html=renderToStaticMarkup(createElement(InactiveWorkspace,{w,voice:{close:vi.fn()} as any,c:copy('en'),navigate:vi.fn(),shortcuts:[]}));
+ expect(html).toContain('white-space:pre-line');expect(html).toContain('Current record\nRate: ₹100.00');expect(html).toContain('&lt;script&gt;');expect(html).not.toContain('<script>');
+});
 it.each(['en','hi','bn','ta'] as const)('agreement review preserves actual terms in %s without English-only policy/version prose',locale=>{
  const input={ratePaise:13725,basis:'hourly' as const,effectiveDate:'2027-01-05',standardDayMinutes:480,overtimeMultiplierBps:15000,paidBreaks:false};
  const p={locale,timezone:'America/Los_Angeles'} as Principal,text=agreementReviewText(p,'Mira Vale',input);

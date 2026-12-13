@@ -15,6 +15,8 @@ import {voiceTurn} from '../server/voice.ts';
 import {validateCanonicalPlan} from '../server/canonical-plan.ts';
 import {addCalendarDays} from '../server/temporal-contract.ts';
 import {formatDuration} from '../web/src/services/duration.ts';
+import {attendanceReviewSections} from '../server/attendance-review-copy.ts';
+import {formatPaise} from '../web/src/services/money.ts';
 import fs from 'node:fs';
 const org=randomUUID(),site=randomUUID(),site2=randomUUID();let admin:pg.Client,c:Principal;
 async function person(role:'contractor'|'worker',name='Attendance fixture',locale:Principal['locale']='en'){
@@ -37,6 +39,22 @@ beforeAll(async()=>{
  fs.mkdirSync('artifacts/attendance-wages',{recursive:true});fs.writeFileSync('artifacts/attendance-wages/fixture-provenance.json',JSON.stringify({organizationId:org,purpose:'ISOLATED database acceptance; constructed runtime principals; no Firebase account, no system clock mutation, no production attendance altered'},null,2));
 });
 afterAll(async()=>{await closePool();await admin?.end();});
+it.each(['en','hi','bn','ta'] as const)('separates recorded and proposed attendance decisions in %s; rejection creates no payable wage',async locale=>{
+ const reviewer={...c,locale},headings=attendanceReviewSections(locale);
+ for(const decision of ['approve','reject'] as const){
+  const w=await person('worker','Review fixture '+locale+' '+decision,locale),row=await fixture(w,60),reason=decision==='reject'?'Recorded attendance evidence is disputed.':undefined;
+  const draft=await draftAction(reviewer,'verify_attendance',{attendanceId:row.id,expectedVersion:row.version,decision,...(reason?{reason}:{})},randomUUID());
+  const summary=String(draft.payload.summary),sections=summary.split('\n\n'+headings.proposed+'\n');
+  expect(sections).toHaveLength(2);expect(sections[0]).toContain(headings.recorded+'\n');expect(sections[0].split('\n').length).toBeGreaterThan(8);
+  const before=await transaction(w,db=>db.query('SELECT id FROM vb.wages WHERE worker_user_id=$1',[w.id]));expect(before.rowCount).toBe(0);
+  if(decision==='approve'){expect(sections[1]).toContain(formatDuration(60,locale));expect(sections[1]).toContain(formatPaise(10000,locale));}
+  else{expect(sections[1]).toContain(headings.rejected);expect(sections[1]).not.toContain('₹');expect(sections[1]).toContain(reason);}
+  await confirmAction(reviewer,draft.id,draft.version,draft.payload_hash,randomUUID(),randomUUID());
+  const statement=(await attendanceData(w)).statements[0];
+  expect(statement.session_state).toBe(decision==='approve'?'verified':'rejected');expect(statement.allocation.state).toBe(decision==='approve'?'approved':'rejected');expect(Number(statement.allocation.paid_recorded_paise)).toBe(0);
+  const after=await transaction(w,db=>db.query('SELECT id FROM vb.wages WHERE worker_user_id=$1',[w.id]));expect(after.rowCount).toBe(decision==='approve'?1:0);
+ }
+});
 it('uses exact integer time/paise, multiple breaks, paid breaks and localized duration',()=>{
  const start='2026-12-06T02:30:00Z',end='2026-12-06T10:30:00Z',es=[{kind:'pause',occurred_at:'2026-12-06T04:30:00Z'},{kind:'resume',occurred_at:'2026-12-06T04:45:00Z'},{kind:'pause',occurred_at:'2026-12-06T06:30:00Z'},{kind:'resume',occurred_at:'2026-12-06T06:45:00Z'}];
  expect(recordedDuration(start,end,es,false)).toEqual({elapsedMinutes:480,breakMinutes:30,workingMinutes:450});expect(recordedDuration(start,end,es,true).workingMinutes).toBe(480);
