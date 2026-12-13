@@ -102,7 +102,11 @@ export async function executeCanonicalPlan(
   if (plan.conversationRef === 'suspend_for_read' || (plan.mode === 'read' && memory.activeOperation && memory.activeOperation !== 'read')) {
     enterOperation(memory, { mode: 'read' });
   }
-  if(plan.action)return prepareCanonicalAction(p,plan,memory,requestId);
+  if(plan.action){
+    const newTask=['create_task','create_group_task'].includes(plan.action.type);
+    const requireSiteSelection=newTask&&useAll&&(await authorizedSites(origin)).length>1;
+    return prepareCanonicalAction(p,plan,memory,requestId,{requireSiteSelection});
+  }
 
   // Resolve every child before any domain service executes.
   // Children form the complete ordered list of a compound read.

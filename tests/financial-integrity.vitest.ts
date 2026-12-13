@@ -8,6 +8,8 @@ import { draftAction, confirmAction } from '../server/domain.ts';
 import { attendanceData, attendanceDay } from '../server/attendance-wages.ts';
 import { attendanceAmount, recordedDuration } from '../server/attendance-calculation.ts';
 import { listAllocations } from '../server/leave-wages.ts';
+import {executeCanonicalPlan} from '../server/canonical-orchestrator.ts';
+import {validateCanonicalPlan} from '../server/canonical-plan.ts';
 
 const org = randomUUID(), site = randomUUID(), site2 = randomUUID();
 let admin: pg.Client, c: Principal;
@@ -159,6 +161,16 @@ it('never bleeds historical vb.wages payments onto pending or unrelated wage all
   const pendingRow = rows.find((r: any) => r.id === pendingAllocId);
   expect(pendingRow).toBeTruthy();
   expect(Number(pendingRow.paid_recorded_paise)).toBe(0);
+});
+
+it('a complete all-sites task request creates no pending draft before choosing its site',async()=>{
+ const w=await person('worker','Site-selection worker'),start=new Date(Date.now()+80*86400000),end=new Date(+start+3600000);
+ await act(c,'create_shift',{workerUserId:w.id,startsAt:start.toISOString(),endsAt:end.toISOString(),label:'Explicit site-selection fixture shift'});
+ const count=async()=>Number((await admin.query("SELECT count(*)::int n FROM vb.pending_actions WHERE actor_id=$1 AND action_type='create_task'",[c.id])).rows[0].n);
+ const before=await count(),memory:any={};
+ const plan=validateCanonicalPlan({primaryIntent:'task_create',mode:'write',action:{type:'create_task',payload:{workerUserId:w.id,title:'Inspect railing',instructions:'Inspect the landing railing',location:'Landing',scheduledStart:start.toISOString(),scheduledEnd:end.toISOString(),clearanceRequired:false}}});
+ const result=await executeCanonicalPlan(c,plan,memory,true,randomUUID());
+ expect(result.authOutcome).toBe('needs_clarification');expect(result.replyText).toContain('site');expect(result.pendingAction).toBeUndefined();expect(await count()).toBe(before);expect(memory.proposal.slots.instructions).toBe('Inspect the landing railing');expect(memory.proposal.siteId).toBeUndefined();
 });
 
 it('prevents duplicate verification/wage insertion, blocks cross-site overlap, and handles rejection cleanly', async () => {

@@ -1,7 +1,7 @@
 import {beforeEach,expect,it,vi} from 'vitest';
-const fx=vi.hoisted(()=>({gate:vi.fn(),draft:vi.fn(),cancel:vi.fn(),catalog:vi.fn(),task:vi.fn()}));
+const fx=vi.hoisted(()=>({gate:vi.fn(),draft:vi.fn(),cancel:vi.fn(),catalog:vi.fn(),task:vi.fn(),sites:[] as any[]}));
 vi.mock('../server/domain.ts',()=>({roleGate:fx.gate,draftAction:async(p:any,type:any,payload:any,requestId:any,replacesId?:string)=>{if(replacesId)await fx.cancel(p,replacesId);return fx.draft(p,type,payload,requestId);},cancelDraft:fx.cancel,getTask:fx.task,getTaskAcrossSites:async(p:any,id:string)=>({principal:p,task:await fx.task(p,id)})}));
-vi.mock('../server/sites.ts',()=>({organizationWorkers:fx.catalog,authorizedSites:async()=>[],matchSites:()=>[],principalAtSite:async(p:any)=>p}));
+vi.mock('../server/sites.ts',()=>({organizationWorkers:fx.catalog,authorizedSites:async()=>fx.sites,matchSites:(ref:string,sites:any[])=>sites.filter(site=>site.id===ref||site.name===ref),principalAtSite:async(p:any,id:string)=>({...p,siteId:id,name:fx.sites.find(site=>site.id===id)?.name})}));
 import {validateCanonicalPlan} from '../server/canonical-plan.ts';
 import {executeCanonicalPlan} from '../server/canonical-orchestrator.ts';
 const ids={actor:'00000000-0000-4000-8000-000000000001',worker:'00000000-0000-4000-8000-000000000002',task:'00000000-0000-4000-8000-000000000003'};
@@ -14,7 +14,25 @@ for(const [ref,names]of [['Li',['Li Wen','Li Chen','Ng Tao']],['রবি',['র
  await executeCanonicalPlan(p,plan('create_group_task',payload,{entities:{workerRefs:[ref],pluralGroupRef:ref}}),{currentUtterance:'Shared assignment for '+ref},false,'req');
  expect(fx.draft).toHaveBeenCalledWith(p,'create_group_task',expect.objectContaining({workerUserIds:people.slice(0,2).map(w=>w.user_id)}),'req');
 });
-beforeEach(()=>{vi.clearAllMocks();fx.gate.mockReset();fx.cancel.mockReset();fx.catalog.mockResolvedValue([{user_id:ids.worker,display_name:'Mira Vale',worker_code:'W-A',site_id:'north',trade:'Carpenter'}]);fx.draft.mockResolvedValue({id:'draft',version:1,payload_hash:'hash'});fx.task.mockResolvedValue({id:ids.task,version:4,current_revision_id:'revision',assignments:[{id:'assignment',worker_user_id:ids.worker}]});});
+beforeEach(()=>{vi.clearAllMocks();fx.sites=[{id:'north',name:'North'}];fx.gate.mockReset();fx.cancel.mockReset();fx.catalog.mockResolvedValue([{user_id:ids.worker,display_name:'Mira Vale',worker_code:'W-A',site_id:'north',trade:'Carpenter'}]);fx.draft.mockResolvedValue({id:'draft',version:1,payload_hash:'hash'});fx.task.mockResolvedValue({id:ids.task,version:4,current_revision_id:'revision',assignments:[{id:'assignment',worker_user_id:ids.worker}]});});
+it('all-sites task creation asks for a site and retains supplied facts until an authorized site is chosen',async()=>{
+ fx.sites.push({id:'south',name:'South'});const memory:any={};
+ const first=await executeCanonicalPlan(p,plan('create_task',taskSlots),memory,true,'first');
+ expect(first.authOutcome).toBe('needs_clarification');expect(first.replyText).toContain('site');expect(fx.draft).not.toHaveBeenCalled();expect(memory.proposal.slots).toMatchObject(taskSlots);
+ const second=await executeCanonicalPlan(p,plan('create_task',{}, {conversationRef:'continue',entities:{siteRefs:['North']}}),memory,true,'second');
+ expect(second.pendingAction?.id).toBe('draft');expect(fx.draft).toHaveBeenCalledWith(expect.objectContaining({siteId:'north'}),'create_task',expect.objectContaining(taskSlots),'second');
+});
+it('a site selected for a partial operation remains bound when the next turn has an all-sites origin',async()=>{
+ fx.sites.push({id:'south',name:'South'});const memory:any={};
+ const {scheduledStart,scheduledEnd,...partial}=taskSlots;
+ await executeCanonicalPlan(p,plan('create_task',partial,{entities:{siteRefs:['North']}}),memory,true,'first');
+ const next=await executeCanonicalPlan({...p,siteId:'south'},plan('create_task',{scheduledStart,scheduledEnd},{conversationRef:'continue'}),memory,true,'second');
+ expect(next.pendingAction?.id).toBe('draft');expect(fx.draft).toHaveBeenCalledWith(expect.objectContaining({siteId:'north'}),'create_task',expect.objectContaining(taskSlots),'second');
+});
+it('single-site and explicitly selected-site task creation do not ask an unnecessary site question',async()=>{
+ expect((await executeCanonicalPlan(p,plan('create_task',taskSlots),{},true,'single')).authOutcome).toBe('allow');
+ fx.sites.push({id:'south',name:'South'});expect((await executeCanonicalPlan(p,plan('create_task',taskSlots),{},false,'selected')).authOutcome).toBe('allow');
+});
 it('partial typed slots produce clarification without a draft or mutation',async()=>{
  const memory:any={};const result=await executeCanonicalPlan(p,plan('create_task',{instructions:'Replace brackets'}),memory,false,'req');expect(result.authOutcome).toBe('needs_clarification');expect(fx.draft).not.toHaveBeenCalled();expect(memory.proposal.slots.instructions).toBe('Replace brackets');
 });

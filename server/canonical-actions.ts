@@ -11,7 +11,7 @@ import {applyCorrections,resolvePluralWorkers} from './correction-reducer.ts';
 import {draftSummaryText} from './draft-preview.ts';
 
 /** Typed preparation only. All consequential changes retain domain confirmation. */
-export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperationPlan,memory:Record<string,any>,requestId:string){
+export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperationPlan,memory:Record<string,any>,requestId:string,options:{requireSiteSelection?:boolean}={}){
  const action=plan.action!;
  domain.roleGate(p,action.type);
  const incomingRecordings=memory.incomingSourceRecordingIds||[];
@@ -29,19 +29,24 @@ export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperation
  if(focusBound){memory.focus=focus;memory.focusBoundToCurrentTurn=true;}
  memory.sourceRecordingIds=plan.conversationRef==='new'?incomingRecordings:[...new Set([...(memory.sourceRecordingIds||[]),...incomingRecordings])].slice(-8);
  const same=plan.conversationRef==='continue'||plan.conversationRef==='correct';
+ let selectedSite=!options.requireSiteSelection||!!(focusBound&&focus?.siteId);
+ const proposalSite=same&&memory.proposal?.actionType===action.type?memory.proposal.siteId:undefined;
+ if(options.requireSiteSelection&&proposalSite&&!focusBound){p=await principalAtSite(p,proposalSite);selectedSite=true;}
  let prior=same&&memory.proposal?.actionType===action.type?memory.proposal.slots:{};
  const activeDraftId=memory.pendingActionId||memory.recoverableActionId;
  if(same&&!Object.keys(prior).length&&activeDraftId){
+  if(options.requireSiteSelection&&memory.assignmentSiteId&&!focusBound)p=await principalAtSite(p,memory.assignmentSiteId);
   const staged=await transaction(p,async db=>(await db.query('SELECT id,action_type,site_id,payload FROM vb.pending_actions WHERE id=$1 AND consumed_at IS NULL AND cancelled_at IS NULL AND expires_at>now()',[activeDraftId])).rows[0]).catch(()=>null);
   if(staged&&staged.action_type===action.type&&staged.payload&&typeof staged.payload==='object'){
    prior={...(staged.payload as Record<string,unknown>)};
    if(staged.site_id&&staged.site_id!==p.siteId&&!focusBound)p=await principalAtSite(p,staged.site_id);
+   if(staged.site_id)selectedSite=true;
    memory.pendingActionId=staged.id;
   }
  }
  const slots:Record<string,any>=applyCorrections({...prior,...action.payload},plan.corrections).slots;
  const clarify=(fields:string[])=>{
-  memory.proposal={kind:'draft',actionType:action.type,slots,entities:plan.entities,temporal:plan.temporal};
+  memory.proposal={kind:'draft',actionType:action.type,slots,entities:plan.entities,temporal:plan.temporal,...(selectedSite?{siteId:p.siteId}:{})};
   return {replyText:missingQuestion(fields,p.locale),outputLocale:p.locale,records:[],authOutcome:'needs_clarification',domainOperation:action.type};
  };
  // A known operation may still need clarification. Retain its supplied facts
@@ -50,6 +55,7 @@ export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperation
   const result=clarify(plan.missingParams.length?plan.missingParams:['details']);
   return {...result,replyText:plan.clarificationQuestion||result.replyText};
  }
+ if(!selectedSite)return clarify(['siteId']);
  const boundWorker=focusBound&&focus?.workerUserId&&'workerUserId' in actionSchemas[action.type].shape;
  if(boundWorker)slots.workerUserId=focus.workerUserId;
  if(['create_task','create_group_task','set_worker_wage_agreement','create_shift','correct_worker_language'].includes(action.type)&&plan.entities.workerRefs.length&&!boundWorker){
