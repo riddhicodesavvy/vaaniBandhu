@@ -10,12 +10,13 @@ if(namespace&&(env.NODE_ENV!=='test'||env.VB_RELEASE_TEST_AUTH!=='true'||env.FIR
 export const demoId=(value:string)=>{const h=createHash('sha256').update('vaanibandhu-demo:'+namespace+value).digest('hex');return `${h.slice(0,8)}-${h.slice(8,12)}-4${h.slice(13,16)}-a${h.slice(17,20)}-${h.slice(20,32)}`;};
 type Account={key:string;role:string;name:string;locale:string;trade?:string;email:string;password:string;firebaseUid:string;userId:string};
 const identities=[['contractor','contractor','Meera Sen','en',''],['rahul-painter','worker','Rahul','hi','Painter'],['rahul-electrician','worker','Rahul','hi','Electrician'],['asha','worker','Asha','ta','Mason'],['bijoy','worker','Bijoy','bn','Carpenter'],['hospital','hospital','Dr. Leela (simulated)','en',''],['other-contractor','contractor','Other Site Supervisor','en','']];
-export async function seedDemo(options:{credentialFile?:string;fixtureFile?:string;extraIdentities?:string[][]}={}){
+export async function seedDemo(options:{credentialFile?:string;fixtureFile?:string;extraIdentities?:string[][];fixtureIdentities?:string[][]}={}){
  if(options.extraIdentities?.length&&!namespace)throw Error('Additional release identities require the guarded test namespace');
+ if(options.fixtureIdentities&&!namespace)throw Error('Custom release identities require the guarded test namespace');
  const credentialFile=options.credentialFile||'.secrets/demo-accounts.json';
  const prior:Account[]=fs.existsSync(credentialFile)?JSON.parse(fs.readFileSync(credentialFile,'utf8')).accounts:[];
  const auth=firebaseAdminAuth(),accounts:Account[]=[];
- for(const [key,role,name,locale,trade]of [...identities,...(options.extraIdentities||[])]){
+ for(const [key,role,name,locale,trade]of [...(options.fixtureIdentities||identities),...(options.extraIdentities||[])]){
   const existing=prior.find(x=>x.key===key);
   const account:Account=existing??{key,role,name,locale,trade,email:`${namespace?namespace+'-':''}${key}@demo.vaanibandhu.invalid`,password:randomBytes(24).toString('base64url'),firebaseUid:'vb-demo-'+namespace+key,userId:demoId('user:'+key)};
   try{const user=await auth.getUser(account.firebaseUid);if(user.email!==account.email)throw new Error('Demo UID is occupied by a different account');if(!existing)await auth.updateUser(account.firebaseUid,{password:account.password});}

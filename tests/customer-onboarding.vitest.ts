@@ -128,3 +128,40 @@ it('keeps the new setup surface unavailable until rollout is explicitly enabled'
  vi.stubEnv('CUSTOMER_ONBOARDING_ENABLED','false');const customer=await account();
  expect(await request(customer.token,'/onboarding/status')).toMatchObject({status:404,body:{code:'ONBOARDING_UNAVAILABLE'}});
 });
+
+it('creates one additional empty site under overlapping retries, without copying workers or wage terms',async()=>{
+ const owner=await account(),created=await request(owner.token,'/onboarding/workspace',details());expect(created.status).toBe(201);
+ const input={...details().site,name:'Second customer construction site',city:'Kanyakumari'},key=randomUUID();
+ await admin.query('BEGIN');await admin.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['site-create:'+created.body.organizationId]);
+ const pending=Promise.all([request(owner.token,'/sites',input,key),request(owner.token,'/sites',input,key)]);
+ try{
+  await expect.poll(async()=>{
+   // The observer holds a transaction-level lock; refresh its statistics snapshot
+   // on each poll so the first zero-waiter observation cannot remain cached.
+   await admin.query('SELECT pg_stat_clear_snapshot()');
+   return Number((await admin.query("SELECT count(*) n FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND (query LIKE '%SELECT vb.create_construction_site%' OR query LIKE '%INSERT INTO vb.idempotency_records%')")).rows[0].n);
+  },{timeout:3000}).toBeGreaterThanOrEqual(2);
+ }finally{await admin.query('COMMIT');await pending;}
+ const outcomes=await pending;expect(outcomes.map(row=>row.status)).toEqual([201,201]);expect(outcomes[0].body.id).toBe(outcomes[1].body.id);
+ const site=outcomes[0].body;expect(site).toMatchObject({name:input.name,organizationId:created.body.organizationId,timezone:input.timezone});
+ expect(await request(owner.token,'/sites',{...input,name:'Different site'},key)).toMatchObject({status:409,body:{code:'IDEMPOTENCY_PAYLOAD_MISMATCH'}});
+ const facts=(await admin.query("SELECT (SELECT count(*) FROM vb.sites WHERE organization_id=$1)::int sites,(SELECT count(*) FROM vb.site_memberships WHERE site_id=$2)::int memberships,(SELECT count(*) FROM vb.contractor_profiles WHERE site_id=$2)::int contractors,(SELECT count(*) FROM vb.worker_profiles WHERE site_id=$2)::int workers,(SELECT count(*) FROM vb.worker_wage_agreements WHERE site_id=$2)::int agreements,(SELECT count(*) FROM vb.tasks WHERE site_id=$2)::int tasks,(SELECT count(*) FROM vb.audit_logs WHERE record_id=$2 AND action='site.created')::int audits",[created.body.organizationId,site.id])).rows[0];
+ expect(facts).toEqual({sites:2,memberships:1,contractors:1,workers:0,agreements:0,tasks:0,audits:1});
+ const workspace=await request(owner.token,'/workspace');expect(workspace.body.identity.scopes.map((scope:any)=>scope.siteId).sort()).toEqual([created.body.siteId,site.id].sort());
+});
+
+it('denies worker, cross-tenant, malformed and stale revoked site creation without partial records',async()=>{
+ const owner=await account(),other=await account(),created=await request(owner.token,'/onboarding/workspace',details()),another=await request(other.token,'/onboarding/workspace',details());
+ const input=details().site;
+ expect((await request(owner.token,'/sites',{...input,organizationId:another.body.organizationId})).status).toBe(400);
+ expect((await request(owner.token,'/sites',{...input,timezone:'Invalid/Place'})).status).toBe(400);
+ const cross=await fetch(base+'/api/sites',{method:'POST',headers:{Authorization:'Bearer '+owner.token,'X-Organization-Id':another.body.organizationId,'Content-Type':'application/json','Idempotency-Key':randomUUID()},body:JSON.stringify(input)});expect(cross.status).toBe(403);
+ const invite=await request(owner.token,'/enrollment',{}),worker=await account();await request(worker.token,'/enrollment/redeem',{code:invite.body.code,displayName:'Site worker',trade:'Painter',locale:'hi'});
+ const workerId=(await admin.query('SELECT id FROM vb.users WHERE firebase_uid=$1',[worker.uid])).rows[0].id;expect((await request(owner.token,'/enrollment/'+workerId+'/approve',{})).status).toBe(200);
+ expect(await request(worker.token,'/sites',input)).toMatchObject({status:403,body:{code:'CONTRACTOR_REQUIRED'}});
+ const stale=(await resolvePrincipal(owner.uid,owner.identity.auth_time)).principal;
+ await admin.query("UPDATE vb.site_memberships SET status='revoked' WHERE organization_id=$1 AND user_id=$2",[created.body.organizationId,stale.id]);
+ await expect(transaction(stale,db=>db.query('SELECT vb.create_construction_site($1,$2)',[JSON.stringify(input),randomUUID()]))).rejects.toMatchObject({code:'42501'});
+ expect(Number((await admin.query('SELECT count(*) n FROM vb.sites WHERE organization_id=$1',[created.body.organizationId])).rows[0].n)).toBe(1);
+ const permissions=(await admin.query("SELECT has_function_privilege('anon','vb.create_construction_site(jsonb,uuid)','EXECUTE') anon,has_function_privilege('authenticated','vb.create_construction_site(jsonb,uuid)','EXECUTE') authenticated")).rows[0];expect(permissions).toEqual({anon:false,authenticated:false});
+});

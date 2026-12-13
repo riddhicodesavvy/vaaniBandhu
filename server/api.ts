@@ -1,4 +1,5 @@
 import {withTurnCatalog} from './turn-catalog.ts';
+import {createConstructionSite} from './site-management.ts';
 import {deferSpeech} from './deferred-speech.ts';
 import {databasePriority} from './db-priority.ts';
 import {synthesize} from './media.ts';
@@ -106,6 +107,8 @@ export function createApi(dependencies:{authenticate?:express.RequestHandler;spo
  app.get('/api/audio/:id',async(req,res)=>{const audio=await readAudio(req.principal,z.uuid().parse(req.params.id));res.type(audio.mimeType).send(audio.bytes);});
  app.post('/api/localized/:kind/:id',contentLimit,async(req,res)=>{const kind=z.enum(['task','message','leave','question','shift','attendance']).parse(req.params.kind),locale=req.principal.locale;res.json(await businessTranslation(req.principal,kind,z.uuid().parse(req.params.id),locale,req.body.revision?z.number().int().positive().parse(req.body.revision):undefined));});
  app.get('/api/site-location',async(req,res)=>res.json(await siteLocation(req.principal)));
+ const siteCreateLimit=rateLimit({windowMs:3600000,limit:20,keyGenerator:req=>req.principal.organizationId+':'+req.principal.id,standardHeaders:'draft-8',legacyHeaders:false,message:{code:'SITE_CREATION_RATE_LIMITED',message:'Please wait before adding another site.',retryable:true}});
+ app.post('/api/sites',siteCreateLimit,async(req,res)=>{const result=await createConstructionSite(req.principal,req.body,req.header('Idempotency-Key'),req.requestId);res.set('Idempotency-Replayed',String(result.replayed)).status(result.status).json(result.body);});
  app.get('/api/leave-requests',async(req,res)=>res.json(await scopedRows(req.principal,req.query.allSites==='true',listLeave)));
  app.get('/api/wage-allocations',async(req,res)=>res.json(await scopedRows(req.principal,req.query.allSites==='true',listAllocations)));
  app.get('/api/conversations',async(req,res)=>res.json(await scopedRows(req.principal,req.query.allSites==='true',at=>conversationHistory(at))));

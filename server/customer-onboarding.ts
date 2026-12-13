@@ -2,10 +2,11 @@ import pg from 'pg';
 import {z} from 'zod';
 import {acquireConnection} from './db.ts';
 import {AppError,requireCondition} from './errors.ts';
+import {siteDetailsSchema} from './site-input.ts';
 export const workspaceNoticeVersion='workspace-2026-12-13';
 export const workspaceSetupSchema=z.object({
  displayName:z.string().trim().min(1).max(120),organizationName:z.string().trim().min(1).max(160),locale:z.enum(['en','hi','bn','ta']),
- site:z.object({name:z.string().trim().min(1).max(160),address:z.string().trim().max(500),city:z.string().trim().min(1).max(100),state:z.string().trim().min(1).max(100),country:z.string().trim().min(1).max(100),timezone:z.string().max(80).refine(value=>{try{new Intl.DateTimeFormat('en',{timeZone:value});return true;}catch{return false;}},'Choose a valid timezone')}).strict(),
+ site:siteDetailsSchema,
  noticeVersion:z.literal(workspaceNoticeVersion),acknowledged:z.literal(true),
 }).strict();
 export type OnboardingIdentity={uid:string;auth_time:number;email_verified?:boolean;firebase?:{sign_in_provider?:string}};

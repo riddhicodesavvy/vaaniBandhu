@@ -17,3 +17,4 @@
 .voice-workspace .voice-state{display:block;text-align:center}.past-turn{display:flex;flex-direction:column;gap:12px;margin-bottom:8px}.manual-entry{margin:12px 0}.manual-entry>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--muted)}
 @media(prefers-reduced-motion:reduce){.voice-workspace *{animation:none!important;transition:none!important}}
 .voice-first-shell .account-card>.locked-language{display:flex;margin:12px 0}
+.scope-picker summary{min-height:48px;line-height:1.5;padding:8px 0}.scope-purpose{font-weight:650;margin-right:12px;color:var(--secondary)}.scope-name{display:inline;overflow-wrap:anywhere}

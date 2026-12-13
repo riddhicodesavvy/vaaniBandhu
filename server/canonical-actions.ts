@@ -11,7 +11,7 @@ import {applyCorrections,resolvePluralWorkers} from './correction-reducer.ts';
 import {draftSummaryText} from './draft-preview.ts';
 
 /** Typed preparation only. All consequential changes retain domain confirmation. */
-export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperationPlan,memory:Record<string,any>,requestId:string,options:{requireSiteSelection?:boolean}={}){
+export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperationPlan,memory:Record<string,any>,requestId:string,options:{requireSiteSelection?:boolean;unresolvedSite?:boolean}={}){
  const action=plan.action!;
  domain.roleGate(p,action.type);
  const incomingRecordings=memory.incomingSourceRecordingIds||[];
@@ -28,13 +28,13 @@ export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperation
  if(currentUtterance)memory.currentUtterance=currentUtterance;
  if(focusBound){memory.focus=focus;memory.focusBoundToCurrentTurn=true;}
  memory.sourceRecordingIds=plan.conversationRef==='new'?incomingRecordings:[...new Set([...(memory.sourceRecordingIds||[]),...incomingRecordings])].slice(-8);
- const same=plan.conversationRef==='continue'||plan.conversationRef==='correct';
- let selectedSite=!options.requireSiteSelection||!!(focusBound&&focus?.siteId);
- const proposalSite=same&&memory.proposal?.actionType===action.type?memory.proposal.siteId:undefined;
+ const same=plan.conversationRef==='continue'||plan.conversationRef==='correct'||plan.conversationRef==='resume';
+ let selectedSite=!options.unresolvedSite&&(!options.requireSiteSelection||!!(focusBound&&focus?.siteId));
+ const proposalSite=!options.unresolvedSite&&same&&memory.proposal?.actionType===action.type?memory.proposal.siteId:undefined;
  if(options.requireSiteSelection&&proposalSite&&!focusBound){p=await principalAtSite(p,proposalSite);selectedSite=true;}
  let prior=same&&memory.proposal?.actionType===action.type?memory.proposal.slots:{};
  const activeDraftId=memory.pendingActionId||memory.recoverableActionId;
- if(same&&!Object.keys(prior).length&&activeDraftId){
+ if(same&&!options.unresolvedSite&&!Object.keys(prior).length&&activeDraftId){
   if(options.requireSiteSelection&&memory.assignmentSiteId&&!focusBound)p=await principalAtSite(p,memory.assignmentSiteId);
   const staged=await transaction(p,async db=>(await db.query('SELECT id,action_type,site_id,payload FROM vb.pending_actions WHERE id=$1 AND consumed_at IS NULL AND cancelled_at IS NULL AND expires_at>now()',[activeDraftId])).rows[0]).catch(()=>null);
   if(staged&&staged.action_type===action.type&&staged.payload&&typeof staged.payload==='object'){

@@ -5,6 +5,7 @@ import {chromium} from '@playwright/test';
 import pg from 'pg';
 import {copy} from '../../web/src/i18n-v2.ts';
 import {onboardingCopy,onboardingGuidance} from '../../web/src/features/authentication/onboarding-copy.ts';
+import {siteSetupCopy} from '../../web/src/features/workspace/CreateSite.tsx';
 const tag=process.argv[2];if(!tag||!/^[a-z0-9-]+$/.test(tag))throw Error('Owned browser batch required');
 const root=path.resolve('artifacts/production-release-20261213'),batch=path.join(root,'batches',tag);
 const target=JSON.parse(fs.readFileSync(path.join(batch,'browser-process.json'))).url;
@@ -51,6 +52,18 @@ try{
    if(facts?.locale!==locale||facts.status!=='active'||facts.workers!==0||facts.tasks!==0||facts.wages!==0||facts.facilities!==0||facts.provider_access_enabled||facts.site_name!==values[2]||facts.city!=='Madurai'||facts.timezone!=='Asia/Kolkata')throw Error('Authoritative first workspace facts differ');
    if(!row.renderedHome.includes(values[0]))throw Error('Home does not identify the newly registered contractor');
    await page.reload();await page.locator('.voice-workspace h1').waitFor({timeout:15000});row.survivesRefresh=(await page.locator('main').innerText()).includes(values[0]);
+   if(process.argv.includes('--with-sites')){
+    const siteCopy=siteSetupCopy[locale];
+    await page.locator('.scope-picker > summary').click();await page.getByRole('button',{name:siteCopy.add,exact:true}).click();await page.locator('.create-site-form').waitFor();await capture('add-site-form');
+    const siteInput={name:'Second customer site '+locale+' '+randomUUID().slice(0,6),address:'Second address supplied by customer',city:'Kanyakumari',state:'Tamil Nadu',country:'India',timezone:'Asia/Kolkata'};
+    for(const [field,value] of Object.entries(siteInput))await page.locator('.create-site-form').getByLabel(siteCopy[field],{exact:true}).fill(value);
+    const responsePromise=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/sites'&&response.request().method()==='POST');
+    await page.getByRole('button',{name:siteCopy.save,exact:true}).click();const response=await responsePromise;row.siteCreationStatus=response.status();const site=await response.json();if(response.status()!==201)throw Error('Additional site creation failed: '+(site.code||response.status()));
+    await page.waitForFunction(name=>document.querySelector('.scope-picker .scope-name')?.textContent===name,siteInput.name);await page.locator('.voice-workspace h1').waitFor();await capture('second-site-home');
+    row.secondSite=(await db.query("SELECT s.name,s.city,s.timezone,(SELECT count(*)::int FROM vb.worker_profiles WHERE site_id=s.id) workers,(SELECT count(*)::int FROM vb.tasks WHERE site_id=s.id) tasks,(SELECT count(*)::int FROM vb.worker_wage_agreements WHERE site_id=s.id) agreements,(SELECT count(*)::int FROM vb.site_memberships WHERE site_id=s.id) memberships,(SELECT count(*)::int FROM vb.audit_logs WHERE record_id=s.id AND action='site.created') audits FROM vb.sites s WHERE s.organization_id=$1 AND s.id=$2",[created.organizationId,site.id])).rows[0];
+    if(row.secondSite?.name!==siteInput.name||row.secondSite.city!==siteInput.city||row.secondSite.timezone!==siteInput.timezone||row.secondSite.workers!==0||row.secondSite.tasks!==0||row.secondSite.agreements!==0||row.secondSite.memberships!==1||row.secondSite.audits!==1)throw Error('Additional site facts or initial isolation differ');
+    await page.reload();await page.locator('.voice-workspace h1').waitFor();row.secondSiteSurvivesRefresh=(await page.locator('.scope-picker .scope-name').innerText())===siteInput.name;if(!row.secondSiteSurvivesRefresh)throw Error('New site selection did not survive refresh');
+   }
    if(!row.survivesRefresh||row.pageErrors.length||row.captures.some(value=>value.overflow))throw Error('Onboarding refresh, runtime or layout requirement failed');
    row.passed=true;
   }catch(error){row.error=error.message;await page.screenshot({path:path.join(output,locale+'-failure.png'),fullPage:true}).catch(()=>{});}

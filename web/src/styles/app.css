@@ -17,3 +17,4 @@
 
 @media(max-width:420px){.page-header:has(>h1){display:grid;grid-template-columns:48px minmax(0,1fr) 48px}.page-header>h1{grid-column:1/-1;grid-row:1;overflow-wrap:normal;word-break:normal}.page-header:has(>h1)>button{grid-row:2}.page-header:has(>h1)>button:last-child{grid-column:3}}
 .enrollment-card .setup-consent{display:flex;flex-direction:row;align-items:flex-start;gap:12px;padding:12px 0;min-height:48px}.enrollment-card .setup-consent input{width:22px;min-width:22px;height:22px;min-height:22px;padding:0;margin:2px 0 0;accent-color:var(--blue)}.pilot-next-step{display:grid;justify-items:center;gap:16px;margin:24px auto;max-width:640px;text-align:center}
+.create-site-form{margin-top:20px;max-width:640px}.create-site-form fieldset{border:0;padding:0;margin:0;display:grid;gap:16px;min-width:0}.site-context>.secondary{margin-top:16px}

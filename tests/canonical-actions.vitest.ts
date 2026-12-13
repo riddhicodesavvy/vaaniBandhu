@@ -33,6 +33,39 @@ it('single-site and explicitly selected-site task creation do not ask an unneces
  expect((await executeCanonicalPlan(p,plan('create_task',taskSlots),{},true,'single')).authOutcome).toBe('allow');
  fx.sites.push({id:'south',name:'South'});expect((await executeCanonicalPlan(p,plan('create_task',taskSlots),{},false,'selected')).authOutcome).toBe('allow');
 });
+it('an unresolved explicit site retains typed task facts without silently using the currently selected site',async()=>{
+ fx.sites.push({id:'south',name:'South'});const memory:any={};
+ const first=await executeCanonicalPlan(p,plan('create_task',taskSlots,{entities:{siteRefs:['Unlisted site']}}),memory,false,'first');
+ expect(first.authOutcome).toBe('needs_clarification');expect(memory.proposal.slots).toMatchObject(taskSlots);expect(memory.proposal.siteId).toBeUndefined();expect(fx.draft).not.toHaveBeenCalled();expect(fx.catalog).not.toHaveBeenCalled();
+ await executeCanonicalPlan(p,plan('create_task',{},{conversationRef:'continue',entities:{siteRefs:['North']}}),memory,true,'second');
+ expect(fx.draft).toHaveBeenCalledWith(expect.objectContaining({siteId:'north'}),'create_task',expect.objectContaining(taskSlots),'second');
+});
+it('an ambiguous site correction removes the saved site binding while retaining work and confirmation safety',async()=>{
+ fx.sites.push({id:'south',name:'South'});const memory:any={activeOperation:'tasks',proposal:{kind:'draft',actionType:'create_task',slots:taskSlots,siteId:'north'},pendingActionId:'old',pendingBinding:{id:'old'}};
+ const first=await executeCanonicalPlan(p,plan('create_task',{location:'A corrected location'},{conversationRef:'correct',entities:{siteRefs:['North','South']}}),memory,true,'first');
+ expect(first.authOutcome).toBe('needs_clarification');expect(memory.proposal.slots).toMatchObject({...taskSlots,location:'A corrected location'});expect(memory.proposal.siteId).toBeUndefined();expect(memory.pendingActionId).toBe('old');expect(fx.draft).not.toHaveBeenCalled();expect(fx.cancel).not.toHaveBeenCalled();
+});
+it('explicit resume retains saved partial task fields and its authorized site without restoring old confirmation authority',async()=>{
+ fx.sites.push({id:'south',name:'South'});
+ const {scheduledStart,scheduledEnd,...partial}=taskSlots;
+ const memory:any={operationContexts:{tasks:{proposal:{kind:'draft',actionType:'create_task',slots:partial,siteId:'north'},pendingActionId:'old',pendingBinding:{id:'old'},eligibleActionIds:['old']}},currentUtterance:'Resume the earlier task at these times'};
+ const result=await executeCanonicalPlan({...p,siteId:'south'},plan('create_task',{scheduledStart,scheduledEnd},{conversationRef:'resume'}),memory,true,'resume');
+ expect(result.pendingAction?.id).toBe('draft');
+ expect(fx.draft).toHaveBeenCalledWith(expect.objectContaining({siteId:'north'}),'create_task',expect.objectContaining(taskSlots),'resume');
+ expect(fx.cancel).not.toHaveBeenCalled();expect(memory.pendingBinding).toEqual({id:'draft',version:1,payloadHash:'hash'});expect(memory.eligibleActionIds).toEqual(['draft']);
+});
+it('a resumed incomplete task keeps its facts for clarification and creates no draft',async()=>{
+ const memory:any={operationContexts:{tasks:{proposal:{kind:'draft',actionType:'create_task',slots:{instructions:taskSlots.instructions}}}}};
+ const result=await executeCanonicalPlan(p,plan('create_task',{title:taskSlots.title},{conversationRef:'resume'}),memory,false,'resume');
+ expect(result.authOutcome).toBe('needs_clarification');expect(memory.proposal.slots).toMatchObject({instructions:taskSlots.instructions,title:taskSlots.title});expect(fx.draft).not.toHaveBeenCalled();
+});
+it('resume cannot inherit the slots of a different action from the same operation',async()=>{
+ const memory:any={operationContexts:{tasks:{proposal:{kind:'draft',actionType:'create_group_task',slots:taskSlots}}}};
+ const result=await executeCanonicalPlan(p,plan('create_task',{title:'A different action'},{conversationRef:'resume'}),memory,false,'resume');
+ expect(result.authOutcome).toBe('needs_clarification');expect(memory.proposal.slots.title).toBe('A different action');
+ for(const field of ['workerUserId','instructions','location','scheduledStart','scheduledEnd'])expect(memory.proposal.slots).not.toHaveProperty(field);
+ expect(fx.draft).not.toHaveBeenCalled();
+});
 it('partial typed slots produce clarification without a draft or mutation',async()=>{
  const memory:any={};const result=await executeCanonicalPlan(p,plan('create_task',{instructions:'Replace brackets'}),memory,false,'req');expect(result.authOutcome).toBe('needs_clarification');expect(fx.draft).not.toHaveBeenCalled();expect(memory.proposal.slots.instructions).toBe('Replace brackets');
 });

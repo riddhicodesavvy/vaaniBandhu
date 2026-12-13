@@ -23,6 +23,9 @@ if(process.env.VB_RELEASE_RESEED_PER_FILE==='true'){
   fs.copyFileSync('.secrets/demo-accounts.json','.secrets/p0-audit/demo-accounts.json');
   fs.copyFileSync('.secrets/demo-accounts.json','.secrets/manual-demo-accounts.json');
   if(/audit-security/.test(fs.readFileSync(testFile,'utf8')))seed(true);
+  if(/helpers\/multisite/.test(fs.readFileSync(testFile,'utf8'))){
+   execFileSync(process.execPath,['--import','tsx','scripts/release/seed-multisite-auth.ts'],{env:{...process.env,VB_RELEASE_MULTISITE:'true',VB_RELEASE_FIXTURE_NAMESPACE:randomBytes(8).toString('hex')},stdio:'pipe',windowsHide:true,timeout:60000});
+  }
  }
  for(const directory of ['artifacts/remediation-20261210','artifacts/p0-audit','artifacts/p1','artifacts/architecture-verification-20261211'])fs.mkdirSync(directory,{recursive:true});
 }

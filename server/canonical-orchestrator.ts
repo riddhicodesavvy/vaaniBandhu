@@ -66,7 +66,10 @@ export async function executeCanonicalPlan(
   let useAll = allSites || plan.scope === 'all_authorized';
   if(plan.entities.siteRefs.length){
     const sites=await authorizedSites(origin),matched=plan.entities.siteRefs.map(ref=>matchSites(ref,sites));
-    if(matched.some(rows=>rows.length!==1)||new Set(matched.map(rows=>rows[0].id)).size!==1)return clarify();
+    if(matched.some(rows=>rows.length!==1)||new Set(matched.map(rows=>rows[0].id)).size!==1){
+      if(plan.action)return prepareCanonicalAction(origin,{...plan,mode:'clarify',missingParams:['siteId'],clarificationQuestion:null},memory,requestId,{requireSiteSelection:true,unresolvedSite:true});
+      return clarify();
+    }
     p=await principalAtSite(origin,matched[0][0].id);useAll=false;
   }
 
