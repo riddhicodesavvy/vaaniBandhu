@@ -102,7 +102,7 @@ it('reports inactive AI for owner and enrolled worker and rejects paid HTTP entr
  const owner=await account(),created=await request(owner.token,'/onboarding/workspace',details());expect(created.status).toBe(201);
  const expected={serviceStatus:'pilot',providerAccessEnabled:false};
  expect((await request(owner.token,'/workspace')).body.identity.principal.customerService).toEqual(expected);
- for(const endpoint of ['/voice/turn','/voice/transcribe','/voice/read','/voice/content','/voice/speech/render','/supplier-research','/p1/messages/'+randomUUID()+'/translate','/localized/task/'+randomUUID()]){
+ for(const endpoint of ['/voice/turn','/voice/transcribe','/voice/read','/voice/content','/voice/speech/render','/supplier-research','/p1/messages/'+randomUUID()+'/translate']){
   expect(await request(owner.token,endpoint,{})).toMatchObject({status:403,body:{code:'WORKSPACE_AI_INACTIVE'}});
  }
  const invite=await request(owner.token,'/enrollment',{}),worker=await account();

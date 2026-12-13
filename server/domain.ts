@@ -53,6 +53,7 @@ async function taskForUpdate(db:Db,p:Principal,id:string,version?:number){
  return task;
 }
 const taskSelect=`SELECT t.*,
+ COALESCE((SELECT v.snapshot->>'sourceLocale' FROM vb.task_versions v WHERE v.id=t.current_revision_id AND v.task_id=t.id),'en') source_locale,
  COALESCE((SELECT jsonb_agg(to_jsonb(a)||jsonb_build_object('display_name',w.display_name,'worker_code',w.worker_code,'trade',w.trade,'locale',w.locale)) FROM vb.task_assignments a LEFT JOIN vb.worker_profiles w ON w.user_id=a.worker_user_id AND w.organization_id=a.organization_id AND w.site_id=a.site_id WHERE a.task_id=t.id),'[]'::jsonb) assignments,
  COALESCE((SELECT jsonb_agg(to_jsonb(c)||jsonb_build_object('task_id',t.id,'supervisor_active',vb.supervisor_active(c.organization_id,t.site_id,c.supervisor_id))) FROM vb.safety_clearances c JOIN vb.task_assignments a ON a.id=c.assignment_id WHERE a.task_id=t.id),'[]'::jsonb) clearances,
  COALESCE((SELECT jsonb_agg(to_jsonb(s)||jsonb_build_object('task_id',t.id)) FROM vb.safety_assessments s JOIN vb.task_assignments a ON a.id=s.assignment_id WHERE a.task_id=t.id),'[]'::jsonb) assessments,

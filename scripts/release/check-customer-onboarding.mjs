@@ -6,6 +6,7 @@ import pg from 'pg';
 import {copy} from '../../web/src/i18n-v2.ts';
 import {onboardingCopy,onboardingGuidance} from '../../web/src/features/authentication/onboarding-copy.ts';
 import {siteSetupCopy} from '../../web/src/features/workspace/CreateSite.tsx';
+import {customerFirstTask} from './customer-first-task-journey.mjs';
 const tag=process.argv[2];if(!tag||!/^[a-z0-9-]+$/.test(tag))throw Error('Owned browser batch required');
 const root=path.resolve('artifacts/production-release-20261213'),batch=path.join(root,'batches',tag);
 const target=JSON.parse(fs.readFileSync(path.join(batch,'browser-process.json'))).url;
@@ -19,7 +20,9 @@ const output=path.join(root,'customer-onboarding-'+tag+'-'+Date.now());fs.mkdirS
 const sizes=[[320,800],[360,800],[390,844],[768,1024],[1366,768],[1440,900],[1920,1080]],results=[];
 const browser=await chromium.launch({headless:true});
 try{
- for(const locale of ['en','hi','bn','ta']){
+ const requestedLocale=process.argv.find(value=>value.startsWith('--locale='))?.slice('--locale='.length);
+ if(requestedLocale&&!['en','hi','bn','ta'].includes(requestedLocale))throw Error('Unsupported verification locale');
+ for(const locale of requestedLocale?[requestedLocale]:['en','hi','bn','ta']){
   const context=await browser.newContext({viewport:{width:320,height:800},reducedMotion:'reduce'}),page=await context.newPage();
   const row={locale,scope:'Actual UI, official auth emulator and restricted PostgreSQL; synthetic new customer; verification email action emulated, not managed delivery',passed:false,captures:[],pageErrors:[]};
   const t=onboardingCopy[locale],c=copy(locale),email='new-customer-'+randomUUID()+'@example.test',password=randomBytes(24).toString('base64url');
@@ -63,6 +66,11 @@ try{
     row.secondSite=(await db.query("SELECT s.name,s.city,s.timezone,(SELECT count(*)::int FROM vb.worker_profiles WHERE site_id=s.id) workers,(SELECT count(*)::int FROM vb.tasks WHERE site_id=s.id) tasks,(SELECT count(*)::int FROM vb.worker_wage_agreements WHERE site_id=s.id) agreements,(SELECT count(*)::int FROM vb.site_memberships WHERE site_id=s.id) memberships,(SELECT count(*)::int FROM vb.audit_logs WHERE record_id=s.id AND action='site.created') audits FROM vb.sites s WHERE s.organization_id=$1 AND s.id=$2",[created.organizationId,site.id])).rows[0];
     if(row.secondSite?.name!==siteInput.name||row.secondSite.city!==siteInput.city||row.secondSite.timezone!==siteInput.timezone||row.secondSite.workers!==0||row.secondSite.tasks!==0||row.secondSite.agreements!==0||row.secondSite.memberships!==1||row.secondSite.audits!==1)throw Error('Additional site facts or initial isolation differ');
     await page.reload();await page.locator('.voice-workspace h1').waitFor();row.secondSiteSurvivesRefresh=(await page.locator('.scope-picker .scope-name').innerText())===siteInput.name;if(!row.secondSiteSurvivesRefresh)throw Error('New site selection did not survive refresh');
+   }
+   if(process.argv.includes('--with-first-task')){
+    if(process.argv.includes('--with-sites'))throw Error('Use a distinct first-task fixture so its site scope remains explicit');
+    row.lifecycle=await customerFirstTask({page,browser,db,target,locale,organizationId:created.organizationId,siteId:created.siteId,output,sizes});row.captures.push(...row.lifecycle.captures);
+    if(!row.lifecycle.passed)throw Error(row.lifecycle.error||'Manual customer lifecycle failed');
    }
    if(!row.survivesRefresh||row.pageErrors.length||row.captures.some(value=>value.overflow))throw Error('Onboarding refresh, runtime or layout requirement failed');
    row.passed=true;

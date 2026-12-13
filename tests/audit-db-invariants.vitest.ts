@@ -1,9 +1,8 @@
 import { it, expect, afterAll } from 'vitest';
-import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { securityPrincipal, securityFixture } from './helpers/audit-security.ts';
 import { demoPrincipal } from './helpers/demo.ts';
-import { resolvePrincipal } from '../server/auth.ts';
+import { authenticateDemo } from './helpers/multisite.ts';
 import { draftAction, confirmAction, getTask, getTaskAcrossSites, reportIncident } from '../server/domain.ts';
 import { principalAtSite, authorizedSites } from '../server/sites.ts';
 import { transaction, closePool, type Principal } from '../server/db.ts';
@@ -120,8 +119,7 @@ audit('DB invariant 2: concurrent distinct allocations against overlapping shift
 
 audit('DB invariant 3: getTaskAcrossSites & handover_event invalid transition guard', async () => {
     // Cross-site lookup on Sunrise demo contractor (read-only) without changing active principal siteId
-    const acct = JSON.parse(fs.readFileSync('.secrets/manual-demo-accounts.json', 'utf8')).accounts.find((a: any) => a.key === 'contractor');
-    const cCourtyard = (await resolvePrincipal(acct.firebaseUid, Date.now() / 1000)).principal;
+    const cCourtyard = (await authenticateDemo('contractor')).principal;
     const sites = await authorizedSites(cCourtyard);
     expect(sites.length).toBeGreaterThanOrEqual(2);
     const bp = sites.find(s => s.name.includes('Business Park'));

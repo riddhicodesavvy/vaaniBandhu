@@ -67,7 +67,7 @@ export async function executeCanonicalPlan(
   if(plan.entities.siteRefs.length){
     const sites=await authorizedSites(origin),matched=plan.entities.siteRefs.map(ref=>matchSites(ref,sites));
     if(matched.some(rows=>rows.length!==1)||new Set(matched.map(rows=>rows[0].id)).size!==1){
-      if(plan.action)return prepareCanonicalAction(origin,{...plan,mode:'clarify',missingParams:['siteId'],clarificationQuestion:null},memory,requestId,{requireSiteSelection:true,unresolvedSite:true});
+      if(plan.action){const result=await prepareCanonicalAction(origin,{...plan,mode:'clarify',missingParams:['siteId'],clarificationQuestion:null},memory,requestId,{requireSiteSelection:true,unresolvedSite:true});return {...result,records:sites};}
       return clarify();
     }
     p=await principalAtSite(origin,matched[0][0].id);useAll=false;
@@ -107,8 +107,10 @@ export async function executeCanonicalPlan(
   }
   if(plan.action){
     const newTask=['create_task','create_group_task'].includes(plan.action.type);
-    const requireSiteSelection=newTask&&useAll&&(await authorizedSites(origin)).length>1;
-    return prepareCanonicalAction(p,plan,memory,requestId,{requireSiteSelection});
+    const sites=newTask&&useAll?await authorizedSites(origin):[];
+    const requireSiteSelection=sites.length>1;
+    const result=await prepareCanonicalAction(p,plan,memory,requestId,{requireSiteSelection,explicitSite:plan.entities.siteRefs.length>0});
+    return requireSiteSelection&&result.authOutcome==='needs_clarification'&&!memory.proposal?.siteId?{...result,records:sites}:result;
   }
 
   // Resolve every child before any domain service executes.

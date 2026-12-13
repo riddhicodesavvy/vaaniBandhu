@@ -58,7 +58,7 @@ export function ConversationResults({voice,w,c,navigate}:{voice:Voice;w:Workspac
   if(row.starts_at&&row.ends_at)return <article className="record-card" key={key}><h3>{row.display_name||row.label||row.site_name||c.details}</h3><p>{new Date(row.starts_at).toLocaleString(w.locale)} — {new Date(row.ends_at).toLocaleString(w.locale)}</p><p>{row.reason||row.response||''}</p><button className="secondary" onClick={()=>navigate('workforce')}>{c.details}</button></article>;
   if(row.summary&&'acknowledgement'in row)return <article className="record-card" key={key}><h3>{row.summary.patient||c.reports}</h3><p>{row.summary.reportedFacts||row.summary.facts}</p><button className="secondary" onClick={()=>navigate('handovers',row.id)}>{c.details}</button></article>;
   if(row.original_text||row.question)return <article className="record-card" key={key}><p>{row.original_text||row.question}</p><p>{row.translated_text||row.reply||''}</p></article>;
-  if((row.display_name||row.name)&&(row.trade||Array.isArray(row.reasons)))return <article className="record-card" key={key}><h3>{row.display_name||row.name}</h3><p>{row.trade} · {row.site_name||row.siteName||''}</p><button className="secondary" onClick={()=>void voice.send((row.display_name||row.name)+' '+(row.trade||''))}>{c.details}</button></article>;
+  if((row.display_name||row.name)&&(row.trade||Array.isArray(row.reasons)))return <article className="record-card" key={key}><h3>{row.display_name||row.name}</h3><p>{row.trade} · {row.site_name||row.siteName||''}</p>{typeof row.availabilityText==='string'&&<p>{row.availabilityText}</p>}<button className="secondary" onClick={()=>void voice.send((row.display_name||row.name)+' '+(row.trade||''))}>{c.details}</button></article>;
   return null;
  })}</div>;
 }

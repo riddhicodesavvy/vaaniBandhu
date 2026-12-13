@@ -24,6 +24,8 @@ if(process.env.VB_RELEASE_RESEED_PER_FILE==='true'){
   fs.copyFileSync('.secrets/demo-accounts.json','.secrets/manual-demo-accounts.json');
   if(/audit-security/.test(fs.readFileSync(testFile,'utf8')))seed(true);
   if(/helpers\/multisite/.test(fs.readFileSync(testFile,'utf8'))){
+   const directory=path.join(current,'.secrets','release-multisite');
+   if(fs.existsSync(directory))fs.renameSync(directory,path.join(current,'.secrets','release-multisite-previous-'+randomBytes(8).toString('hex')));
    execFileSync(process.execPath,['--import','tsx','scripts/release/seed-multisite-auth.ts'],{env:{...process.env,VB_RELEASE_MULTISITE:'true',VB_RELEASE_FIXTURE_NAMESPACE:randomBytes(8).toString('hex')},stdio:'pipe',windowsHide:true,timeout:60000});
   }
  }

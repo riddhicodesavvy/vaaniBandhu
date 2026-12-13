@@ -79,7 +79,7 @@ export function createApi(dependencies:{authenticate?:express.RequestHandler;spo
  app.use('/api',dependencies.authenticate||authenticate);
  app.use('/api',(req,_res,next)=>{
   const disabled=req.principal.customerService?.providerAccessEnabled===false;
-  const needsProvider=req.method==='POST'&&(['/voice/turn','/voice/transcribe','/voice/content','/voice/read','/voice/speech/render','/supplier-research'].includes(req.path)||req.path.startsWith('/localized/')||/^\/p1\/messages\/[^/]+\/translate$/.test(req.path)||(req.path==='/voice/bind'&&req.body.skipAudio!==true));
+  const needsProvider=req.method==='POST'&&(['/voice/turn','/voice/transcribe','/voice/content','/voice/read','/voice/speech/render','/supplier-research'].includes(req.path)||/^\/p1\/messages\/[^/]+\/translate$/.test(req.path)||(req.path==='/voice/bind'&&req.body.skipAudio!==true));
   if(disabled&&needsProvider){next(new AppError(403,'WORKSPACE_AI_INACTIVE','Voice and AI assistance have not been activated for this workspace. Use the manual tools.'));return;}
   next();
  });

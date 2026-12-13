@@ -1,4 +1,5 @@
 import {querySequence} from './query-sequence.ts';
+import {agreementReviewText,automaticAttendanceTime,attendanceDecisionText} from './attendance-review-copy.ts';
 import {wageLabels} from '../web/src/services/business-labels.ts';
 import {labels,attendanceState} from '../web/src/services/attendance-copy.ts';
 import {randomUUID} from 'node:crypto';
@@ -38,9 +39,9 @@ export async function attendanceSummary(p:Principal,type:string,v:any,existingDb
   const worker=(await db.query('SELECT display_name FROM vb.worker_profiles WHERE organization_id=$1 AND site_id=$2 AND user_id=$3 AND vb.worker_active(organization_id,site_id,user_id)',[p.organizationId,p.siteId,v.workerUserId])).rows[0];requireCondition(worker,404,'WORKER_UNAVAILABLE','Choose an authorized worker.');
   const latest=(await db.query('SELECT max(version) AS version FROM vb.worker_wage_agreements WHERE organization_id=$1 AND site_id=$2 AND worker_user_id=$3',[p.organizationId,p.siteId,v.workerUserId])).rows[0];
   requireCondition(Number(latest.version||0)===v.expectedVersion,409,'AGREEMENT_CHANGED','Review the current wage agreement.');requireCondition(v.effectiveDate>=attendanceDay(p),422,'RETROACTIVE_RATE_FORBIDDEN','Use a separately authorized correction for earlier work.');
-  return `${worker.display_name}: ${formatPaise(v.ratePaise,p.locale)} / ${v.basis}; effective ${v.effectiveDate}; INR; version ${v.expectedVersion+1}; overtime after ${formatDuration(v.standardDayMinutes,p.locale)} at ${v.overtimeMultiplierBps/10000}×; ${v.paidBreaks?'paid':'unpaid'} breaks. Earlier work is unchanged.`;
+  return agreementReviewText(p,worker.display_name,v);
  }
- if(type==='clock_in_attendance')return labels[p.locale].start+'. '+attendanceDay(p)+'. Server records the time.';
+ if(type==='clock_in_attendance')return labels[p.locale].start+'. '+attendanceDay(p)+'. '+automaticAttendanceTime(p.locale);
  const row=(await db.query('SELECT a.*,w.display_name FROM vb.attendance a JOIN vb.worker_profiles w ON w.user_id=a.worker_user_id AND w.organization_id=a.organization_id AND w.site_id=a.site_id WHERE a.id=$1',[v.attendanceId])).rows[0];requireCondition(row,404,'ATTENDANCE_NOT_FOUND','Choose the attendance session.');
  requireCondition(v.expectedVersion===row.version,409,'VERSION_CONFLICT','Review the latest attendance version.');
  if(type==='verify_attendance'){recent(p);
@@ -51,7 +52,7 @@ export async function attendanceSummary(p:Principal,type:string,v:any,existingDb
   const snap=row.agreement_snapshot||await agreement(db,row.worker_user_id,String(row.work_date).slice(0,10),row.created_at);
   const statement=await attendanceStatement(db,{...row,agreement_snapshot:snap}),next=attendanceAmount(snap,revised);
   if(v.decision==='adjust'){const origPaise=row.original_calculated_paise??attendanceAmount(snap,row.reported_minutes)?.earnedPaise??null;const cut=formatDuration(row.reported_minutes-revised,p.locale),before=origPaise==null?labels[p.locale].pending:formatPaise(origPaise,p.locale),after=next?formatPaise(next.earnedPaise,p.locale):labels[p.locale].pending;return `${row.display_name}: ${labels[p.locale].recorded}: ${formatDuration(row.reported_minutes,p.locale)}. ${labels[p.locale].reason}: ${v.reason}. ${labels[p.locale].adjustment}: ${cut}; ${origPaise!=null&&next?formatPaise(BigInt(origPaise)-BigInt(next.earnedPaise),p.locale):labels[p.locale].pending}. ${labels[p.locale].payable}: ${formatDuration(revised,p.locale)}. ${labels[p.locale].original}: ${before}; ${labels[p.locale].approved}: ${after}. ${labels[p.locale].unpaid}`;}
-  return statementText(statement,p)+` ${v.decision}: ${formatDuration(revised,p.locale)}; ${next?formatPaise(next.earnedPaise,p.locale):labels[p.locale].pending}. ${v.reason||''}`;
+  return statementText(statement,p)+` ${attendanceDecisionText(p.locale,v.decision)}: ${formatDuration(revised,p.locale)}; ${next?formatPaise(next.earnedPaise,p.locale):labels[p.locale].pending}. ${v.reason||''}`;
  }
  requireCondition(row.worker_user_id===p.id&&activeStates.includes(row.session_state),409,'NO_ACTIVE_ATTENDANCE','No active attendance session.');
  requireCondition(type!=='pause_attendance'||row.session_state==='working',409,'ALREADY_ON_BREAK','Already on break.');requireCondition(type!=='resume_attendance'||row.session_state==='on_break',409,'NOT_ON_BREAK','No break is active.');

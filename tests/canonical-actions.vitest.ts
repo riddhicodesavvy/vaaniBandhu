@@ -1,9 +1,12 @@
 import {beforeEach,expect,it,vi} from 'vitest';
-const fx=vi.hoisted(()=>({gate:vi.fn(),draft:vi.fn(),cancel:vi.fn(),catalog:vi.fn(),task:vi.fn(),sites:[] as any[]}));
-vi.mock('../server/domain.ts',()=>({roleGate:fx.gate,draftAction:async(p:any,type:any,payload:any,requestId:any,replacesId?:string)=>{if(replacesId)await fx.cancel(p,replacesId);return fx.draft(p,type,payload,requestId);},cancelDraft:fx.cancel,getTask:fx.task,getTaskAcrossSites:async(p:any,id:string)=>({principal:p,task:await fx.task(p,id)})}));
+const fx=vi.hoisted(()=>({gate:vi.fn(),draft:vi.fn(),cancel:vi.fn(),catalog:vi.fn(),task:vi.fn(),validate:vi.fn(),rank:vi.fn(),query:vi.fn(),sites:[] as any[]}));
+vi.mock('../server/db.ts',()=>({transaction:async(_p:any,work:any)=>work({query:fx.query})}));
+vi.mock('../server/domain.ts',()=>({roleGate:fx.gate,validateAssignment:fx.validate,draftAction:async(p:any,type:any,payload:any,requestId:any,replacesId?:string)=>{if(replacesId)await fx.cancel(p,replacesId);return fx.draft(p,type,payload,requestId);},cancelDraft:fx.cancel,getTask:fx.task,getTaskAcrossSites:async(p:any,id:string)=>({principal:p,task:await fx.task(p,id)})}));
+vi.mock('../server/worker-availability.ts',async original=>({...await original<any>(),rankWorkers:fx.rank}));
 vi.mock('../server/sites.ts',()=>({organizationWorkers:fx.catalog,authorizedSites:async()=>fx.sites,matchSites:(ref:string,sites:any[])=>sites.filter(site=>site.id===ref||site.name===ref),principalAtSite:async(p:any,id:string)=>({...p,siteId:id,name:fx.sites.find(site=>site.id===id)?.name})}));
 import {validateCanonicalPlan} from '../server/canonical-plan.ts';
 import {executeCanonicalPlan} from '../server/canonical-orchestrator.ts';
+import {AppError} from '../server/errors.ts';
 const ids={actor:'00000000-0000-4000-8000-000000000001',worker:'00000000-0000-4000-8000-000000000002',task:'00000000-0000-4000-8000-000000000003'};
 const p={id:ids.actor,firebaseUid:'fixture',role:'contractor',locale:'en',siteId:'north',organizationId:'org',facilityId:null,authTime:Date.now()/1000} as const;
 const taskSlots={workerUserId:ids.worker,title:'Repair landing rail',instructions:'Replace loose rail brackets',location:'North landing',scheduledStart:'2027-01-05T09:00:00+05:30',scheduledEnd:'2027-01-05T17:00:00+05:30'};
@@ -14,7 +17,7 @@ for(const [ref,names]of [['Li',['Li Wen','Li Chen','Ng Tao']],['রবি',['র
  await executeCanonicalPlan(p,plan('create_group_task',payload,{entities:{workerRefs:[ref],pluralGroupRef:ref}}),{currentUtterance:'Shared assignment for '+ref},false,'req');
  expect(fx.draft).toHaveBeenCalledWith(p,'create_group_task',expect.objectContaining({workerUserIds:people.slice(0,2).map(w=>w.user_id)}),'req');
 });
-beforeEach(()=>{vi.clearAllMocks();fx.sites=[{id:'north',name:'North'}];fx.gate.mockReset();fx.cancel.mockReset();fx.catalog.mockResolvedValue([{user_id:ids.worker,display_name:'Mira Vale',worker_code:'W-A',site_id:'north',trade:'Carpenter'}]);fx.draft.mockResolvedValue({id:'draft',version:1,payload_hash:'hash'});fx.task.mockResolvedValue({id:ids.task,version:4,current_revision_id:'revision',assignments:[{id:'assignment',worker_user_id:ids.worker}]});});
+beforeEach(()=>{vi.clearAllMocks();fx.query.mockReset();fx.query.mockRejectedValue(new Error('Unexpected mocked database read'));fx.validate.mockResolvedValue(undefined);fx.rank.mockResolvedValue([]);fx.sites=[{id:'north',name:'North'}];fx.gate.mockReset();fx.cancel.mockReset();fx.catalog.mockResolvedValue([{user_id:ids.worker,display_name:'Mira Vale',worker_code:'W-A',site_id:'north',trade:'Carpenter'}]);fx.draft.mockResolvedValue({id:'draft',version:1,payload_hash:'hash'});fx.task.mockResolvedValue({id:ids.task,version:4,current_revision_id:'revision',assignments:[{id:'assignment',worker_user_id:ids.worker}]});});
 it('all-sites task creation asks for a site and retains supplied facts until an authorized site is chosen',async()=>{
  fx.sites.push({id:'south',name:'South'});const memory:any={};
  const first=await executeCanonicalPlan(p,plan('create_task',taskSlots),memory,true,'first');
@@ -115,3 +118,60 @@ it('an unrecognized recipient ID cannot create a task preview',async()=>{const r
 
 it('a successfully replaced preview clears stale recovery eligibility',async()=>{const memory:any={activeOperation:'tasks',pendingActionId:'old',recoverableActionId:'old'};await executeCanonicalPlan(p,plan('create_task',taskSlots),memory,false,'req');expect(memory.recoverableActionId).toBeUndefined();expect(memory.pendingActionId).toBe('draft');});
 it('ordered corrections are applied to typed action slots before validating the preview',async()=>{await executeCanonicalPlan(p,plan('create_task',taskSlots,{corrections:[{field:'location',newValue:'Fixture Bay',sequence:2},{field:'location',newValue:'Fixture Ridge',sequence:1}]}),{},false,'req');expect(fx.draft).toHaveBeenCalledWith(p,'create_task',expect.objectContaining({location:'Fixture Bay'}),'req');});
+
+it('a spoken worker reference survives site clarification and resolves without asking for the same person again',async()=>{
+ fx.sites.push({id:'south',name:'South'});const memory:any={};const {workerUserId,...slots}=taskSlots;
+ await executeCanonicalPlan(p,plan('create_task',slots,{entities:{workerRefs:['Mira Vale']}}),memory,true,'first');
+ expect(memory.proposal.entities.workerRefs).toEqual(['Mira Vale']);expect(fx.draft).not.toHaveBeenCalled();
+ await executeCanonicalPlan(p,plan('create_task',{},{conversationRef:'continue',entities:{siteRefs:['North']}}),memory,true,'second');
+ expect(fx.validate).toHaveBeenCalledWith({...p,name:'North'},'create_task',expect.objectContaining({workerUserId:ids.worker}));
+ expect(fx.draft).toHaveBeenCalledWith({...p,name:'North'},'create_task',expect.objectContaining(taskSlots),'second');
+});
+const availability=(extra:any={})=>({userId:ids.worker,workerCode:'W-A',name:'Mira Vale',trade:'Carpenter',siteId:'north',siteName:'North',eligible:true,reasons:['AVAILABLE'],evidence:[{code:'AVAILABLE'}],workloadMinutes:0,...extra});
+it('an unavailable named worker yields verified conflict evidence and retained facts without a misleading preview',async()=>{
+ const blocked=availability({eligible:false,reasons:['CROSS_SITE_CONFLICT'],evidence:[{code:'CROSS_SITE_CONFLICT',taskTitle:'Recorded inspection',siteName:'Other authorized site',startsAt:taskSlots.scheduledStart,endsAt:taskSlots.scheduledEnd}]});
+ fx.validate.mockRejectedValueOnce(Object.assign(new AppError(409,'CROSS_SITE_CONFLICT','conflict'),{availability:blocked}));const memory:any={};
+ const result=await executeCanonicalPlan(p,plan('create_task',taskSlots),memory,false,'request');
+ expect(result.authOutcome).toBe('needs_clarification');expect(result.replyText).toContain('Recorded inspection');expect(result.replyText).toContain('Other authorized site');expect(result.records).toEqual([expect.objectContaining({userId:ids.worker,eligible:false,availabilityText:expect.any(String)})]);
+ expect(memory.proposal.slots).toMatchObject(taskSlots);expect(memory.proposal.siteId).toBe('north');expect(fx.draft).not.toHaveBeenCalled();
+});
+it('explicit delegated selection uses only eligible authorized candidates and a server-generated rationale',async()=>{
+ fx.rank.mockResolvedValue([availability({userId:ids.actor}),availability()]);
+ const result=await executeCanonicalPlan(p,plan('create_task',{...taskSlots,workerUserId:ids.actor,selectionBasis:'Model says to skip checks'},{entities:{workerSelection:'available',trade:'Carpenter'}}),{},false,'delegated');
+ expect(result.authOutcome).toBe('allow');expect(fx.rank).toHaveBeenCalledWith(p,taskSlots.scheduledStart,taskSlots.scheduledEnd,'Carpenter');
+ expect(fx.validate).toHaveBeenCalledWith(p,'create_task',expect.objectContaining({workerUserId:ids.worker,selectionBasis:expect.stringMatching(/^Server selection:/)}));
+ expect(fx.draft.mock.calls[0][2].selectionBasis).not.toContain('skip checks');expect(fx.draft.mock.calls[0][2].workerUserId).toBe(ids.worker);
+});
+it.each(['hi','bn','ta'] as const)('no eligible candidate gives useful native %s guidance and stages nothing',async locale=>{
+ fx.rank.mockResolvedValue([availability({eligible:false,reasons:['OUTSIDE_WORK_SHIFT'],evidence:[{code:'OUTSIDE_WORK_SHIFT'}]})]);
+ const memory:any={};const result=await executeCanonicalPlan({...p,locale},plan('create_task',taskSlots,{entities:{workerSelection:'available',trade:'Carpenter'}}),memory,false,'none');
+ expect(result.authOutcome).toBe('needs_clarification');expect(result.outputLocale).toBe(locale);expect(result.replyText).toMatch(locale==='hi'?/[\u0900-\u097f]/:locale==='bn'?/[\u0980-\u09ff]/:/[\u0b80-\u0bff]/);expect(result.records).toEqual([expect.objectContaining({eligible:false,availabilityText:expect.any(String)})]);
+ expect(memory.proposal.workerSelection).toBe('available');expect(memory.proposal.slots.workerUserId).toBeUndefined();expect(fx.draft).not.toHaveBeenCalled();
+});
+it('delegation asks for missing trade or schedule before ranking and retains the selection on follow-up',async()=>{
+ const {workerUserId,scheduledStart,scheduledEnd,...partial}=taskSlots;const memory:any={};
+ await executeCanonicalPlan(p,plan('create_task',partial,{entities:{workerSelection:'available'}}),memory,false,'first');expect(fx.rank).not.toHaveBeenCalled();
+ expect(memory.proposal.workerSelection).toBe('available');fx.rank.mockResolvedValue([availability()]);
+ await executeCanonicalPlan(p,plan('create_task',{scheduledStart,scheduledEnd},{conversationRef:'continue',entities:{trade:'Carpenter'}}),memory,false,'second');
+ expect(fx.draft).toHaveBeenCalledWith(p,'create_task',expect.objectContaining({...taskSlots,requiredTrade:'Carpenter'}),'second');
+});
+it('delegating an unspecified group never silently chooses a crew size',async()=>{
+ const {workerUserId,...slots}=taskSlots;const result=await executeCanonicalPlan(p,plan('create_group_task',slots,{entities:{workerSelection:'available',trade:'Carpenter'}}),{},false,'group');
+ expect(result.authOutcome).toBe('needs_clarification');expect(result.replyText).toContain('which workers');expect(fx.rank).not.toHaveBeenCalled();expect(fx.draft).not.toHaveBeenCalled();
+});
+it('eligibility infrastructure failures are propagated rather than reported as a verified restriction',async()=>{
+ fx.validate.mockRejectedValueOnce(Object.assign(new Error('database unavailable'),{code:'08006'}));
+ await expect(executeCanonicalPlan(p,plan('create_task',taskSlots),{},false,'request')).rejects.toMatchObject({code:'08006'});expect(fx.draft).not.toHaveBeenCalled();
+});
+it('an explicit corrected site overrides the site of recovered staged fields',async()=>{
+ fx.sites.push({id:'south',name:'South'});fx.catalog.mockResolvedValue(['north','south'].map(site_id=>({user_id:ids.worker,display_name:'Mira Vale',worker_code:'W-A',site_id,trade:'Carpenter'})));
+ fx.query.mockResolvedValue({rows:[{id:'old',action_type:'create_task',site_id:'north',payload:taskSlots}]});
+ const memory:any={activeOperation:'tasks',pendingActionId:'old',assignmentSiteId:'north'};
+ await executeCanonicalPlan(p,plan('create_task',{location:'South landing'},{conversationRef:'correct',entities:{siteRefs:['South']}}),memory,true,'correct');
+ expect(fx.draft).toHaveBeenCalledWith({...p,siteId:'south',name:'South'},'create_task',expect.objectContaining({...taskSlots,location:'South landing'}),'correct');
+});
+it('staged-field recovery propagates a database failure without asking the user to repeat saved work',async()=>{
+ fx.query.mockRejectedValue(Object.assign(new Error('connection unavailable'),{code:'08006'}));
+ const memory:any={activeOperation:'tasks',pendingActionId:'old',assignmentSiteId:'north'};
+ await expect(executeCanonicalPlan(p,plan('create_task',{location:'Corrected landing'},{conversationRef:'correct'}),memory,false,'correct')).rejects.toMatchObject({code:'08006'});expect(fx.draft).not.toHaveBeenCalled();expect(fx.cancel).not.toHaveBeenCalled();
+});

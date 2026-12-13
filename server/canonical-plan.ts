@@ -51,6 +51,7 @@ export const temporalSpecSchema = z.object({
 export const entityRefsSchema = z.object({
   workerRefs: z.array(z.string().max(160)).max(10).default([]),
   pluralGroupRef: z.string().max(120).nullable().optional(),
+  workerSelection:z.enum(['named','available']).nullable().optional(),
   thirdPartyScope: z.enum(['self', 'named_other', 'colleagues', 'all_authorized']).default('self'),
   siteRefs: z.array(z.string().max(200)).max(10).default([]),
   trade: z.string().max(80).nullable().optional(),

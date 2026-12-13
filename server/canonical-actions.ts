@@ -9,9 +9,12 @@ import {enterOperation,type Operation} from './conversation-context.ts';
 import {attendanceRecordsTyped} from './attendance-read.ts';
 import {applyCorrections,resolvePluralWorkers} from './correction-reducer.ts';
 import {draftSummaryText} from './draft-preview.ts';
+import {rankWorkers,type WorkerAvailability} from './worker-availability.ts';
+import {assignmentAvailabilityText,assignmentAvailabilityGuidance} from './assignment-availability.ts';
+import {AppError} from './errors.ts';
 
 /** Typed preparation only. All consequential changes retain domain confirmation. */
-export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperationPlan,memory:Record<string,any>,requestId:string,options:{requireSiteSelection?:boolean;unresolvedSite?:boolean}={}){
+export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperationPlan,memory:Record<string,any>,requestId:string,options:{requireSiteSelection?:boolean;unresolvedSite?:boolean;explicitSite?:boolean}={}){
  const action=plan.action!;
  domain.roleGate(p,action.type);
  const incomingRecordings=memory.incomingSourceRecordingIds||[];
@@ -29,24 +32,30 @@ export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperation
  if(focusBound){memory.focus=focus;memory.focusBoundToCurrentTurn=true;}
  memory.sourceRecordingIds=plan.conversationRef==='new'?incomingRecordings:[...new Set([...(memory.sourceRecordingIds||[]),...incomingRecordings])].slice(-8);
  const same=plan.conversationRef==='continue'||plan.conversationRef==='correct'||plan.conversationRef==='resume';
+ const previousProposal=same&&memory.proposal?.actionType===action.type?memory.proposal:undefined;
+ const explicitWorker='workerUserId' in action.payload&&action.payload.workerUserId!=null;
+ const workerRefs:string[]=plan.entities.workerRefs.length?plan.entities.workerRefs:!explicitWorker&&previousProposal?.entities?.workerRefs||[];
+ const workerSelection=plan.entities.workerSelection||(plan.entities.workerRefs.length||explicitWorker?'named':previousProposal?.workerSelection)||'named';
+ const chooseAvailable=action.type==='create_task'&&workerSelection==='available';
+ const entities={...plan.entities,workerRefs:chooseAvailable?[]:workerRefs,pluralGroupRef:plan.entities.pluralGroupRef||previousProposal?.entities?.pluralGroupRef};
  let selectedSite=!options.unresolvedSite&&(!options.requireSiteSelection||!!(focusBound&&focus?.siteId));
  const proposalSite=!options.unresolvedSite&&same&&memory.proposal?.actionType===action.type?memory.proposal.siteId:undefined;
- if(options.requireSiteSelection&&proposalSite&&!focusBound){p=await principalAtSite(p,proposalSite);selectedSite=true;}
+ if(options.requireSiteSelection&&proposalSite&&!focusBound&&!options.explicitSite){p=await principalAtSite(p,proposalSite);selectedSite=true;}
  let prior=same&&memory.proposal?.actionType===action.type?memory.proposal.slots:{};
  const activeDraftId=memory.pendingActionId||memory.recoverableActionId;
  if(same&&!options.unresolvedSite&&!Object.keys(prior).length&&activeDraftId){
-  if(options.requireSiteSelection&&memory.assignmentSiteId&&!focusBound)p=await principalAtSite(p,memory.assignmentSiteId);
-  const staged=await transaction(p,async db=>(await db.query('SELECT id,action_type,site_id,payload FROM vb.pending_actions WHERE id=$1 AND consumed_at IS NULL AND cancelled_at IS NULL AND expires_at>now()',[activeDraftId])).rows[0]).catch(()=>null);
+  if(options.requireSiteSelection&&memory.assignmentSiteId&&!focusBound&&!options.explicitSite)p=await principalAtSite(p,memory.assignmentSiteId);
+  const staged=await transaction(p,async db=>(await db.query('SELECT id,action_type,site_id,payload FROM vb.pending_actions WHERE id=$1 AND consumed_at IS NULL AND cancelled_at IS NULL AND expires_at>now()',[activeDraftId])).rows[0]);
   if(staged&&staged.action_type===action.type&&staged.payload&&typeof staged.payload==='object'){
    prior={...(staged.payload as Record<string,unknown>)};
-   if(staged.site_id&&staged.site_id!==p.siteId&&!focusBound)p=await principalAtSite(p,staged.site_id);
+   if(staged.site_id&&staged.site_id!==p.siteId&&!focusBound&&!options.explicitSite)p=await principalAtSite(p,staged.site_id);
    if(staged.site_id)selectedSite=true;
    memory.pendingActionId=staged.id;
   }
  }
  const slots:Record<string,any>=applyCorrections({...prior,...action.payload},plan.corrections).slots;
  const clarify=(fields:string[])=>{
-  memory.proposal={kind:'draft',actionType:action.type,slots,entities:plan.entities,temporal:plan.temporal,...(selectedSite?{siteId:p.siteId}:{})};
+  memory.proposal={kind:'draft',actionType:action.type,slots,entities,workerSelection,temporal:plan.temporal,...(selectedSite?{siteId:p.siteId}:{})};
   return {replyText:missingQuestion(fields,p.locale),outputLocale:p.locale,records:[],authOutcome:'needs_clarification',domainOperation:action.type};
  };
  // A known operation may still need clarification. Retain its supplied facts
@@ -56,15 +65,16 @@ export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperation
   return {...result,replyText:plan.clarificationQuestion||result.replyText};
  }
  if(!selectedSite)return clarify(['siteId']);
- const boundWorker=focusBound&&focus?.workerUserId&&'workerUserId' in actionSchemas[action.type].shape;
+ if(action.type==='create_group_task'&&workerSelection==='available')return clarify(['workerUserIds']);
+ const boundWorker=!chooseAvailable&&focusBound&&focus?.workerUserId&&'workerUserId' in actionSchemas[action.type].shape;
  if(boundWorker)slots.workerUserId=focus.workerUserId;
- if(['create_task','create_group_task','set_worker_wage_agreement','create_shift','correct_worker_language'].includes(action.type)&&plan.entities.workerRefs.length&&!boundWorker){
+ if(['create_task','create_group_task','set_worker_wage_agreement','create_shift','correct_worker_language'].includes(action.type)&&entities.workerRefs.length&&!boundWorker){
   const catalog=(await organizationWorkers(p)).filter(w=>w.site_id===p.siteId);
   const unique=[...new Map(catalog.map(w=>[w.user_id,w])).values()];
   const selected=[];
   const spokenEvidence=plan.conversationRef==='new'?(currentUtterance||''):((memory.messages||[]).map((m:any)=>String(m?.content||'')).join(' ')||currentUtterance||'');
-  const allowGroupPlural=action.type==='create_group_task'&&plan.entities.workerRefs.length===1&&!!plan.entities.pluralGroupRef?.trim();
-  for(const ref of plan.entities.workerRefs){
+  const allowGroupPlural=action.type==='create_group_task'&&entities.workerRefs.length===1&&!!entities.pluralGroupRef?.trim();
+  for(const ref of entities.workerRefs){
    const matches=allowGroupPlural?resolvePluralWorkers(ref,unique):resolveWorkerCandidates(ref,unique,spokenEvidence||ref,currentUtterance||ref,action.type==='create_group_task'?undefined:slots.workerUserId);
    if(allowGroupPlural&&matches.length>1){selected.push(...matches.map(m=>m.user_id));continue;}
    if(matches.length!==1)return clarify(['workerUserId']);
@@ -73,6 +83,21 @@ export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperation
   if(action.type==='create_group_task')slots.workerUserIds=[...new Set(selected)];
   else {if(new Set(selected).size!==1)return clarify(['workerUserId']);slots.workerUserId=selected[0];}
  }
+ if(chooseAvailable){
+  const catalog=(await organizationWorkers(p)).filter(worker=>worker.site_id===p.siteId);
+  const priorWorker=catalog.find(worker=>worker.user_id===slots.workerUserId);
+  if(plan.entities.trade)slots.requiredTrade=plan.entities.trade;
+  if(!slots.requiredTrade&&priorWorker?.trade)slots.requiredTrade=priorWorker.trade;
+  delete slots.workerUserId;
+  if(!slots.requiredTrade)return clarify(['requiredTrade']);
+  const incomplete=actionSchemas.create_task.omit({workerUserId:true}).safeParse(slots);
+  if(!incomplete.success)return clarify([...new Set(incomplete.error.issues.map(issue=>String(issue.path[0]||'details')))]);
+  const ranked=await rankWorkers(p,slots.scheduledStart,slots.scheduledEnd,slots.requiredTrade);
+  const eligible=ranked.filter(worker=>worker.eligible&&worker.siteId===p.siteId&&catalog.some(known=>known.user_id===worker.userId));
+  if(!eligible.length){const result=clarify(['workerUserId']);return {...result,replyText:assignmentAvailabilityGuidance(p,true),records:ranked.map(worker=>({...worker,availabilityText:assignmentAvailabilityText(p,worker)}))};}
+  slots.workerUserId=eligible[0].userId;
+  slots.selectionBasis=`Server selection: ${eligible.length} eligible authorized workers; lowest recorded scheduled workload, then worker code and ID. Membership, trade, shifts, absence and allocation checks passed. Confirmation rechecks availability.`;
+ }else delete slots.selectionBasis;
  const workerIds=[...(slots.workerUserId?[slots.workerUserId]:[]),...(Array.isArray(slots.workerUserIds)?slots.workerUserIds:[])];
  if(workerIds.length){
   if(p.role==='worker'&&workerIds.some(id=>id!==p.id))return {replyText:({en:'You can only change records authorized for your own account.',hi:'आप केवल अपने खाते के अधिकृत रिकॉर्ड बदल सकते हैं।',bn:'আপনি কেবল নিজের অ্যাকাউন্টের অনুমোদিত নথি পরিবর্তন করতে পারেন।',ta:'உங்கள் கணக்கிற்கு அனுமதிக்கப்பட்ட பதிவுகளை மட்டுமே மாற்ற முடியும்.'}[p.locale]),outputLocale:p.locale,records:[],authOutcome:'refuse_privacy',domainOperation:action.type};
@@ -111,6 +136,14 @@ export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperation
  if(action.type==='send_task_message')slots.sourceChannel=sourceChannel;
  const parsed=actionSchemas[action.type].safeParse(slots);
  if(!parsed.success)return clarify([...new Set(parsed.error.issues.map(issue=>String(issue.path[0]||'details')))]);
+ if(action.type==='create_task'||action.type==='create_group_task'){
+  try{await domain.validateAssignment(p,action.type,parsed.data);}catch(error){
+   const unavailable=(error as AppError&{availability?:WorkerAvailability}).availability;
+   if(!(error instanceof AppError)||!unavailable||unavailable.eligible||unavailable.siteId!==p.siteId||!workerIds.includes(unavailable.userId))throw error;
+   const result=clarify(['workerUserId']);
+   return {...result,replyText:assignmentAvailabilityText(p,unavailable)+' '+assignmentAvailabilityGuidance(p),records:[{...unavailable,availabilityText:assignmentAvailabilityText(p,unavailable)}]};
+  }
+ }
  // Cancellation and replacement insert share a transaction: a failed insert
  // must leave the original preview usable. Publish memory only after commit.
  const draft=memory.pendingActionId

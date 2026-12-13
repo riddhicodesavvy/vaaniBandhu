@@ -4,16 +4,18 @@ export type AvailabilityCode='WORKER_NOT_FOUND'|'SITE_MEMBERSHIP_REQUIRED'|'SKIL
 export type Evidence={code:AvailabilityCode;siteName?:string;taskTitle?:string;startsAt?:string;endsAt?:string;detail?:string};
 export type WorkerAvailability={userId:string;workerCode:string;name:string;trade:string;siteId:string;siteName:string;eligible:boolean;reasons:AvailabilityCode[];evidence:Evidence[];workloadMinutes:number;nextAvailableAt?:string};
 const day=(d:Date|string,zone:string)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone}).format(new Date(d));
-export function shiftCoverage(shifts:{starts_at:string;ends_at:string}[],start:string,end:string,zone:string):AvailabilityCode|null{
- const first=day(start,zone),last=day(new Date(Date.parse(end)-1),zone);let date=first;
+export function shiftCoverage(shifts:{starts_at:string|Date;ends_at:string|Date}[],start:string|Date,end:string|Date,zone:string):AvailabilityCode|null{
+ const starts=+new Date(start),ends=+new Date(end);
+ if(!Number.isFinite(starts)||!Number.isFinite(ends)||ends<=starts)return 'SCHEDULE_INFORMATION_MISSING';
+ const first=day(start,zone),last=day(new Date(ends-1),zone);let date=first;
  // Multi-day reservations use recorded working shifts on each calendar day;
  // overnight gaps are not interpreted as authorization for physical night work.
  for(let count=0;date<=last&&count<367;count++){
   const matching=shifts.filter(s=>day(s.starts_at,zone)<=date&&day(new Date(+new Date(s.ends_at)-1),zone)>=date);
   if(!matching.length)return 'AVAILABILITY_UNKNOWN';
-  if(first===last&&!matching.some(s=>+new Date(s.starts_at)<=Date.parse(start)&&+new Date(s.ends_at)>=Date.parse(end)))return 'OUTSIDE_WORK_SHIFT';
-  if(date===first&&!matching.some(s=>+new Date(s.starts_at)<=Date.parse(start)&&+new Date(s.ends_at)>Date.parse(start)))return 'OUTSIDE_WORK_SHIFT';
-  if(date===last&&!matching.some(s=>+new Date(s.starts_at)<Date.parse(end)&&+new Date(s.ends_at)>=Date.parse(end)))return 'OUTSIDE_WORK_SHIFT';
+  if(first===last&&!matching.some(s=>+new Date(s.starts_at)<=starts&&+new Date(s.ends_at)>=ends))return 'OUTSIDE_WORK_SHIFT';
+  if(date===first&&!matching.some(s=>+new Date(s.starts_at)<=starts&&+new Date(s.ends_at)>starts))return 'OUTSIDE_WORK_SHIFT';
+  if(date===last&&!matching.some(s=>+new Date(s.starts_at)<ends&&+new Date(s.ends_at)>=ends))return 'OUTSIDE_WORK_SHIFT';
   date=new Date(Date.parse(date+'T12:00:00Z')+86400000).toISOString().slice(0,10);
  }
  return date<=last?'SCHEDULE_INFORMATION_MISSING':null;
