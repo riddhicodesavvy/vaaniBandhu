@@ -2,7 +2,7 @@ export type Locale='en'|'hi'|'bn'|'ta';
 export type Role='worker'|'contractor'|'hospital';
 export type VoiceState='ready'|'listening'|'transcribing'|'understanding'|'clarifying'|'confirming'|'executing'|'speaking'|'completed'|'error';
 export interface Scope{organizationId:string;siteId:string|null;facilityId:string|null;role:Role;organizationName:string;name:string;timezone?:string}
-export interface Principal extends Scope{id:string;displayName:string;locale:Locale;timezone:string;authTime:number}
+export interface Principal extends Scope{id:string;displayName:string;locale:Locale;timezone:string;authTime:number;customerService?:{serviceStatus:'pilot'|'suspended';providerAccessEnabled:boolean}|null}
 export interface Identity{principal:Principal;scopes:Scope[]}
 export interface Worker{site_name?:string;site_id?:string;id:string;user_id:string;worker_code:string;display_name:string;trade:string;locale:Locale;available:boolean;membership_active:boolean;membership_status:string;qualifications?:string[];availability_code?:string;availability_checked_at?:string;memberships?:Worker[]}
 export interface Assignment{id:string;worker_user_id:string;display_name:string;trade:string;worker_code:string;state:string;acknowledged_version:number|null;version:number}

@@ -23,6 +23,7 @@ for(const key of Object.keys(env))if(/SECRET|TOKEN|PRIVATE_KEY|PASSWORD|CREDENTI
 for(const key of ['GROQ_API_KEY','SARVAM_API_KEY','BAZAARLINK_API_KEY','CRUSTDATA_API_KEY','OLOSTEP_API_KEY'])env[key]='OFFLINE-SYNTHETIC-NOT-A-CREDENTIAL';
 for(const key of ['GROQ_ASSISTANT_ENABLED','GROQ_TRANSCRIPTION_ENABLED','GROQ_TRANSLATION_ENABLED','SARVAM_SYNTHESIS_ENABLED','TTS_LIVE_CALLS_ENABLED','TTS_BROWSER_FALLBACK_ENABLED','SPONSOR_LIVE_CALLS_ENABLED','TELEGRAM_OUTBOUND_ENABLED','TELEGRAM_POLLING_ENABLED','TELEGRAM_AI_ENABLED','BAZAARLINK_FALLBACK_ENABLED'])env[key]='false';
 for(const key of ['VB_PROVIDER_BUDGET_ID','VB_SEMANTIC_BUDGET_ID','VB_SUPPLIER_BUDGET_ID'])env[key]='';
+env.CUSTOMER_ONBOARDING_ENABLED=process.argv.includes('--onboarding')?'true':'false';
 const browserAccounts=path.join(snapshot,'.secrets/browser-accounts.json');
 if(!replacing){
  if(fs.existsSync(browserAccounts))throw Error('Browser identities already exist; inspect rather than reseed');

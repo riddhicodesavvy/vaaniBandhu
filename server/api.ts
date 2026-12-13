@@ -30,6 +30,7 @@ import {withBrowserSpeech,authorizeBrowserSpeech,speechAuthorizationInput} from 
 import {draftInput,confirmationInput,incidentInput} from './contracts.ts';
 import * as domain from './domain.ts';
 import * as enrollment from './enrollment.ts';
+import {bootstrapContractorWorkspace,customerOnboardingStatus} from './customer-onboarding.ts';
 import {readInput,turnInput,readAloud,voiceTurn,verifiedRead,translate,previewDraft} from './voice.ts';
 import {bindDraft,getConversation,startConversation,replaceConversation,recoverableConversations,recoverConversation,scheduledToday} from './voice-actions.ts';
 import {transaction,type Principal} from './db.ts';
@@ -49,7 +50,19 @@ export function createApi(dependencies:{authenticate?:express.RequestHandler;spo
  app.use(rateLimit({windowMs:60000,limit:300,standardHeaders:'draft-8',legacyHeaders:false,message:{code:'RATE_LIMITED',message:'Please wait and retry.',retryable:true}}));
  app.use(express.json({limit:'1mb'}));
  app.get('/api/health',(_req,res)=>res.json({service:'vaanibandhu-api',status:'ok',simulationOnly:true}));
- app.get('/api/config',(_req,res)=>res.json({firebase:publicFirebaseConfig(),authEmulatorUrl:publicAuthEmulatorUrl(),ttsBrowserFallbackEnabled:browserFallbackEnabled(),languages:['en','hi','bn','ta'],simulationOnly:true,telegramBotUsername:env.TELEGRAM_BOT_USERNAME}));
+ app.get('/api/config',(_req,res)=>res.json({firebase:publicFirebaseConfig(),authEmulatorUrl:publicAuthEmulatorUrl(),customerOnboardingEnabled:env.CUSTOMER_ONBOARDING_ENABLED==='true',ttsBrowserFallbackEnabled:browserFallbackEnabled(),languages:['en','hi','bn','ta'],simulationOnly:env.LOCAL_FICTIONAL_DEMO_ENABLED==='true'&&env.NODE_ENV!=='production',telegramBotUsername:env.TELEGRAM_BOT_USERNAME}));
+ const onboardingRateMessage={code:'RATE_LIMITED',message:'Please wait before retrying workspace setup.',retryable:true};
+ const onboardingLimit=rateLimit({windowMs:60000,limit:60,standardHeaders:'draft-8',legacyHeaders:false,message:onboardingRateMessage});
+ const onboardingStatusLimit=rateLimit({windowMs:60000,limit:30,keyGenerator:req=>req.onboardingIdentity!.uid,standardHeaders:'draft-8',legacyHeaders:false,message:onboardingRateMessage});
+ const onboardingCreateLimit=rateLimit({windowMs:3600000,limit:10,keyGenerator:req=>req.onboardingIdentity!.uid,standardHeaders:'draft-8',legacyHeaders:false,message:onboardingRateMessage});
+ app.use('/api/onboarding',onboardingLimit,async(req,_res,next)=>{
+  if(env.CUSTOMER_ONBOARDING_ENABLED!=='true')throw new AppError(404,'ONBOARDING_UNAVAILABLE','Workspace setup is not enabled.');
+  const bearer=req.header('authorization');if(!bearer?.startsWith('Bearer ')||bearer.length>10000)throw new AppError(401,'AUTH_REQUIRED','Sign in before setting up a workspace.');
+  let decoded;try{decoded=await verifyFirebaseIdToken(bearer.slice(7));}catch{throw new AppError(401,'INVALID_TOKEN','Sign in again.');}
+  assertLocalDemoRequest(decoded.uid,req);Object.assign(req,{onboardingIdentity:decoded});next();
+ });
+ app.get('/api/onboarding/status',onboardingStatusLimit,async(req,res)=>res.json(await customerOnboardingStatus(req.onboardingIdentity!)));
+ app.post('/api/onboarding/workspace',onboardingCreateLimit,async(req,res)=>{const result=await bootstrapContractorWorkspace(req.onboardingIdentity!,req.body,req.header('Idempotency-Key'),req.requestId);res.status(result.replayed?200:201).json(result);});
  const enrollmentRedeemLimit=rateLimit({windowMs:60000,limit:10,standardHeaders:'draft-8',legacyHeaders:false,message:{code:'RATE_LIMITED',message:'Please wait before retrying invitation redemption.',retryable:true}});
  app.post('/api/enrollment/redeem',enrollmentRedeemLimit,async(req,res)=>{
   const input=z.object({code:z.string().regex(/^[a-f0-9]{32}$/),displayName:z.string().trim().min(1).max(120),trade:z.string().trim().min(1).max(80),locale:z.enum(['en','hi','bn','ta'])}).strict().parse(req.body);
@@ -63,6 +76,12 @@ export function createApi(dependencies:{authenticate?:express.RequestHandler;spo
  app.post('/api/internal/notifications',automationAuth,async(_req,res)=>res.json(await internalNotificationTick()));
  app.use('/api',(req,_res,next)=>withTurnCatalog(()=>databasePriority(req.path==='/live/workspace'?'background':'interactive',next)));
  app.use('/api',dependencies.authenticate||authenticate);
+ app.use('/api',(req,_res,next)=>{
+  const disabled=req.principal.customerService?.providerAccessEnabled===false;
+  const needsProvider=req.method==='POST'&&(['/voice/turn','/voice/transcribe','/voice/content','/voice/read','/voice/speech/render','/supplier-research'].includes(req.path)||req.path.startsWith('/localized/')||/^\/p1\/messages\/[^/]+\/translate$/.test(req.path)||(req.path==='/voice/bind'&&req.body.skipAudio!==true));
+  if(disabled&&needsProvider){next(new AppError(403,'WORKSPACE_AI_INACTIVE','Voice and AI assistance have not been activated for this workspace. Use the manual tools.'));return;}
+  next();
+ });
  app.use('/api',(req,_res,next)=>{if(req.method!=='GET'&&['/incidents','/enrollment','/supplier-research','/procurements'].includes(req.path)&&!req.header('x-site-id')&&req.principal.role!=='hospital'&&req.scopes.filter(s=>s.organizationId===req.principal.organizationId&&s.role===req.principal.role&&s.siteId).length>1){if(['/enrollment','/supplier-research','/procurements'].includes(req.path)&&req.principal.role!=='contractor'){next();return;}next(new AppError(400,'SITE_REQUIRED','Choose a construction site using the site selector before creating this record.'));return;}next();});
  const voiceLimit=rateLimit({windowMs:60000,limit:12,standardHeaders:'draft-8',legacyHeaders:false,message:{code:'VOICE_RATE_LIMITED',message:'Please wait before another voice request.',retryable:true}});
  const transcriptionLimit=rateLimit({windowMs:60000,limit:12,keyGenerator:req=>req.principal.id,standardHeaders:'draft-8',legacyHeaders:false,message:{code:'VOICE_RATE_LIMITED',message:'Please wait before another recording.',retryable:true}});

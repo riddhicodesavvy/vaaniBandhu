@@ -1,5 +1,7 @@
 import { SiteSelector } from './components/SiteSelector.tsx';
 import {WorkspaceFailure} from './components/WorkspaceFailure.tsx';
+import {useCustomerOnboarding} from './hooks/useCustomerOnboarding.ts';
+import {CustomerOnboarding} from './features/authentication/CustomerOnboarding.tsx';
 import {LocalAuthNotice} from './components/LocalAuthNotice.tsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { AudioLines, Menu, RefreshCw, X } from 'lucide-react';
@@ -18,6 +20,7 @@ const AccountScreen = lazy(() => import('./features/account/AccountScreen.tsx').
 const ConversationHistory = lazy(() => import('./features/account/ConversationHistory.tsx').then(module => ({ default: module.ConversationHistory })));
 export function App() {
     const w = useWorkspace(), { screen, recordId, navigate } = useNavigation(), c = copy(w.locale), t = workspaceCopy[w.locale];
+    const onboarding=useCustomerOnboarding(w);
     const [join, setJoin] = useState(false), [menu, setMenu] = useState(false), [autoSpeak, setAutoSpeak] = useState(() => { try { return localStorage.getItem('vb.voice.v2') !== 'off'; } catch { return true; } });
     const p = w.identity?.principal, scopePrefix = (w.scope?.siteId || 'all') + ':' + (w.user?.uid || '');
     const controller = useVoice({ browserFallbackEnabled: w.config?.ttsBrowserFallbackEnabled === true, api: w.api, locale: w.locale, contextSiteId: w.scope?.siteId || undefined, scopeKey: p ? scopePrefix + ':' + [p.organizationId, p.siteId || '', p.facilityId || ''].join(':') : 'pending:' + scopePrefix, onCommit: () => w.load(true), onDraft: w.setDraft, autoSpeak });
@@ -31,7 +34,8 @@ export function App() {
     const changeAutoSpeak = (value: boolean) => { setAutoSpeak(value); try { localStorage.setItem('vb.voice.v2', value ? 'on' : 'off'); } catch { } };
     if (w.boot) return <main className="boot"><AudioLines size={48} aria-hidden="true" /><p>{c.loading}</p></main>;
     if (!w.config && w.error) return <main className="boot"><p role="alert">{c.genericError}</p><button className="primary" onClick={() => location.reload()}>{c.retry}</button></main>;
-    if (!w.user || join) return <>{w.config?.authEmulatorUrl&&<LocalAuthNotice locale={w.locale}/>}<Authentication auth={w.auth} c={c} locale={w.locale} onLocale={w.setLocale} join={join} onCancel={() => setJoin(false)} onJoin={() => setJoin(true)} notice={w.notice} /></>;
+    if (!w.user || join) return <>{w.config?.authEmulatorUrl&&<LocalAuthNotice locale={w.locale}/>}<Authentication customerOnboardingEnabled={w.config?.customerOnboardingEnabled===true} simulationOnly={w.config?.simulationOnly===true} auth={w.auth} c={c} locale={w.locale} onLocale={w.setLocale} join={join} onCancel={() => setJoin(false)} onJoin={() => setJoin(true)} notice={w.notice} /></>;
+    if(onboarding.active)return <>{w.config?.authEmulatorUrl&&<LocalAuthNotice locale={w.locale}/>}<CustomerOnboarding w={w} state={onboarding}/></>;
     const central = ['home', 'voice', 'procurement'].includes(screen);
     const links = p?.role === 'hospital' ? [['home', c.voice], ['handovers', c.incoming], ['safety', c.reports], ['history', t.history], ['account', c.account]] : [['home', c.voice], ['tasks', c.tasks], ...(p?.role === 'contractor' ? [['workers', c.team], ['procurement', ({ en: 'Procurement', hi: 'खरीद', bn: 'সামগ্রী ক্রয়', ta: 'பொருள் கொள்முதல்' } as const)[w.locale]]] : []), ['wages', c.wagesTitle], ['workforce', ({ en: 'Attendance and leave', hi: 'उपस्थिति और छुट्टी', bn: 'হাজিরা ও ছুটি', ta: 'வருகை மற்றும் விடுப்பு' } as const)[w.locale]], ['questions', c.questions], ['operations', c.details], ['safety', c.reports], ['history', t.history], ['account', c.account]];
     return <>{w.config?.authEmulatorUrl&&<LocalAuthNotice locale={w.locale}/>}<div className="app-shell voice-first-shell"><a className="skip-link" href="#main-content">{c.skip}</a><header className="topbar"><button className="brand" onClick={() => go('home')} aria-label={'VaaniBandhu · ' + c.home}><span className="brand-mark"><AudioLines aria-hidden="true" size={24} /></span><span translate="no">VaaniBandhu</span></button><div className="header-controls"><button className="account-shortcut" onClick={() => go('account')} aria-label={c.account}>{p?.displayName.slice(0, 1) || 'V'}</button><button className="icon-button" aria-label={t.menu} aria-expanded={menu} onClick={() => setMenu(v => !v)}><Menu aria-hidden="true" /></button></div></header>

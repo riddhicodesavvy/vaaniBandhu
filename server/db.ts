@@ -7,7 +7,7 @@ pg.types.setTypeParser(1082,value=>value);
 import {runtimeConnection,ssl} from './config.ts';
 import {AppError} from './errors.ts';
 export type Db=PoolClient;
-export type Principal={id:string;firebaseUid:string;organizationId:string;siteId:string|null;facilityId:string|null;role:'contractor'|'worker'|'hospital';locale:'en'|'hi'|'bn'|'ta';authTime:number;displayName?:string;organizationName?:string;name?:string;timezone?:string};
+export type Principal={id:string;firebaseUid:string;organizationId:string;siteId:string|null;facilityId:string|null;role:'contractor'|'worker'|'hospital';locale:'en'|'hi'|'bn'|'ta';authTime:number;displayName?:string;organizationName?:string;name?:string;timezone?:string;customerService?:{serviceStatus:'pilot'|'suspended';providerAccessEnabled:boolean}|null};
 let instance:pg.Pool|undefined;
 let backgroundAdmission:BackgroundAdmission|undefined;
 export function pool(){if(!instance){const configured=Number(process.env.DB_POOL_MAX||4);if(!Number.isInteger(configured)||configured<1||configured>10)throw new Error('DB_POOL_MAX must be an integer from 1 to 10.');instance=new pg.Pool({connectionString:runtimeConnection(),ssl,max:configured,connectionTimeoutMillis:10000,idleTimeoutMillis:60000,application_name:'vaanibandhu-runtime',statement_timeout:15000,keepAlive:true,keepAliveInitialDelayMillis:10000});instance.on('connect',client=>{client.on('error',()=>{console.error('A database connection closed; any interrupted transaction must be retried with its original idempotency key.');});});instance.on('error',()=>{console.error('An idle database connection closed; the pool will reconnect for subsequent requests.');});}return instance;}

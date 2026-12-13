@@ -21,7 +21,8 @@ export const interpretCanonicalRequest:CanonicalInterpreter=async(text,context)=
  const now=context.currentDateTime?new Date(context.currentDateTime):new Date();
  const reference={...context,localCalendarDate:new Intl.DateTimeFormat('en-CA',{timeZone:context.timezone,year:'numeric',month:'2-digit',day:'2-digit'}).format(now)};
  const requests:NonNullable<NonNullable<TurnTrace['providerUsage']>['requests']>=[];
- let repairRemaining=1;
+ let repairRemaining=1,backupUsed=false;
+ let credential=env.GROQ_API_KEY;
  const trace=()=>{
   const reported=requests.filter(r=>r.totalTokens!==undefined);
   const sum=(key:'promptTokens'|'completionTokens'|'totalTokens')=>reported.length?reported.reduce((n,r)=>n+(r[key]||0),0):undefined;
@@ -35,17 +36,26 @@ export const interpretCanonicalRequest:CanonicalInterpreter=async(text,context)=
    // UTF-8 bytes plus framing headroom conservatively bound input tokens for
    // allowances with an explicit input/model cap; it is reserved, not actual usage.
    const inputCapacity=Buffer.byteLength(serialized,'utf8')+4096;
+   if(requests.length>=3)throw new AppError(503,'ASSISTANT_ATTEMPT_LIMIT','Interpretation could not finish within its request limit. Your draft is preserved; use the manual controls.');
    await reserveInterpretation(outputCapacity,{inputUnits:inputCapacity,model});
    const request={stage,model,reservedUnits:outputCapacity,inputCapacity,latencyMs:0} as (typeof requests)[number];requests.push(request);trace();
    const started=performance.now();
    try{
     let response:Response;
-    try{response=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+env.GROQ_API_KEY,'Content-Type':'application/json'},body:serialized,signal:AbortSignal.timeout(15000)});}
+    try{response=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+credential,'Content-Type':'application/json'},body:serialized,signal:AbortSignal.timeout(15000)});}
     catch{throw new AppError(503,'ASSISTANT_UNAVAILABLE','The assistant timed out. Use the manual controls or retry. Your draft is preserved.',true);}
     request.httpStatus=response.status;
     if(!response.ok){
      if(response.status===401||response.status===403)throw new AppError(503,'ASSISTANT_AUTH_ERROR','The interpretation provider rejected its credentials. Use the manual controls.');
-     if(response.status===429)throw new AppError(429,'ASSISTANT_RATE_LIMITED','The interpretation provider is rate-limited. Wait briefly and retry, or use the manual controls. Your draft is preserved.',true);
+     if(response.status===429){
+      request.errorCode='ASSISTANT_RATE_LIMITED';
+      if(!backupUsed&&env.GROQ_BACKUP_API_KEY&&env.GROQ_BACKUP_API_KEY!==credential&&requests.length<3){
+       backupUsed=true;credential=env.GROQ_BACKUP_API_KEY;
+       await response.body?.cancel();
+       continue;
+      }
+      throw new AppError(429,'ASSISTANT_RATE_LIMITED','The interpretation provider is rate-limited. Wait briefly and retry, or use the manual controls. Your draft is preserved.',true);
+     }
      if(response.status===400)throw new AppError(422,'INVALID_SEMANTIC_RESPONSE','The provider rejected structured interpretation. Nothing was changed; use the manual controls.');
      throw new AppError(503,'ASSISTANT_UNAVAILABLE','The assistant is temporarily unavailable. Your draft is preserved.',true);
     }

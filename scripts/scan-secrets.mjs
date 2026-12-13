@@ -15,7 +15,7 @@ function containsDatabaseCredential(value) {
 }
 const sensitive = Object.entries(env).filter(([name, value]) => value.length >= 12 &&
   (name !== 'DATABASE_URL' || containsDatabaseCredential(value)) &&
-  /SECRET|TOKEN|PRIVATE_KEY|PASSWORD|GROQ_API_KEY|BAZAARLINK_API_KEY|SARVAM_API_KEY|CRUSTDATA_API_KEY|OLOSTEP_API_KEY|DATABASE_URL|N8N_ENCRYPTION_KEY|INTERNAL_.*KEY/.test(name));
+  /SECRET|TOKEN|PRIVATE_KEY|PASSWORD|GROQ_(?:BACKUP_)?API_KEY|BAZAARLINK_API_KEY|SARVAM_API_KEY|CRUSTDATA_API_KEY|OLOSTEP_API_KEY|DATABASE_URL|N8N_ENCRYPTION_KEY|INTERNAL_.*KEY/.test(name));
 for(const file of fs.existsSync('.secrets')?fs.readdirSync('.secrets',{recursive:true}).filter(name=>String(name).endsWith('.json')).map(name=>'.secrets/'+String(name).replaceAll('\\','/')):[]){
  if(!fs.existsSync(file))continue;const parsed=JSON.parse(fs.readFileSync(file,'utf8'));const accounts=Array.isArray(parsed)?parsed:parsed.accounts||[];
  for(const [index,account] of accounts.entries())if(typeof account.password==='string'&&account.password.length>=6)sensitive.push([`local generated account password ${index}`,account.password]);

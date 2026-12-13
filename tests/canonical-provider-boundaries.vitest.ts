@@ -7,7 +7,7 @@ const context={role:'contractor',locale:'en',timezone:'Asia/Kolkata',suspendedOp
 const plan={primaryIntent:'task_query',mode:'read'};
 const json=(value:unknown,usage?:unknown)=>Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(value)}}],usage});
 const tool=(name='emit_canonical_plan')=>({function:{name,arguments:JSON.stringify(plan)}});
-beforeEach(()=>{vi.clearAllMocks();fx.reserve.mockResolvedValue({});vi.stubEnv('GROQ_LLM_MODEL','openai/gpt-oss-20b');});
+beforeEach(()=>{vi.clearAllMocks();fx.reserve.mockResolvedValue({});vi.stubEnv('GROQ_LLM_MODEL','openai/gpt-oss-20b');vi.stubEnv('GROQ_BACKUP_API_KEY','');});
 afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();});
 it.each([
  ['unexpected tool',{choices:[{message:{tool_calls:[tool('delete_records')]}}]},2],
@@ -40,6 +40,30 @@ it('provider-side schema rejection is reported without a wasteful identical retr
 it('provider throttling gives actionable guidance and preserves the draft without retry',async()=>{
  const fetch=vi.fn(async()=>new Response(null,{status:429}));vi.stubGlobal('fetch',fetch);
  await expect(groqCanonicalInterpreter('Read authorized records',context as any)).rejects.toMatchObject({status:429,code:'ASSISTANT_RATE_LIMITED',message:expect.stringMatching(/rate-limited.*retry.*manual.*draft.*preserved/i)});expect(fetch).toHaveBeenCalledTimes(1);
+});
+it('uses the alternate credential once after explicit throttling and accounts both attempts',async()=>{
+ vi.stubEnv('GROQ_API_KEY','OFFLINE-PRIMARY');vi.stubEnv('GROQ_BACKUP_API_KEY','OFFLINE-BACKUP');
+ const fetch=vi.fn().mockResolvedValueOnce(new Response(null,{status:429})).mockResolvedValueOnce(json(plan));vi.stubGlobal('fetch',fetch);
+ await expect(groqCanonicalInterpreter('Read my tasks',context as any)).resolves.toMatchObject(plan);
+ expect(fetch).toHaveBeenCalledTimes(2);expect(fx.reserve).toHaveBeenCalledTimes(2);
+ expect(fetch.mock.calls.map(call=>call[1].headers.Authorization)).toEqual(['Bearer OFFLINE-PRIMARY','Bearer OFFLINE-BACKUP']);
+});
+it('never sends a backup request when the shared allowance cannot reserve it',async()=>{
+ vi.stubEnv('GROQ_BACKUP_API_KEY','OFFLINE-BACKUP');fx.reserve.mockResolvedValueOnce({}).mockRejectedValueOnce(Object.assign(new Error('budget'),{code:'PROVIDER_BUDGET_EXHAUSTED'}));
+ const fetch=vi.fn(async()=>new Response(null,{status:429}));vi.stubGlobal('fetch',fetch);
+ await expect(groqCanonicalInterpreter('Read my tasks',context as any)).rejects.toMatchObject({code:'PROVIDER_BUDGET_EXHAUSTED'});expect(fetch).toHaveBeenCalledTimes(1);
+});
+it('stops after the backup is also throttled and never switches credentials after uncertain transport or authentication failure',async()=>{
+ vi.stubEnv('GROQ_API_KEY','OFFLINE-PRIMARY');vi.stubEnv('GROQ_BACKUP_API_KEY','OFFLINE-BACKUP');
+ const fetch=vi.fn(async()=>new Response(null,{status:429}));vi.stubGlobal('fetch',fetch);
+ await expect(groqCanonicalInterpreter('Read my tasks',context as any)).rejects.toMatchObject({code:'ASSISTANT_RATE_LIMITED'});expect(fetch).toHaveBeenCalledTimes(2);
+ for(const status of [401,403]){fetch.mockReset().mockResolvedValue(new Response(null,{status}));await expect(groqCanonicalInterpreter('Read my tasks',context as any)).rejects.toMatchObject({code:'ASSISTANT_AUTH_ERROR'});expect(fetch).toHaveBeenCalledTimes(1);}
+ fetch.mockReset().mockRejectedValue(new Error('connection reset'));await expect(groqCanonicalInterpreter('Read my tasks',context as any)).rejects.toMatchObject({code:'ASSISTANT_UNAVAILABLE'});expect(fetch).toHaveBeenCalledTimes(1);
+});
+it('backup, selection repair and action extraction share the existing three-request total ceiling',async()=>{
+ vi.stubEnv('GROQ_API_KEY','OFFLINE-PRIMARY');vi.stubEnv('GROQ_BACKUP_API_KEY','OFFLINE-BACKUP');
+ const fetch=vi.fn().mockResolvedValueOnce(new Response(null,{status:429})).mockResolvedValueOnce(json({})).mockResolvedValueOnce(json({primaryIntent:'domain_action',mode:'write',actionType:'create_task'}));vi.stubGlobal('fetch',fetch);
+ await expect(groqCanonicalInterpreter('Assign work',context as any)).rejects.toMatchObject({code:'ASSISTANT_ATTEMPT_LIMIT'});expect(fetch).toHaveBeenCalledTimes(3);expect(fx.reserve).toHaveBeenCalledTimes(3);
 });
 it('trace separates reservations from provider-reported usage and never logs the request text',async()=>{
  vi.stubEnv('VB_TRACE_REQUESTS','true');const log=vi.spyOn(console,'log').mockImplementation(()=>{});
