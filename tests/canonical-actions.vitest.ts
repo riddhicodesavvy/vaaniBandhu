@@ -18,6 +18,30 @@ beforeEach(()=>{vi.clearAllMocks();fx.gate.mockReset();fx.cancel.mockReset();fx.
 it('partial typed slots produce clarification without a draft or mutation',async()=>{
  const memory:any={};const result=await executeCanonicalPlan(p,plan('create_task',{instructions:'Replace brackets'}),memory,false,'req');expect(result.authOutcome).toBe('needs_clarification');expect(fx.draft).not.toHaveBeenCalled();expect(memory.proposal.slots.instructions).toBe('Replace brackets');
 });
+it('explicit clarification retains known slots and a follow-up completes them without resending the work',async()=>{
+ const memory:any={};
+ const clarification=await executeCanonicalPlan(p,plan('create_task',{instructions:taskSlots.instructions},{mode:'clarify',missingParams:['workerUserId','scheduledStart'],clarificationQuestion:'Who should do it, and when?'}),memory,false,'first');
+ expect(clarification.replyText).toBe('Who should do it, and when?');expect(clarification.authOutcome).toBe('needs_clarification');
+ expect(memory.proposal.slots.instructions).toBe(taskSlots.instructions);expect(fx.draft).not.toHaveBeenCalled();expect(fx.catalog).not.toHaveBeenCalled();
+ const {instructions,...rest}=taskSlots;
+ const next=await executeCanonicalPlan(p,plan('create_task',rest,{conversationRef:'continue'}),memory,false,'second');
+ expect(next.pendingAction?.id).toBe('draft');expect(fx.draft).toHaveBeenCalledWith(p,'create_task',expect.objectContaining(taskSlots),'second');
+});
+it('complete slots in clarification mode cannot replace or create a preview',async()=>{
+ const memory:any={pendingActionId:'old',activeOperation:'tasks',pendingBinding:{id:'old',version:1,payloadHash:'hash'}};
+ const result=await executeCanonicalPlan(p,plan('create_task',taskSlots,{mode:'clarify'}),memory,false,'req');
+ expect(result.authOutcome).toBe('needs_clarification');expect(memory.pendingActionId).toBe('old');expect(fx.draft).not.toHaveBeenCalled();expect(fx.cancel).not.toHaveBeenCalled();
+});
+it('low-confidence and negated clarification plans do not retain an executable proposal',async()=>{
+ for(const extra of [{confidence:.2},{negatedActions:['create_task']}]){
+  const memory:any={};await executeCanonicalPlan(p,plan('create_task',taskSlots,{mode:'clarify',...extra}),memory,false,'req');expect(memory.proposal).toBeUndefined();
+ }
+ expect(fx.draft).not.toHaveBeenCalled();expect(fx.catalog).not.toHaveBeenCalled();
+});
+it('negation also blocks specialized mutations without a typed action payload',async()=>{
+ const memory:any={};const request=validateCanonicalPlan({primaryIntent:'procurement_request',mode:'write',negatedActions:['procurement_request'],entities:{material:'cement',quantity:25,unit:'bags'}});
+ const result=await executeCanonicalPlan(p,request,memory,false,'req');expect(result.authOutcome).toBe('needs_clarification');expect(memory.supplier).toBeUndefined();expect(fx.draft).not.toHaveBeenCalled();
+});
 it('complete typed task slots resolve named identity and create only an exact draft',async()=>{
  const memory:any={};const result=await executeCanonicalPlan(p,plan('create_task',{...taskSlots,workerUserId:ids.actor},{entities:{workerRefs:['Mira Vale']}}),memory,false,'req');expect(result.pendingAction?.id).toBe('draft');expect(fx.draft).toHaveBeenCalledWith(p,'create_task',expect.objectContaining({workerUserId:ids.worker}), 'req');expect(memory.pendingBinding).toEqual({id:'draft',version:1,payloadHash:'hash'});
 });

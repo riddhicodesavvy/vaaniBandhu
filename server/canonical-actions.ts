@@ -41,9 +41,15 @@ export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperation
  }
  const slots:Record<string,any>=applyCorrections({...prior,...action.payload},plan.corrections).slots;
  const clarify=(fields:string[])=>{
-  memory.proposal={kind:'draft',actionType:action.type,slots};
+  memory.proposal={kind:'draft',actionType:action.type,slots,entities:plan.entities,temporal:plan.temporal};
   return {replyText:missingQuestion(fields,p.locale),outputLocale:p.locale,records:[],authOutcome:'needs_clarification',domainOperation:action.type};
  };
+ // A known operation may still need clarification. Retain its supplied facts
+ // for the next turn, but do not resolve records, replace a draft or stage one.
+ if(plan.mode==='clarify'){
+  const result=clarify(plan.missingParams.length?plan.missingParams:['details']);
+  return {...result,replyText:plan.clarificationQuestion||result.replyText};
+ }
  const boundWorker=focusBound&&focus?.workerUserId&&'workerUserId' in actionSchemas[action.type].shape;
  if(boundWorker)slots.workerUserId=focus.workerUserId;
  if(['create_task','create_group_task','set_worker_wage_agreement','create_shift','correct_worker_language'].includes(action.type)&&plan.entities.workerRefs.length&&!boundWorker){

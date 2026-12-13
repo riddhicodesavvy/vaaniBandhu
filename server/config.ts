@@ -13,3 +13,8 @@ export function runtimeConnection(){
  return env.APP_DATABASE_URL;
 }
 export function publicFirebaseConfig(){return {apiKey:env.FIREBASE_API_KEY,appId:env.FIREBASE_APP_ID,authDomain:env.FIREBASE_AUTH_DOMAIN,projectId:env.FIREBASE_PROJECT_ID};}
+export function publicAuthEmulatorUrl(){
+ if(env.NODE_ENV!=='test'||env.VB_RELEASE_TEST_AUTH!=='true'||env.FIREBASE_PROJECT_ID!=='demo-vaanibandhu-release'||env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')return undefined;
+ const database=new URL(env.APP_DATABASE_URL||'invalid:');
+ return database.hostname==='127.0.0.1'&&database.port==='65434'&&database.pathname==='/vb_release_20261213'&&database.username==='vb_runtime'?'http://127.0.0.1:9099':undefined;
+}

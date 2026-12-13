@@ -30,7 +30,7 @@ fs.symlinkSync(path.join(workspace,'node_modules'),path.join(snapshot,'node_modu
 const local=fs.existsSync('.env')?parse(fs.readFileSync('.env')):{};
 const env={...process.env};for(const key of Object.keys(env))if(/SECRET|TOKEN|PRIVATE_KEY|PASSWORD|CREDENTIALS|API_KEY/.test(key))delete env[key];
 Object.assign(env,{...Object.fromEntries(['DATABASE_URL','APP_DATABASE_URL','SUPABASE_SSL_ROOT_CERT'].map(key=>[key,profile[key]])),NODE_ENV:'test',LOCAL_FICTIONAL_DEMO_ENABLED:'true',VB_OFFLINE_VERIFICATION:'true',GIT_CEILING_DIRECTORIES:workspace,NODE_OPTIONS:'--import='+pathToFileURL(path.join(snapshot,'tests/helpers/release-network-guard.mjs')).href});
-env.VB_RUN_ROLLBACK_CANONICAL='true';env.DB_POOL_MAX='4';env.VB_RELEASE_RESEED_PER_FILE='true';
+env.VB_RUN_ROLLBACK_CANONICAL='true';env.DB_POOL_MAX='4';env.VB_RELEASE_RESEED_PER_FILE='true';env.VB_AUDIT_ISOLATED='true';
 for(const key of ['FIREBASE_PROJECT_ID','FIREBASE_AUTH_DOMAIN','FIREBASE_APP_ID','SUPABASE_URL'])if(local[key])env[key]=local[key];
 for(const key of ['GROQ_API_KEY','SARVAM_API_KEY','BAZAARLINK_API_KEY','CRUSTDATA_API_KEY','OLOSTEP_API_KEY','FIREBASE_API_KEY'])env[key]='OFFLINE-SYNTHETIC-NOT-A-CREDENTIAL';
 for(const key of ['GROQ_ASSISTANT_ENABLED','GROQ_TRANSLATION_ENABLED','GROQ_TRANSCRIPTION_ENABLED','SARVAM_SYNTHESIS_ENABLED','TTS_LIVE_CALLS_ENABLED','SPONSOR_LIVE_CALLS_ENABLED','TELEGRAM_OUTBOUND_ENABLED','TELEGRAM_AI_ENABLED','TELEGRAM_POLLING_ENABLED','BAZAARLINK_FALLBACK_ENABLED'])env[key]='false';

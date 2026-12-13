@@ -81,8 +81,10 @@ beforeEach(async context=>{if(process.env.VB_AUDIT_ISOLATED!=='true'||!context.t
  await admin2.connect();
  eightHrId=randomUUID();
  try{
-  const agr=(await admin2.query("SELECT * FROM vb.worker_wage_agreements WHERE worker_user_id=$1 AND site_id=$2 ORDER BY effective_date DESC, version DESC LIMIT 1",[w.id,c.siteId])).rows[0];
   const freeDay=(await admin2.query("SELECT ('2025-01-01'::date + g)::text AS d FROM generate_series(0,365) g WHERE NOT EXISTS (SELECT 1 FROM vb.attendance a WHERE a.worker_user_id=$1 AND a.work_date=('2025-01-01'::date + g)) LIMIT 1",[w.id])).rows[0].d;
+  // This test explicitly agrees INR 100/hour. Enrollment deliberately creates
+  // no default rate; do not borrow an unrelated historical agreement.
+  const agr=(await admin2.query("INSERT INTO vb.worker_wage_agreements(organization_id,site_id,worker_user_id,version,basis,rate_paise,currency,standard_day_minutes,overtime_multiplier_bps,paid_breaks,effective_date,actor_id,original_text) SELECT $1,$2,$3,COALESCE(max(version),0)+1,'hourly',10000,'INR',480,15000,false,$4,$5,'Isolated fixture: explicitly agreed INR 100/hour' FROM vb.worker_wage_agreements WHERE organization_id=$1 AND site_id=$2 AND worker_user_id=$3 RETURNING *",[c.organizationId,c.siteId,w.id,freeDay,c.id])).rows[0];
   await admin2.query("INSERT INTO vb.attendance(id,organization_id,site_id,worker_user_id,work_date,status,reported_minutes,session_state,clock_in_at,clock_out_at,agreement_id,agreement_snapshot,original_calculated_paise) VALUES($1,$2,$3,$4,$5,'present',480,'submitted_for_verification',now()-interval '8 hours',now(),$6,$7,80000)",[eightHrId,c.organizationId,c.siteId,w.id,freeDay,agr?.id||null,agr?JSON.stringify(agr):null]);
   await admin2.query("INSERT INTO vb.wage_allocations(organization_id,site_id,worker_user_id,period,state,evidence,earned_paise,original_earned_paise,paid_recorded_paise,attendance_id) VALUES($1,$2,$3,$4,'pending','{}',80000,80000,0,$5)",[c.organizationId,c.siteId,w.id,freeDay,eightHrId]);
  }finally{
@@ -101,6 +103,8 @@ afterEach(async context=>{if(process.env.VB_AUDIT_ISOLATED!=='true'||!context.ta
   await admin3.query('DELETE FROM vb.attendance_adjustments WHERE attendance_id=$1',[eightHrId]);
   await admin3.query('DELETE FROM vb.attendance_events WHERE attendance_id=$1',[eightHrId]);
   await admin3.query('DELETE FROM vb.attendance WHERE id=$1',[eightHrId]);
+  // The live clock-in in this test also captures this explicit agreement.
+  // Retain that fixture history rather than deleting a referenced agreement.
  }finally{
   await admin3.end();
  }

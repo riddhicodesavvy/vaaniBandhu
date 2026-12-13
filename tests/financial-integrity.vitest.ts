@@ -121,6 +121,24 @@ it('marks sub-minute clock-out with an active agreement as needs_review instead 
   expect(wageRows).toHaveLength(0);
 });
 
+it('verifies time without an agreement while retaining unknown wages for financial review',async()=>{
+ const w=await person('worker','No agreement worker');
+ const started=(await act(w,'clock_in_attendance',{})).body.record;
+ expect(started.agreement_snapshot).toBeNull();
+ await act(w,'clock_out_attendance',{attendanceId:started.id,expectedVersion:started.version});
+ const submitted=(await attendanceData(w)).statements.find((row:any)=>row.id===started.id);
+ const approved=(await act(c,'verify_attendance',{attendanceId:started.id,expectedVersion:submitted.version,decision:'approve'})).body;
+ expect(approved.record.verification).toBe('supervisor_verified');
+ expect(approved.wageAllocation.state).toBe('needs_review');
+ expect(approved.wageAllocation.earned_paise).toBeNull();
+ expect(approved.wageAllocation.wage_id).toBeNull();
+ expect((await admin.query('SELECT id FROM vb.wages WHERE attendance_id=$1',[started.id])).rows).toHaveLength(0);
+ const statement=(await attendanceData(w)).statements.find((row:any)=>row.id===started.id);
+ expect(statement.proposed_paise).toBeNull();
+ expect(statement.allocation.state).toBe('needs_review');
+ expect(statement.allocation.earned_paise).toBeNull();
+});
+
 it('never bleeds historical vb.wages payments onto pending or unrelated wage allocations', async () => {
   const w = await person('worker', 'Payment Isolation Worker');
   const histWageId = randomUUID();

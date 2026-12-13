@@ -58,3 +58,40 @@ The previous real Groq results failed schema or business meaning; the current pr
 The dedicated PostgreSQL fixture uses actual SQL/RLS with serial savepoints inside one outer rollback transaction. It is not a real multi-session race, Firebase token-verification test or authenticated mutation browser journey. Injected expected plans cannot prove natural-language understanding.
 
 Exact counts, actual responses, inspected screenshots and unresolved gates: [update1.md](C:/Users/riddh/Downloads/College/vaaniBandhu/update1.md).
+
+## Active release engineering continuation — 13 December 2026
+
+The earlier sections describe the preserved audit checkpoint. The current engineering branch adds strict provider selection and action-specific slot extraction, guarded real-transaction test infrastructure, actual overlapping financial race checks and a local rendered browser fixture. It is not yet a production architecture certification.
+
+```mermaid
+flowchart TD
+  UI[Central voice and manual workspace] --> Auth[Firebase identity and scoped API]
+  Auth --> Turn[Current turn and suspended operation context]
+  Turn --> Selection[Strict semantic selection schema]
+  Selection -->|read| Canonical[Validated canonical plan]
+  Selection -->|known mutation| Slots[Selected action slots only]
+  Slots --> Canonical
+  Canonical --> Scope[Role, entity, site and period resolution]
+  Scope -->|clarification| Proposal[Retain known facts without a preview]
+  Scope -->|read| Facts[Authorized deterministic domain readers]
+  Scope -->|complete mutation| Preview[Exact draft and payload hash]
+  Preview --> Confirm[Fresh confirmation, version and idempotency checks]
+  Confirm --> Tx[Restricted PostgreSQL transaction and forced RLS]
+  Tx --> Finance[Integer-paise wages and immutable review history]
+  Facts --> Cards[Localized verified text and result cards]
+  Finance --> Cards
+  Selection -. accounted requests .-> Budget[Existing budget ledgers with atomic input/model/output caps]
+  Slots -. accounted requests .-> Budget
+  Test[Owned synthetic TLS PostgreSQL and official auth emulator] --> Snapshot[Per-batch source and per-file tenant isolation]
+  Snapshot --> Offline[Hard external-network guard and real domain transactions]
+  Snapshot --> Browser[Dedicated browser identities and compiled local app]
+  Test --> Restore[Consistent logical backup and new restore clone]
+```
+
+Reads require one structured request; selected mutations normally require two, with at most one shared repair. Explicit clarification retains typed facts but cannot stage or replace an action. Authorized site geography reaches the model; identity resolution and authoritative arithmetic remain server/database responsibilities. Live model comprehension remains unverified under this transport.
+
+Directory reads reuse the existing authorized-directory result rather than repeating security-definer checks per worker. Historical wage identity is returned by a scoped profile join even after active membership disappears. Enrollment invents no wage agreement. Cross-site attendance uniqueness remains authoritative; its losing transaction receives a safe conflict. Actual lock-waiter tests show overlapping runtime transactions, beyond the historical serial savepoint harness.
+
+The owned fixture uses tmpfs PostgreSQL storage, so it is not durable hosting. Recovery and restore tooling preserve filesystem evidence and save private logical backups; the successful local restore verifies 69 tables, 126 policies, 375 constraints, restricted TLS access and unscoped wage denial. Managed database recovery remains a separate gate.
+
+The browser fixture exposes an explicit four-language local-test notice, disables all paid/outbound integrations and uses separate synthetic browser identities. Its frontend is a built snapshot, not a live editing server. Production customer onboarding, durable per-tenant quotas, object storage, serverless-compatible background work, deployment topology and actual production authentication are still open. Existing Vercel project discovery has not identified this repository's target; no unrelated project has been used.

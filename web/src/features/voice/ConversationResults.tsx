@@ -5,7 +5,7 @@ import {formatDuration} from '../../services/duration.ts';
 import {approvalCopy} from '../workspace/approval-copy.ts';
 import {procurementCopy} from '../procurement/copy.ts';
 import {BusinessText} from '../workspace/BusinessText.tsx';
-import {SupplierCards,type ResearchView} from '../procurement/ProcurementScreen.tsx';
+import {SupplierCards,type ResearchView} from '../procurement/SupplierCards.tsx';
 import {formatPaise} from '../../services/money.ts';
 import type {Workspace} from '../../hooks/useWorkspace.ts';
 import type {Voice} from './useVoice.ts';

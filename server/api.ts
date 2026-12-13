@@ -20,7 +20,7 @@ import {rateLimit} from 'express-rate-limit';
 import multer from 'multer';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
-import {env,publicFirebaseConfig} from './config.ts';
+import {env,publicFirebaseConfig,publicAuthEmulatorUrl} from './config.ts';
 import {authenticate,type AuthenticatedRequest} from './auth.ts';
 import {verifyFirebaseIdToken} from '../infra/firebase-admin.ts';
 import {assertLocalDemoRequest} from './local-demo-guard.ts';
@@ -49,7 +49,7 @@ export function createApi(dependencies:{authenticate?:express.RequestHandler;spo
  app.use(rateLimit({windowMs:60000,limit:300,standardHeaders:'draft-8',legacyHeaders:false,message:{code:'RATE_LIMITED',message:'Please wait and retry.',retryable:true}}));
  app.use(express.json({limit:'1mb'}));
  app.get('/api/health',(_req,res)=>res.json({service:'vaanibandhu-api',status:'ok',simulationOnly:true}));
- app.get('/api/config',(_req,res)=>res.json({firebase:publicFirebaseConfig(),ttsBrowserFallbackEnabled:browserFallbackEnabled(),languages:['en','hi','bn','ta'],simulationOnly:true,telegramBotUsername:env.TELEGRAM_BOT_USERNAME}));
+ app.get('/api/config',(_req,res)=>res.json({firebase:publicFirebaseConfig(),authEmulatorUrl:publicAuthEmulatorUrl(),ttsBrowserFallbackEnabled:browserFallbackEnabled(),languages:['en','hi','bn','ta'],simulationOnly:true,telegramBotUsername:env.TELEGRAM_BOT_USERNAME}));
  const enrollmentRedeemLimit=rateLimit({windowMs:60000,limit:10,standardHeaders:'draft-8',legacyHeaders:false,message:{code:'RATE_LIMITED',message:'Please wait before retrying invitation redemption.',retryable:true}});
  app.post('/api/enrollment/redeem',enrollmentRedeemLimit,async(req,res)=>{
   const input=z.object({code:z.string().regex(/^[a-f0-9]{32}$/),displayName:z.string().trim().min(1).max(120),trade:z.string().trim().min(1).max(80),locale:z.enum(['en','hi','bn','ta'])}).strict().parse(req.body);

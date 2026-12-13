@@ -1,4 +1,6 @@
 import { SiteSelector } from './components/SiteSelector.tsx';
+import {WorkspaceFailure} from './components/WorkspaceFailure.tsx';
+import {LocalAuthNotice} from './components/LocalAuthNotice.tsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { AudioLines, Menu, RefreshCw, X } from 'lucide-react';
 import { useWorkspace } from './hooks/useWorkspace.ts';
@@ -29,15 +31,15 @@ export function App() {
     const changeAutoSpeak = (value: boolean) => { setAutoSpeak(value); try { localStorage.setItem('vb.voice.v2', value ? 'on' : 'off'); } catch { } };
     if (w.boot) return <main className="boot"><AudioLines size={48} aria-hidden="true" /><p>{c.loading}</p></main>;
     if (!w.config && w.error) return <main className="boot"><p role="alert">{c.genericError}</p><button className="primary" onClick={() => location.reload()}>{c.retry}</button></main>;
-    if (!w.user || join) return <Authentication auth={w.auth} c={c} locale={w.locale} onLocale={w.setLocale} join={join} onCancel={() => setJoin(false)} onJoin={() => setJoin(true)} notice={w.notice} />;
+    if (!w.user || join) return <>{w.config?.authEmulatorUrl&&<LocalAuthNotice locale={w.locale}/>}<Authentication auth={w.auth} c={c} locale={w.locale} onLocale={w.setLocale} join={join} onCancel={() => setJoin(false)} onJoin={() => setJoin(true)} notice={w.notice} /></>;
     const central = ['home', 'voice', 'procurement'].includes(screen);
     const links = p?.role === 'hospital' ? [['home', c.voice], ['handovers', c.incoming], ['safety', c.reports], ['history', t.history], ['account', c.account]] : [['home', c.voice], ['tasks', c.tasks], ...(p?.role === 'contractor' ? [['workers', c.team], ['procurement', ({ en: 'Procurement', hi: 'खरीद', bn: 'সামগ্রী ক্রয়', ta: 'பொருள் கொள்முதல்' } as const)[w.locale]]] : []), ['wages', c.wagesTitle], ['workforce', ({ en: 'Attendance and leave', hi: 'उपस्थिति और छुट्टी', bn: 'হাজিরা ও ছুটি', ta: 'வருகை மற்றும் விடுப்பு' } as const)[w.locale]], ['questions', c.questions], ['operations', c.details], ['safety', c.reports], ['history', t.history], ['account', c.account]];
-    return <div className="app-shell voice-first-shell"><a className="skip-link" href="#main-content">{c.skip}</a><header className="topbar"><button className="brand" onClick={() => go('home')} aria-label={'VaaniBandhu · ' + c.home}><span className="brand-mark"><AudioLines aria-hidden="true" size={24} /></span><span translate="no">VaaniBandhu</span></button><div className="header-controls"><button className="account-shortcut" onClick={() => go('account')} aria-label={c.account}>{p?.displayName.slice(0, 1) || 'V'}</button><button className="icon-button" aria-label={t.menu} aria-expanded={menu} onClick={() => setMenu(v => !v)}><Menu aria-hidden="true" /></button></div></header>
+    return <>{w.config?.authEmulatorUrl&&<LocalAuthNotice locale={w.locale}/>}<div className="app-shell voice-first-shell"><a className="skip-link" href="#main-content">{c.skip}</a><header className="topbar"><button className="brand" onClick={() => go('home')} aria-label={'VaaniBandhu · ' + c.home}><span className="brand-mark"><AudioLines aria-hidden="true" size={24} /></span><span translate="no">VaaniBandhu</span></button><div className="header-controls"><button className="account-shortcut" onClick={() => go('account')} aria-label={c.account}>{p?.displayName.slice(0, 1) || 'V'}</button><button className="icon-button" aria-label={t.menu} aria-expanded={menu} onClick={() => setMenu(v => !v)}><Menu aria-hidden="true" /></button></div></header>
         {menu && <nav className="compact-navigation" aria-label={t.menu}>{links.map(([target, label]) => <button key={target} aria-current={screen === target ? 'page' : undefined} onClick={() => go(target)}>{label}</button>)}</nav>}
         {!w.online && <p className="offline-banner" role="status">{c.offlineNotice}</p>}
-        {w.error && <div className="error" role="alert"><p>{w.error === 'RECENT_AUTH_REQUIRED' ? c.recentAuth : c.genericError}</p><button className="secondary" onClick={() => { w.setError(''); void w.load(true); }}><RefreshCw aria-hidden="true" />{c.retry}</button><button className="icon-button" onClick={() => w.setError('')} aria-label={c.close}><X aria-hidden="true" /></button></div>}
-        <details className="scope-picker"><summary>{w.allSites ? c.allSites : p?.name || c.site}</summary><SiteSelector w={w} /></details>
-        <main id="main-content" className="app-content" tabIndex={-1}>{!w.ready || !p ? <div className="boot"><p>{c.loading}</p></div> : <>
+        {w.error && w.ready && p && <div className="error" role="alert"><p>{w.error === 'RECENT_AUTH_REQUIRED' ? c.recentAuth : c.genericError}</p><button className="secondary" onClick={() => { w.setError(''); void w.load(true); }}><RefreshCw aria-hidden="true" />{c.retry}</button><button className="icon-button" onClick={() => w.setError('')} aria-label={c.close}><X aria-hidden="true" /></button></div>}
+        {p&&<details className="scope-picker"><summary>{w.allSites ? c.allSites : p?.name || c.site}</summary><SiteSelector w={w} /></details>}
+        <main id="main-content" className="app-content" data-screen={screen} tabIndex={-1}>{!w.ready || !p ? (w.error ? <WorkspaceFailure code={w.error} locale={w.locale} retry={()=>void w.load(true)} logout={w.logout}/> : <div className="boot"><p>{c.loading}</p></div>) : <>
             <div className="conversation-surface" hidden={!central}><VoiceWorkspace voice={voice} w={w} c={c} navigate={go} procurement={screen === 'procurement' && p?.role === 'contractor'} autoSpeak={autoSpeak} setAutoSpeak={changeAutoSpeak} /></div>
             {!central && <button className="text-button return-conversation" onClick={() => go('home')}>← {t.back}</button>}
             <Suspense fallback={<p role="status">{c.loading}</p>}>
@@ -48,5 +50,5 @@ export function App() {
                 {screen === 'procurement' && p?.role === 'contractor' && <details className="supporting-records"><summary>{c.details} · {t.manual}</summary><ProcurementScreen w={w} navigate={go} speak={speak} /></details>}
                 {screen === 'procurement' && p?.role !== 'contractor' && <p role="alert">{c.roleDenied}</p>}
                 {!['home', 'voice', 'history', 'account', 'procurement', 'workforce', 'operations'].includes(screen) && <WorkspaceScreens screen={screen} recordId={recordId} w={w} voice={voice} c={c} navigate={go} />}
-            </Suspense></>}</main></div>;
+            </Suspense></>}</main></div></>;
 }

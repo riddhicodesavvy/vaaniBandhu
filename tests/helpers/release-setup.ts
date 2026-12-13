@@ -21,6 +21,8 @@ if(process.env.VB_RELEASE_RESEED_PER_FILE==='true'){
   fs.mkdirSync('artifacts/p0-audit',{recursive:true});fs.mkdirSync('.secrets/p0-audit',{recursive:true});
   fs.copyFileSync('artifacts/demo-fixtures.json','artifacts/p0-audit/demo-fixtures.json');
   fs.copyFileSync('.secrets/demo-accounts.json','.secrets/p0-audit/demo-accounts.json');
+  fs.copyFileSync('.secrets/demo-accounts.json','.secrets/manual-demo-accounts.json');
   if(/audit-security/.test(fs.readFileSync(testFile,'utf8')))seed(true);
  }
+ for(const directory of ['artifacts/remediation-20261210','artifacts/p0-audit','artifacts/p1','artifacts/architecture-verification-20261211'])fs.mkdirSync(directory,{recursive:true});
 }

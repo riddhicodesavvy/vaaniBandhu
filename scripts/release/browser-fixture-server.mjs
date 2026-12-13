@@ -1,0 +1,17 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+import express from 'express';
+if(process.env.NODE_ENV!=='test'||process.env.VB_RELEASE_TEST_AUTH!=='true'||process.env.FIREBASE_PROJECT_ID!=='demo-vaanibandhu-release'||!/[\\/]batches[\\/][a-z0-9-]+[\\/]workspace$/.test(process.cwd()))throw Error('Owned release browser snapshot required');
+const {createApi}=await import(pathToFileURL(path.resolve('server/api.ts')));
+const {closePool}=await import(pathToFileURL(path.resolve('server/db.ts')));
+const dist=path.resolve('dist');if(!fs.existsSync(path.join(dist,'index.html')))throw Error('Local production build missing');
+const app=express(),api=createApi();
+app.use((req,res,next)=>{if(req.path==='/api'||req.path.startsWith('/api/'))return api(req,res,next);next();});
+const csp="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' http://127.0.0.1:9099; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+app.use(express.static(dist,{setHeaders:res=>res.setHeader('Content-Security-Policy',csp)}));
+app.get('/{*path}',(_req,res)=>{res.setHeader('Content-Security-Policy',csp);res.sendFile(path.join(dist,'index.html'));});
+const server=app.listen(5185,'127.0.0.1',()=>console.log('Isolated local browser fixture ready at http://127.0.0.1:5185'));
+server.on('error',error=>{console.error('Fixture listener failed: '+error.code);process.exitCode=1;});
+const stop=()=>{server.closeAllConnections();server.close(()=>void closePool().finally(()=>process.exit(0)));};
+process.on('SIGTERM',stop);process.on('SIGINT',stop);

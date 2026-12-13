@@ -1,12 +1,13 @@
 import path from 'node:path';
 import {env} from './config.ts';
 import {requireCondition} from './errors.ts';
-import {ProviderBudgetLedger} from './provider-budget.ts';
+import {ProviderBudgetLedger,type RequestCapacity} from './provider-budget.ts';
 /** Interpretation always uses its explicit bounded allowance, including failures. */
-export async function reserveInterpretation(){
+export async function reserveInterpretation(units=600,capacity?:RequestCapacity){
+ requireCondition(Number.isSafeInteger(units)&&units>0&&units<=1200,503,'INVALID_SEMANTIC_CAPACITY','Interpretation capacity is invalid.');
  requireCondition(env.GROQ_ASSISTANT_ENABLED!=='false',503,'ASSISTANT_DISABLED','Semantic interpretation is disabled. Use the manual controls.');
  requireCondition(env.GROQ_API_KEY,503,'ASSISTANT_AUTH_ERROR','The interpretation provider key is missing. Use the manual controls.');
  const id=env.VB_SEMANTIC_BUDGET_ID;
  requireCondition(id&&/^[a-f0-9-]{36}$/.test(id),503,'SEMANTIC_BUDGET_REQUIRED','A separately authorized interpretation allowance is required.');
- return new ProviderBudgetLedger(path.resolve('artifacts/private-provider-budgets',id+'.json')).reserve('groq_chat',600);
+ return new ProviderBudgetLedger(path.resolve('artifacts/private-provider-budgets',id+'.json')).reserve('groq_chat',units,capacity);
 }

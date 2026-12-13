@@ -55,9 +55,11 @@ async function session(p: Principal, id: string | undefined | null, locale: Loca
 async function translateCompletion(messages:unknown[]):Promise<any>{
   requireCondition(env.GROQ_TRANSLATION_ENABLED!=='false',503,'ASSISTANT_DISABLED','Translation is disabled.');
   requireCondition(env.GROQ_API_KEY,503,'ASSISTANT_UNAVAILABLE','Translation is unavailable.');
-  await reserveProvider('groq_chat',1200);
+  const model=env.GROQ_LLM_MODEL||'openai/gpt-oss-20b';
+  const body=JSON.stringify({model,temperature:0,max_completion_tokens:1200,messages});
+  await reserveProvider('groq_chat',1200,{inputUnits:Buffer.byteLength(body,'utf8')+4096,model});
   let response:Response;
-  try{response=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+env.GROQ_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:env.GROQ_LLM_MODEL||'openai/gpt-oss-20b',temperature:0,max_completion_tokens:1200,messages}),signal:AbortSignal.timeout(30000)});}
+  try{response=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+env.GROQ_API_KEY,'Content-Type':'application/json'},body,signal:AbortSignal.timeout(30000)});}
   catch{if(env.BAZAARLINK_FALLBACK_ENABLED==='true')return backupCompletion(messages as any[]);throw new AppError(503,'ASSISTANT_UNAVAILABLE','Translation timed out.',true);}
   if(!response.ok){if(env.BAZAARLINK_FALLBACK_ENABLED==='true'&&[401,403,429,500,502,503,504].includes(response.status))return backupCompletion(messages as any[]);throw new AppError(response.status===429?429:503,'ASSISTANT_UNAVAILABLE','Translation is temporarily unavailable.',true);}
   const data=await response.json() as any;return data.choices?.[0]?.message;
@@ -158,7 +160,7 @@ async function voiceTurnImpl(p: Principal, input: z.infer<typeof turnInput>, req
       }
       if(!plan){
        const interpret = options?.interpreter || groqCanonicalInterpreter;
-       plan = await timed('interpretation', () => interpret(input.text, { role: p.role, locale: p.locale, timezone: p.timezone || 'Asia/Kolkata', activeOperation: memory.activeOperation, suspendedOperations: suspended, currentDateTime:new Date().toISOString(), identity:{displayName:p.displayName}, conversation:{messages:memory.messages.slice(0,-1),proposal:memory.proposal,focus:input.focus||memory.focus,supplier:memory.supplier}, sites: sites.map(s => ({ id: s.id, name: s.name, address: s.address ?? undefined })) }));
+       plan = await timed('interpretation', () => interpret(input.text, { role: p.role, locale: p.locale, timezone: p.timezone || 'Asia/Kolkata', activeOperation: memory.activeOperation, suspendedOperations: suspended, currentDateTime:new Date().toISOString(), identity:{displayName:p.displayName}, conversation:{messages:memory.messages.slice(0,-1),proposal:memory.proposal,focus:input.focus||memory.focus,supplier:memory.supplier}, sites: sites.map(s => ({ id: s.id, name: s.name, address: s.address ?? undefined, city:s.city??undefined,state:s.state??undefined,country:s.country??undefined })) }));
       }
       const exec = await executeCanonicalPlan(origin, plan, memory, input.allSites === true, requestId);
       const rendered = exec.outputLocale === input.locale ? exec.replyText : await translate(exec.replyText, input.locale);

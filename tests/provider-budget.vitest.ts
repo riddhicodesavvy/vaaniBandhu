@@ -10,3 +10,18 @@ it('concurrent requests and restarts cannot exceed a durable provider budget; ov
 });
 
 it('disabled live supplier research reserves no provider credits and sends no request',async()=>{vi.stubEnv('SPONSOR_LIVE_CALLS_ENABLED','false');try{const reserve=vi.fn(),send=vi.fn();const transport=new SponsorTransport({reserve,finish:vi.fn()},send as any,{crustdata:'synthetic-test-key',olostep:'synthetic-test-key'});await expect(transport.request('crustdata','/company/search',{})).rejects.toMatchObject({code:'SPONSOR_LIVE_DISABLED'});expect(reserve).not.toHaveBeenCalled();expect(send).not.toHaveBeenCalled();}finally{vi.unstubAllEnvs();}});
+
+it('input-token capacity and model restrictions remain atomic across concurrent requests and process restarts',async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'vb-input-budget-')),file=path.join(root,'ledger.json');
+ try{
+  await fs.writeFile(file,JSON.stringify({id:'test',expiresAt:new Date(Date.now()+60000).toISOString(),limits:{groq_chat:{calls:10,units:6000,perCall:600,inputUnits:1000,models:['openai/gpt-oss-20b']}},calls:[]}));
+  const ledger=new ProviderBudgetLedger(file);
+  await expect(ledger.reserve('groq_chat',600)).rejects.toMatchObject({code:'PROVIDER_INPUT_BUDGET_EXHAUSTED'});
+  await expect(ledger.reserve('groq_chat',600,{inputUnits:100,model:'unapproved-model'})).rejects.toMatchObject({code:'PROVIDER_MODEL_NOT_AUTHORIZED'});
+  const results=await Promise.allSettled(Array.from({length:4},()=>ledger.reserve('groq_chat',600,{inputUnits:400,model:'openai/gpt-oss-20b'})));
+  expect(results.filter(result=>result.status==='fulfilled')).toHaveLength(2);
+  const saved=JSON.parse(await fs.readFile(file,'utf8'));expect(saved.calls).toHaveLength(2);expect(saved.calls.reduce((n:number,c:any)=>n+c.inputUnits,0)).toBe(800);
+  await expect(new ProviderBudgetLedger(file).reserve('groq_chat',600,{inputUnits:300,model:'openai/gpt-oss-20b'})).rejects.toMatchObject({code:'PROVIDER_INPUT_BUDGET_EXHAUSTED'});
+  expect(JSON.parse(await fs.readFile(file,'utf8')).calls).toEqual(saved.calls);
+ }finally{await fs.unlink(file);await fs.rmdir(root);}
+});
