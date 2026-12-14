@@ -5,7 +5,10 @@ import {responseRequest,responseMessage} from '../server/assistant-backup.ts';
 import {voiceFailureText} from '../server/voice-feedback.ts';
 import {validatePlan,voiceTurn} from '../server/voice.ts';
 import {createApi} from '../server/api.ts';
-import {resolvePrincipal} from '../server/auth.ts';
+import {validateCanonicalPlan} from '../server/canonical-plan.ts';
+import type {CanonicalInterpreter} from '../server/canonical-orchestrator.ts';
+import {draftAction,confirmAction,listTasks} from '../server/domain.ts';
+import {todayTask} from '../web/src/services/workspace-metrics.ts';
 import {transaction,closePool,type Principal} from '../server/db.ts';
 
 afterEach(()=>vi.unstubAllEnvs());afterAll(closePool);
@@ -44,12 +47,24 @@ it.each(['contractor','worker','hospital'] as const)('locks ordinary %s profile-
 });
 it.skipIf(process.env.VB_AUDIT_ISOLATED!=='true')('Bijoy native and romanized today reads use current scoped records, keep Bengali output and never mutate business data',async()=>{
  vi.stubEnv('GROQ_ASSISTANT_ENABLED','false');vi.stubEnv('GROQ_TRANSLATION_ENABLED','false');vi.stubEnv('SARVAM_SYNTHESIS_ENABLED','false');vi.stubEnv('TTS_LIVE_CALLS_ENABLED','false');
- const p=(await resolvePrincipal('vb-manual-sunrise-bijoy',Math.floor(Date.now()/1000))).principal;expect(p.locale).toBe('bn');
+ const {demoPrincipal}=await import('./helpers/demo.ts');
+ const p=(await demoPrincipal('bijoy')).principal,owner=(await demoPrincipal('contractor')).principal;expect(p.locale).toBe('bn');expect(p.timezone).toBe('Asia/Kolkata');
+ const act=async(type:any,payload:any)=>{const draft=await draftAction(owner,type,payload,randomUUID());return (await confirmAction(owner,draft.id,draft.version,draft.payload_hash,randomUUID(),randomUUID())).body.record;};
+ const day=new Intl.DateTimeFormat('en-CA',{timeZone:p.timezone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),startsAt=day+'T09:00:00+05:30',endsAt=day+'T10:00:00+05:30';
+ const shift=await act('create_shift',{workerUserId:p.id,startsAt,endsAt,label:'Isolated today-read fixture shift'});let task:any;
+ try{
+ task=await act('create_task',{workerUserId:p.id,title:'Isolated current-day record',instructions:'Synthetic source instructions;no physical work.',location:'Isolated review area',scheduledStart:startsAt,scheduledEnd:endsAt});
+ const expected=(await listTasks(p)).filter(record=>todayTask(record,p.timezone!)).map(record=>record.id).sort();expect(expected).toEqual([task.id]);
  const snapshot=()=>transaction(p,async db=>(await db.query('SELECT count(*)::int n,md5(string_agg(id::text||version::text,\',\' ORDER BY id)) digest FROM vb.tasks')).rows[0]);
  const before=await snapshot();let first:any;
- for(const text of ['আজকে আমার কী কী কাজ আছে?','Aajke amar ki ki kaaj ache?']){const reply=await voiceTurn(p,{text,locale:'en',allSites:true},randomUUID());expect(reply.actionStatus).toBe('read_only');expect(reply.replyText).toMatch(/[\u0980-\u09ff]/);expect(reply.transcript).toBe(text);expect(reply.pendingAction).toBeNull();const ids=(reply.records as any[]).map(t=>t.id).sort();if(first)expect(ids).toEqual(first);first=ids;}
+ // Exact original utterances are retained. Injected plans verify scoped data,
+ // registered response language and no mutation, not language comprehension.
+ const interpret=vi.fn<CanonicalInterpreter>(async()=>validateCanonicalPlan({primaryIntent:'task_query',mode:'read',temporal:{kind:'today'}}));
+ for(const text of ['আজকে আমার কী কী কাজ আছে?','Aajke amar ki ki kaaj ache?']){const reply=await voiceTurn(p,{text,locale:'en',allSites:true},randomUUID(),'pwa',{interpreter:interpret});expect(reply.actionStatus).toBe('read_only');expect(reply.replyText).toMatch(/[\u0980-\u09ff]/);expect(reply.transcript).toBe(text);expect(reply.pendingAction).toBeNull();const ids=(reply.records as any[]).map(t=>t.id).sort();expect(ids).toEqual(expected);if(first)expect(ids).toEqual(first);first=ids;}
+ expect(interpret).toHaveBeenCalledTimes(2);for(const call of interpret.mock.calls)expect(call[1]).toMatchObject({locale:'bn',role:'worker'});
  expect(await snapshot()).toEqual(before);
  await expect(voiceTurn(p,{text:'എനിക്ക് ഇന്ന് എന്താണ് ജോലി',locale:'en'},randomUUID())).rejects.toMatchObject({code:'UNSUPPORTED_SPOKEN_LANGUAGE'});expect(await snapshot()).toEqual(before);
+ }finally{if(task)await act('cancel_task',{taskId:task.id,expectedVersion:task.version,reason:'Today-read fixture complete;retain historical records.'});await act('cancel_shift',{shiftId:shift.id,expectedVersion:shift.version,reason:'Today-read fixture complete;retain historical records.'});}
 },90000);
 
 it('does not confuse the Bengali deadline follow-up with completed-task filtering',async()=>{const {taskQueryFilter,operationalQuestion}=await import('../server/voice-queries.ts');const task={id:'unfinished',cancelled:false,assignments:[{state:'assigned'}],scheduled_start:'2026-12-06T03:30:00Z',scheduled_end:'2026-12-06T12:30:00Z'};expect(operationalQuestion('কাজটা কখন শেষ করতে হবে?')).toBe(true);expect(taskQueryFilter([task],'কাজটা কখন শেষ করতে হবে?','Asia/Kolkata')).toEqual([task]);});

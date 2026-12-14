@@ -1,0 +1,10 @@
+{
+  "engine": "1.189.0",
+  "reviewedAt": "2026-12-14",
+  "packs": [
+    {"name":"typescript","sha256":"51d46dd13e59ca19d49e4e0d1152e15a08b5c67fad8b951cc1c103e5eb59e0b0","rules":74,"transportRules":1},
+    {"name":"nodejs","sha256":"67f8e72c91b092672b0fbcc5a71bdabefee1eb59d8f05bc709152c1b1752169d","rules":36,"transportRules":0},
+    {"name":"react","sha256":"ad2723cb2c9cc74ece86e1bad703599d9ef126600204da2b55cc9887847ac6ed","rules":4,"transportRules":1},
+    {"name":"owasp-top-ten","sha256":"95596574d1deaa64f8de537c3a4957833f301ec93ad1637c451a279235292817","rules":560,"transportRules":1}
+  ]
+}
