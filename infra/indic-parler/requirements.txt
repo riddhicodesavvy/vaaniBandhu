@@ -8,7 +8,7 @@ pydantic==2.10.6
 numpy==1.26.4
 soundfile==0.13.1
 transformers==4.46.1
-sentencepiece==0.2.0
-protobuf==5.29.3
+sentencepiece==0.2.1
+protobuf==5.29.6
 huggingface-hub==0.26.5
 parler-tts @ git+https://github.com/huggingface/parler-tts.git@d108732cd57788ec86bc857d99a6cabd66663d68

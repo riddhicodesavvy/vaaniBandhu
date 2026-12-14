@@ -55,3 +55,7 @@ The service has no outbound network at runtime, only cached read-only weights, a
 This large persistent service does not belong inside an ordinary Vercel request function. Docker Desktop resource allocation, cold model load, acoustic quality, CPU latency, CUDA availability and dependency compatibility all remain unverified. See TTS_PENDING_TEST_CASES.md; do not treat implementation as acceptance.
 
 The Torch/torchaudio 2.5.1 and torchvision 0.20.1 pairing and CPU/cu124 wheel sources follow the [official PyTorch previous-version instructions](https://pytorch.org/get-started/previous-versions/#v251). This documents the dependency choice; it is not an installation or compatibility test.
+
+## Current release security boundary — 13 December 2026
+
+The optional Indic Parler runtime remains deferred and uninstalled. Eight high/critical Torch/Transformers dependency findings remain; upstream Parler requires Transformers exactly4.46.1, so changing the pin to5.x without porting and verification would be incompatible. Do not build, install, download or enable that stack under this release. The server now refuses its optional fallback in any hosted/production environment even if legacy flags are present. This does not remove those findings from reports or certify the prototype. Sarvam and authorized browser/text fallback remain the intended release path and still require their separate live acceptance/budget gates.

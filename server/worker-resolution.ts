@@ -5,9 +5,10 @@ const normalized=(value:string)=>value.normalize('NFKC').toLocaleLowerCase()
  .replace(/painter(?:কে|র)|electrician(?:কে|র)/gu,m=>m.startsWith('painter')?'painter':'electrician').replace(/வண்ணக்காரருக்கு|வண்ணக்காரரை|வண்ணக்காரரிடம்/gu,'painter')
  .replace(/[^\p{L}\p{M}\p{N}]+/gu,' ').trim();
 const words=(value:string)=>normalized(value).split(/\s+/).filter(Boolean);
-export function resolveWorkerCandidates<T extends Worker>(query:string,workers:T[],evidence='',latest=evidence,selectedId?:string):T[]{
+export function resolveWorkerCandidates<T extends Worker>(query:string,workers:T[],evidence='',latest=evidence,selectedId?:string,options:{referenceOnly?:boolean}={}):T[]{
  const tokensFor=/[\u0900-\u09ff\u0b80-\u0bff]/u.test(latest)?(v:string)=>words(v).map(word=>phonetic(word,/[\u0b80-\u0bff]/u.test(latest))).filter(Boolean):words;
  const heard=new Set(tokensFor(evidence)),current=new Set(tokensFor(latest));
+ if(options.referenceOnly){const tokens=tokensFor(query).filter(word=>heard.has(word)||heard.has(word+'s'));if(!tokens.length)return [];return workers.filter(w=>{const identity=new Set(tokensFor(w.display_name+' '+w.worker_code+' '+w.trade));return tokens.every(word=>identity.has(word));});}
  const named=[...new Set(workers.flatMap(w=>tokensFor(w.display_name)).filter(word=>current.has(word)||current.has(word+'s')))];
  const trades=[...new Set(workers.filter(w=>tokensFor(w.trade).every(word=>current.has(word))).flatMap(w=>tokensFor(w.trade)))];
  // Previously resolved identity is server state, never a model-provided ID.

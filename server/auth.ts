@@ -1,3 +1,4 @@
+import {hospitalSimulationEnabled} from './hospital-simulation.ts';
 import pg from 'pg';
 import type {Request,Response,NextFunction} from 'express';
 import {z} from 'zod';
@@ -28,6 +29,7 @@ export async function resolvePrincipal(firebaseUid:string,authTime:number,reques
   const rawScopes:Scope[]=[...sites.map(row=>({organizationId:row.organization_id,siteId:row.site_id,facilityId:null,role:row.role})),...facilities.map(row=>({organizationId:row.organization_id,siteId:null,facilityId:row.facility_id,role:row.role}))];
   for(const row of directory){const scope=rawScopes.find(s=>s.organizationId===row.organization_id&&s.siteId===row.site_id&&s.facilityId===row.facility_id&&s.role===row.role);if(scope){scope.name=row.name;scope.organizationName=row.organization_name;scope.timezone=row.timezone;scopes.push(scope);}}
   for(const scope of rawScopes)if(!scopes.includes(scope))scopes.push(scope);
+  if(!hospitalSimulationEnabled())for(let index=scopes.length-1;index>=0;index--)if(scopes[index].role==='hospital')scopes.splice(index,1);
   const chosen=scopes.find(scope=>(!requested.organizationId||scope.organizationId===requested.organizationId)&&(!requested.siteId||scope.siteId===requested.siteId)&&(!requested.facilityId||scope.facilityId===requested.facilityId));
   if(!chosen)throw new AppError(403,'SCOPE_FORBIDDEN','No active membership grants access to this scope.');
   const row=directory.find(r=>r.organization_id===chosen.organizationId&&r.site_id===chosen.siteId&&r.facility_id===chosen.facilityId&&r.role===chosen.role),profile={displayName:row?.display_name},timezone=row?.timezone;

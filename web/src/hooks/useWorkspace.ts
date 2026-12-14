@@ -4,7 +4,7 @@ import {getApps,initializeApp,type FirebaseOptions} from '@firebase/app';
 import {getAuth,initializeAuth,browserSessionPersistence,setPersistence,onAuthStateChanged,signOut,connectAuthEmulator,type Auth,type User} from '@firebase/auth';
 import type {Api,Identity,Scope,WorkspaceData,Locale,Draft,Wage,VoiceReply} from '../types/index.ts';
 export const emptyData:WorkspaceData={tasks:[],workers:[],questions:[],incidents:[],handovers:[],checklists:[],notifications:[],deliveries:[],summary:{todayTasks:0,activeTasks:0,workers:0,questions:0,attention:0,incomingHandovers:0}};
-export interface PublicConfig{customerOnboardingEnabled?:boolean;simulationOnly?:boolean;authEmulatorUrl?:string;ttsBrowserFallbackEnabled?:boolean;firebase:FirebaseOptions;telegramBotUsername:string}
+export interface PublicConfig{hospitalSimulationEnabled?:boolean;customerOnboardingEnabled?:boolean;simulationOnly?:boolean;authEmulatorUrl?:string;ttsBrowserFallbackEnabled?:boolean;firebase:FirebaseOptions;telegramBotUsername:string}
 export class ApiError extends Error{constructor(public code:string,message:string,public voiceReply?:VoiceReply){super(message);}}
 export function useWorkspace(){
  const [auth,setAuth]=useState<Auth|null>(null),[user,setUser]=useState<User|null>(null),[boot,setBoot]=useState(true),[config,setConfig]=useState<PublicConfig|null>(null);

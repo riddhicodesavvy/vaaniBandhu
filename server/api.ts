@@ -1,3 +1,4 @@
+import {hospitalSimulationEnabled} from './hospital-simulation.ts';
 import {withTurnCatalog} from './turn-catalog.ts';
 import {createConstructionSite} from './site-management.ts';
 import {deferSpeech} from './deferred-speech.ts';
@@ -51,7 +52,7 @@ export function createApi(dependencies:{authenticate?:express.RequestHandler;spo
  app.use(rateLimit({windowMs:60000,limit:300,standardHeaders:'draft-8',legacyHeaders:false,message:{code:'RATE_LIMITED',message:'Please wait and retry.',retryable:true}}));
  app.use(express.json({limit:'1mb'}));
  app.get('/api/health',(_req,res)=>res.json({service:'vaanibandhu-api',status:'ok',simulationOnly:true}));
- app.get('/api/config',(_req,res)=>res.json({firebase:publicFirebaseConfig(),authEmulatorUrl:publicAuthEmulatorUrl(),customerOnboardingEnabled:env.CUSTOMER_ONBOARDING_ENABLED==='true',ttsBrowserFallbackEnabled:browserFallbackEnabled(),languages:['en','hi','bn','ta'],simulationOnly:env.LOCAL_FICTIONAL_DEMO_ENABLED==='true'&&env.NODE_ENV!=='production',telegramBotUsername:env.TELEGRAM_BOT_USERNAME}));
+ app.get('/api/config',(_req,res)=>res.json({firebase:publicFirebaseConfig(),authEmulatorUrl:publicAuthEmulatorUrl(),hospitalSimulationEnabled:hospitalSimulationEnabled(),customerOnboardingEnabled:env.CUSTOMER_ONBOARDING_ENABLED==='true',ttsBrowserFallbackEnabled:browserFallbackEnabled(),languages:['en','hi','bn','ta'],simulationOnly:env.LOCAL_FICTIONAL_DEMO_ENABLED==='true'&&env.NODE_ENV!=='production',telegramBotUsername:env.TELEGRAM_BOT_USERNAME}));
  const onboardingRateMessage={code:'RATE_LIMITED',message:'Please wait before retrying workspace setup.',retryable:true};
  const onboardingLimit=rateLimit({windowMs:60000,limit:60,standardHeaders:'draft-8',legacyHeaders:false,message:onboardingRateMessage});
  const onboardingStatusLimit=rateLimit({windowMs:60000,limit:30,keyGenerator:req=>req.onboardingIdentity!.uid,standardHeaders:'draft-8',legacyHeaders:false,message:onboardingRateMessage});

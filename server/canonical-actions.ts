@@ -19,7 +19,7 @@ export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperation
  domain.roleGate(p,action.type);
  const incomingRecordings=memory.incomingSourceRecordingIds||[];
  const currentUtterance=memory.currentUtterance;
- const focus=memory.focus;
+ const focus=memory.incomingFocus||memory.focus;
  const focusBound=memory.focusBoundToCurrentTurn===true&&plan.conversationRef!=='correct';
  if(focusBound&&focus?.siteId&&focus.siteId!==p.siteId)p=await principalAtSite(p,focus.siteId);
  const sourceChannel=memory.sourceChannel==='telegram'?'telegram':'pwa';
@@ -29,7 +29,7 @@ export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperation
  if(!memory.activeOperation&&!memory.supplier&&!memory.proposal&&memory.pendingActionId)memory.activeOperation=operation;
  enterOperation(memory,{mode:plan.conversationRef==='resume'?'resume':'operation',operation});
  if(currentUtterance)memory.currentUtterance=currentUtterance;
- if(focusBound){memory.focus=focus;memory.focusBoundToCurrentTurn=true;}
+ if(memory.focusBoundToCurrentTurn===true){memory.focus=focus;memory.focusBoundToCurrentTurn=true;}
  memory.sourceRecordingIds=plan.conversationRef==='new'?incomingRecordings:[...new Set([...(memory.sourceRecordingIds||[]),...incomingRecordings])].slice(-8);
  const same=plan.conversationRef==='continue'||plan.conversationRef==='correct'||plan.conversationRef==='resume';
  const previousProposal=same&&memory.proposal?.actionType===action.type?memory.proposal:undefined;
@@ -75,7 +75,7 @@ export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperation
   const spokenEvidence=plan.conversationRef==='new'?(currentUtterance||''):((memory.messages||[]).map((m:any)=>String(m?.content||'')).join(' ')||currentUtterance||'');
   const allowGroupPlural=action.type==='create_group_task'&&entities.workerRefs.length===1&&!!entities.pluralGroupRef?.trim();
   for(const ref of entities.workerRefs){
-   const matches=allowGroupPlural?resolvePluralWorkers(ref,unique):resolveWorkerCandidates(ref,unique,spokenEvidence||ref,currentUtterance||ref,action.type==='create_group_task'?undefined:slots.workerUserId);
+   const matches=allowGroupPlural?resolvePluralWorkers(ref,unique):resolveWorkerCandidates(ref,unique,spokenEvidence||ref,currentUtterance||ref,action.type==='create_group_task'?undefined:slots.workerUserId,{referenceOnly:action.type==='create_group_task'});
    if(allowGroupPlural&&matches.length>1){selected.push(...matches.map(m=>m.user_id));continue;}
    if(matches.length!==1)return clarify(['workerUserId']);
    selected.push(matches[0].user_id);
@@ -117,7 +117,7 @@ export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperation
  if('taskId' in actionSchemas[action.type].shape){
   const id=focusBound&&focus?.taskId?focus.taskId:plan.entities.taskId||slots.taskId||memory.focus?.taskId;
   if(!id)return clarify(['taskId']);
-  const resolved=await domain.getTaskAcrossSites(p,id);p=resolved.principal;const task=resolved.task;
+  const resolved=await domain.getTaskAcrossSites(p,id);if(options.explicitSite&&resolved.principal.siteId!==p.siteId)return clarify(['siteId']);p=resolved.principal;const task=resolved.task;
   slots.taskId=task.id;
   if(memory.focus?.taskId===id&&memory.focus?.taskRevisionId&&memory.focus.taskRevisionId!==task.current_revision_id)return clarify(['expectedVersion']);
   if('expectedVersion' in actionSchemas[action.type].shape){

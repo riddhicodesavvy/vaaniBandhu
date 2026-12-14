@@ -1,5 +1,11 @@
 import {expect,it} from 'vitest';
 import {enterOperation} from '../server/conversation-context.ts';
+it('incoming UI task focus does not overwrite the suspended wage subject',()=>{
+ const previous={workerUserId:'previous-wage-subject'},incoming={taskId:'current-ui-task'};
+ const memory:any={activeOperation:'wages',focus:previous,incomingFocus:incoming,focusBoundToCurrentTurn:true};
+ enterOperation(memory,{mode:'operation',operation:'tasks'});
+ expect(memory.operationContexts.wages.focus).toEqual(previous);expect(memory.operationContexts.wages).not.toHaveProperty('incomingFocus');expect(memory.incomingFocus).toEqual(incoming);expect(memory.focus).toBeUndefined();
+});
 it('suspending an operation preserves the conversation transcript without its confirmation authority',()=>{
  const messages=[{role:'user',content:'Earlier material request'},{role:'assistant',content:'Review delivery details'},{role:'user',content:'Read the active attendance records'}];
  const memory:any={messages,activeOperation:'procurement',supplier:{requirements:{quantity:12}},pendingActionId:'old',pendingBinding:{id:'old'},eligibleActionIds:['old']};

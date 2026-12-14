@@ -11,7 +11,7 @@
 | SARVAM_SYNTHESIS_ENABLED | false | Existing synthesis-consent gate; mandatory for both server providers and browser speech |
 | TTS_LIVE_CALLS_ENABLED | false | Additional mandatory global speech switch |
 | TTS_PRIMARY_PROVIDER | sarvam | Fixed implemented primary; unknown provider configurations yield text |
-| TTS_FALLBACK_PROVIDER | indic_parler | Fixed implemented secondary |
+| TTS_FALLBACK_PROVIDER | browser | Browser speech when available and authorized, otherwise verified text; the deferred local prototype is blocked in hosted/production runtimes |
 | INDIC_PARLER_ENABLED | false | Additional explicit secondary-service/inference gate |
 | INDIC_PARLER_BASE_URL | http://127.0.0.1:8200 | Private allowlisted service address; optional trusted Docker hostname indic-parler on port 8200; redirects/other hosts refused |
 | INDIC_PARLER_AUTH_TOKEN | Generated privately | Must match .secrets/indic-parler/service-token; minimum 32 characters; service sees no other application keys |

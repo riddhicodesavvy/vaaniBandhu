@@ -42,7 +42,7 @@ const planSchema = z.object({ instructionEdits: instructionEdits.optional(), kin
 type Plan = z.infer<typeof planSchema>;
 export const turnInput = z.object({ spokenLocale: z.enum(['en', 'hi', 'bn', 'ta']).optional(), allSites: z.boolean().optional(), sourceRecordingId: z.uuid().optional(), text: z.string().trim().min(1).max(2000), locale: z.enum(['en', 'hi', 'bn', 'ta']), sessionId: z.uuid().nullable().optional(), contextSiteId: z.uuid().optional(), focus: focusSchema.optional(), reviewedAction: z.object({ id: z.uuid(), version: z.number().int().positive(), payloadHash: z.string() }).strict().nullable().optional() }).strict();
 export const readInput = z.object({ allSites: z.boolean().optional(), kind: z.enum(readNames), id: z.uuid().optional(), locale: z.enum(['en', 'hi', 'bn', 'ta']) }).strict();
-type Memory = AttendanceMemory & { activeOperation?: import('./conversation-context.ts').Operation; operationContexts?: Record<string, any>; attendanceSiteText?: string; sourceRecordingIds?: string[]; originSiteId?: string | null; assignmentSiteId?: string; awaitingSite?: boolean; selectionMode?: 'named' | 'delegate'; queryText?: string; groupWorkerIds?: string[]; wageDisputeStatement?: string; supplier?: SupplierMemory; turnGeneration?: number; resolvedWorkerId?: string; messages: { role: 'user' | 'assistant'; content: string }[]; proposal?: Plan; pendingActionId?: string; pendingBinding?: { id: string; version: number; payloadHash: string }; eligibleActionIds?: string[]; focus?: Focus };
+type Memory = AttendanceMemory & { activeOperation?: import('./conversation-context.ts').Operation; operationContexts?: Record<string, any>; attendanceSiteText?: string; sourceRecordingIds?: string[]; originSiteId?: string | null; assignmentSiteId?: string; awaitingSite?: boolean; selectionMode?: 'named' | 'delegate'; queryText?: string; groupWorkerIds?: string[]; wageDisputeStatement?: string; supplier?: SupplierMemory; turnGeneration?: number; resolvedWorkerId?: string; messages: { role: 'user' | 'assistant'; content: string }[]; proposal?: Plan; pendingActionId?: string; pendingBinding?: { id: string; version: number; payloadHash: string }; eligibleActionIds?: string[]; focus?: Focus; incomingFocus?: Focus };
 // Reserve before provider I/O; a late completion may publish only its generation.
 async function session(p: Principal, id: string | undefined | null, locale: Locale, channel: string) {
   return transaction(p, async db => {
@@ -142,7 +142,7 @@ async function voiceTurnImpl(p: Principal, input: z.infer<typeof turnInput>, req
       memory.messages=[...memory.messages,{role:'user' as const,content:input.text}].slice(-8);
       if(memory.pendingActionId){(memory as any).recoverableActionId=memory.pendingActionId;memory.pendingBinding=undefined;memory.eligibleActionIds=[];}
       requireCondition(await persistConversation(origin,row.id,requestId,'user',input.spokenLocale||input.locale,input.text,memory),409,'CONVERSATION_CHANGED','A newer turn changed this conversation.');
-      if(input.focus)memory.focus=input.focus;
+      memory.incomingFocus=input.focus;
       (memory as any).focusBoundToCurrentTurn=!!input.focus;
       (memory as any).incomingSourceRecordingIds=input.sourceRecordingId?[input.sourceRecordingId]:[];
       (memory as any).sourceChannel=channel==='telegram'?'telegram':'pwa';

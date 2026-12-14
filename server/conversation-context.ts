@@ -31,14 +31,14 @@ export function latestTurn(text:string){
 const persistent=new Set(['messages','originSiteId','turnGeneration','operationContexts','activeOperation']);
 // Metadata belongs to the incoming turn, never to a suspended operation. Keep
 // it through a topic switch without archiving/restoring an old utterance.
-const turnMetadata=new Set(['currentUtterance','incomingSourceRecordingIds','sourceChannel','focusBoundToCurrentTurn']);
+const turnMetadata=new Set(['currentUtterance','incomingSourceRecordingIds','incomingFocus','sourceChannel','focusBoundToCurrentTurn']);
 export function enterOperation(memory:Record<string,any>,turn:{mode:ReturnType<typeof latestTurn>['mode'];operation?:Operation}){
  if(turn.mode==='confirm'||turn.mode==='cancel'||turn.mode==='followup')return false;
  const active=(memory.activeOperation||(memory.supplier?'procurement':memory.attendancePending?'attendance':memory.proposal?.actionType?.includes('leave')?'leave':memory.proposal?.actionType?.includes('wage')?'wages':memory.proposal?.actionType?'tasks':undefined)) as Operation|undefined;
  const next=turn.operation;
  if(turn.mode!=='read'&&active===next)return false;
  const contexts={...memory.operationContexts};
- const snapshot=Object.fromEntries(Object.entries(memory).filter(([key])=>!persistent.has(key)&&!turnMetadata.has(key)));
+ const snapshot=Object.fromEntries(Object.entries(memory).filter(([key])=>!persistent.has(key)&&!turnMetadata.has(key)&&!(key==='focus'&&memory.focusBoundToCurrentTurn===true&&!memory.incomingFocus)));
  if(active&&Object.keys(snapshot).length)contexts[active]=snapshot;
  for(const key of Object.keys(memory))if(!persistent.has(key)&&!turnMetadata.has(key))delete memory[key];
  // Transcript belongs to this conversation; only operation-owned slots and

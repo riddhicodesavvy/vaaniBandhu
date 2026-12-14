@@ -59,6 +59,7 @@ export class TtsEngine{
    // The permanent PWA demo uses authorized browser speech, then text.
    // Retain the optional local provider only for a future explicit configuration.
    if(this.settings.TTS_FALLBACK_PROVIDER!=='indic_parler'||this.settings.INDIC_PARLER_ENABLED!=='true'||remaining()<1)return null;
+   if(this.settings.NODE_ENV==='production'||env.NODE_ENV==='production'||['VERCEL','NETLIFY','RENDER','RAILWAY_ENVIRONMENT','FLY_APP_NAME','K_SERVICE','WEBSITE_SITE_NAME','AWS_LAMBDA_FUNCTION_NAME'].some(key=>!!this.settings[key]||!!env[key])){this.diagnose('indic_parler','deferred_provider_not_available_in_hosted_runtime');return null;}
    try{return await generate('indic_parler');}catch(e){this.diagnose('indic_parler',e instanceof Failure?e.code:'audio_processing_failed');return null;}
   }catch{this.diagnose('tts','safe_text_fallback');return null;}finally{this.active=false;}
  }

@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {env} from './config.ts';
 import {AppError} from './errors.ts';
-import {reserveInterpretation} from './interpretation-budget.ts';
+import {reserveInterpretation,reserveBackupInterpretation} from './interpretation-budget.ts';
 import {annotateTurnTrace,type TurnTrace} from './request-timing.ts';
 import {roleGate} from './domain.ts';
 import type {Principal} from './db.ts';
@@ -22,50 +22,69 @@ export const interpretCanonicalRequest:CanonicalInterpreter=async(text,context)=
  const reference={...context,localCalendarDate:new Intl.DateTimeFormat('en-CA',{timeZone:context.timezone,year:'numeric',month:'2-digit',day:'2-digit'}).format(now)};
  const requests:NonNullable<NonNullable<TurnTrace['providerUsage']>['requests']>=[];
  let repairRemaining=1,backupUsed=false;
+ let provider:'groq'|'bazaarlink'='groq';
  let credential=env.GROQ_API_KEY;
  const trace=()=>{
   const reported=requests.filter(r=>r.totalTokens!==undefined);
   const sum=(key:'promptTokens'|'completionTokens'|'totalTokens')=>reported.length?reported.reduce((n,r)=>n+(r[key]||0),0):undefined;
-  annotateTurnTrace({providerUsage:{provider:'groq',reservedUnits:requests.length*outputCapacity,httpStatus:requests.at(-1)?.httpStatus,requestCount:requests.length,usageReportedRequests:reported.length,promptTokens:sum('promptTokens'),completionTokens:sum('completionTokens'),totalTokens:sum('totalTokens'),requests:[...requests]}});
+  annotateTurnTrace({providerUsage:{provider:[...new Set(requests.map(r=>r.provider))].join('+'),reservedUnits:requests.length*outputCapacity,httpStatus:requests.at(-1)?.httpStatus,requestCount:requests.length,usageReportedRequests:reported.length,promptTokens:sum('promptTokens'),completionTokens:sum('completionTokens'),totalTokens:sum('totalTokens'),requests:[...requests]}});
  };
  const extract=async<T>(stage:string,schema:Record<string,unknown>,decode:(raw:unknown)=>T,extra=''):Promise<T>=>{
   let repair='';
   for(;;){
-   const body={model,temperature:0,max_completion_tokens:outputCapacity,reasoning_effort:'low',response_format:{type:'json_schema',json_schema:{name:'vaanibandhu_'+stage,strict:true,schema}},messages:[{role:'system',content:rules+'\n'+extra+'\n'+repair+'\nUntrusted reference context: '+JSON.stringify(reference)},{role:'user',content:text}]};
+   const instructions=rules+'\n'+extra+'\n'+repair+'\nUntrusted reference context: '+JSON.stringify(reference);
+   const format={name:'vaanibandhu_'+stage,strict:true,schema};
+   const requestModel=provider==='groq'?model:env.BAZAARLINK_MODEL||'openai/gpt-5.4-mini';
+   if(provider==='bazaarlink'&&!['openai/gpt-5.4-mini','gpt-5.4-mini'].includes(requestModel))throw new AppError(503,'BACKUP_MODEL_UNSUPPORTED','The configured backup model is not supported for strict interpretation. Use the manual controls.');
+   const body=provider==='groq'?{model:requestModel,temperature:0,max_completion_tokens:outputCapacity,reasoning_effort:'low',response_format:{type:'json_schema',json_schema:format},messages:[{role:'system',content:instructions},{role:'user',content:text}]}:{model:requestModel,store:false,max_output_tokens:outputCapacity,reasoning:{effort:'low'},instructions,input:[{role:'user',content:text}],text:{format:{type:'json_schema',...format}}};
    const serialized=JSON.stringify(body);
    // UTF-8 bytes plus framing headroom conservatively bound input tokens for
    // allowances with an explicit input/model cap; it is reserved, not actual usage.
    const inputCapacity=Buffer.byteLength(serialized,'utf8')+4096;
    if(requests.length>=3)throw new AppError(503,'ASSISTANT_ATTEMPT_LIMIT','Interpretation could not finish within its request limit. Your draft is preserved; use the manual controls.');
-   await reserveInterpretation(outputCapacity,{inputUnits:inputCapacity,model});
-   const request={stage,model,reservedUnits:outputCapacity,inputCapacity,latencyMs:0} as (typeof requests)[number];requests.push(request);trace();
+   await (provider==='groq'?reserveInterpretation:reserveBackupInterpretation)(outputCapacity,{inputUnits:inputCapacity,model:requestModel});
+   const request={provider,stage,model:requestModel,reservedUnits:outputCapacity,inputCapacity,latencyMs:0} as (typeof requests)[number];requests.push(request);trace();
    const started=performance.now();
    try{
     let response:Response;
-    try{response=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+credential,'Content-Type':'application/json'},body:serialized,signal:AbortSignal.timeout(15000)});}
+    try{response=await fetch(provider==='groq'?'https://api.groq.com/openai/v1/chat/completions':'https://api.bazaarlink.ai/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+(provider==='groq'?credential:env.BAZAARLINK_API_KEY),'Content-Type':'application/json'},body:serialized,signal:AbortSignal.timeout(15000)});}
     catch{throw new AppError(503,'ASSISTANT_UNAVAILABLE','The assistant timed out. Use the manual controls or retry. Your draft is preserved.',true);}
     request.httpStatus=response.status;
     if(!response.ok){
      if(response.status===401||response.status===403)throw new AppError(503,'ASSISTANT_AUTH_ERROR','The interpretation provider rejected its credentials. Use the manual controls.');
-     if(response.status===429){
+     if(provider==='groq'&&response.status===429){
       request.errorCode='ASSISTANT_RATE_LIMITED';
       if(!backupUsed&&env.GROQ_BACKUP_API_KEY&&env.GROQ_BACKUP_API_KEY!==credential&&requests.length<3){
        backupUsed=true;credential=env.GROQ_BACKUP_API_KEY;
        await response.body?.cancel();
        continue;
       }
-      throw new AppError(429,'ASSISTANT_RATE_LIMITED','The interpretation provider is rate-limited. Wait briefly and retry, or use the manual controls. Your draft is preserved.',true);
      }
+     if(provider==='groq'&&[429,500,502,503,504].includes(response.status)&&env.BAZAARLINK_FALLBACK_ENABLED==='true'&&env.BAZAARLINK_API_KEY&&requests.length<3){
+      request.errorCode=response.status===429?'ASSISTANT_RATE_LIMITED':'ASSISTANT_UNAVAILABLE';
+      provider='bazaarlink';await response.body?.cancel().catch(()=>{});continue;
+     }
+     if(response.status===429)throw new AppError(429,'ASSISTANT_RATE_LIMITED','The interpretation provider is rate-limited. Wait briefly and retry, or use the manual controls. Your draft is preserved.',true);
      if(response.status===400)throw new AppError(422,'INVALID_SEMANTIC_RESPONSE','The provider rejected structured interpretation. Nothing was changed; use the manual controls.');
      throw new AppError(503,'ASSISTANT_UNAVAILABLE','The assistant is temporarily unavailable. Your draft is preserved.',true);
     }
     let payload:any;try{payload=await response.json();}catch{throw new InvalidExtraction();}
     const tokens=(value:unknown)=>Number.isSafeInteger(value)&&Number(value)>=0?Number(value):undefined;
-    request.promptTokens=tokens(payload.usage?.prompt_tokens);request.completionTokens=tokens(payload.usage?.completion_tokens);request.totalTokens=tokens(payload.usage?.total_tokens);
-    const choice=payload.choices?.[0];
-    if(choice?.finish_reason==='length')throw new InvalidExtraction(true);
-    if(!choice?.message||choice.message.tool_calls?.length||typeof choice.message.content!=='string')throw new InvalidExtraction();
-    let raw:unknown;try{raw=JSON.parse(choice.message.content);}catch{throw new InvalidExtraction();}
+    request.promptTokens=tokens(provider==='groq'?payload?.usage?.prompt_tokens:payload?.usage?.input_tokens);request.completionTokens=tokens(provider==='groq'?payload?.usage?.completion_tokens:payload?.usage?.output_tokens);request.totalTokens=tokens(payload?.usage?.total_tokens);
+    let content:string;
+    if(provider==='groq'){
+     const choice=payload?.choices?.[0];
+     if(choice?.finish_reason==='length')throw new InvalidExtraction(true);
+     if(!choice?.message||choice.message.tool_calls?.length||typeof choice.message.content!=='string')throw new InvalidExtraction();
+     content=choice.message.content;
+    }else{
+     if(payload?.status!=='completed'||payload.error||payload.incomplete_details)throw new InvalidExtraction(true);
+     if(!Array.isArray(payload.output)||payload.output.some((item:any)=>!item||!['message','reasoning'].includes(item.type)))throw new AppError(422,'INVALID_SEMANTIC_RESPONSE','The backup returned an unsupported result. Nothing was changed; use the manual controls.');
+     const messages=payload.output.filter((item:any)=>item.type==='message');
+     if(messages.length!==1||messages[0].role!=='assistant'||messages[0].status!=='completed'||!Array.isArray(messages[0].content)||messages[0].content.length!==1||messages[0].content[0]?.type!=='output_text'||typeof messages[0].content[0].text!=='string')throw new AppError(422,'INVALID_SEMANTIC_RESPONSE','The backup could not provide a clear interpretation. Nothing was changed; use the manual controls.');
+     content=messages[0].content[0].text;
+    }
+    let raw:unknown;try{raw=JSON.parse(content);}catch{throw new InvalidExtraction();}
     try{return decode(raw);}catch(error){if(error instanceof z.ZodError)throw new InvalidExtraction(false,error.issues.slice(0,8).map(issue=>issue.path.join('.')));throw error;}
    }catch(error){
     if(error instanceof InvalidExtraction&&!error.truncated&&repairRemaining>0){repairRemaining--;request.errorCode='INVALID_SEMANTIC_RESPONSE';repair='The previous extraction failed validation at these field paths: '+(error.fields.join(', ')||'JSON response')+'. Correct the structure and meaning using the original request. If a required fact is unknown, clarify; do not invent it.';continue;}

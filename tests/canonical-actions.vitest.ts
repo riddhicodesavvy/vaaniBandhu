@@ -1,7 +1,7 @@
 import {beforeEach,expect,it,vi} from 'vitest';
 const fx=vi.hoisted(()=>({gate:vi.fn(),draft:vi.fn(),cancel:vi.fn(),catalog:vi.fn(),task:vi.fn(),validate:vi.fn(),rank:vi.fn(),query:vi.fn(),sites:[] as any[]}));
 vi.mock('../server/db.ts',()=>({transaction:async(_p:any,work:any)=>work({query:fx.query})}));
-vi.mock('../server/domain.ts',()=>({roleGate:fx.gate,validateAssignment:fx.validate,draftAction:async(p:any,type:any,payload:any,requestId:any,replacesId?:string)=>{if(replacesId)await fx.cancel(p,replacesId);return fx.draft(p,type,payload,requestId);},cancelDraft:fx.cancel,getTask:fx.task,getTaskAcrossSites:async(p:any,id:string)=>({principal:p,task:await fx.task(p,id)})}));
+vi.mock('../server/domain.ts',()=>({roleGate:fx.gate,validateAssignment:fx.validate,draftAction:async(p:any,type:any,payload:any,requestId:any,replacesId?:string)=>{if(replacesId)await fx.cancel(p,replacesId);return fx.draft(p,type,payload,requestId);},cancelDraft:fx.cancel,getTask:fx.task,getTaskAcrossSites:async(p:any,id:string)=>{const task=await fx.task(p,id);return {principal:task.site_id?{...p,siteId:task.site_id}:p,task};}}));
 vi.mock('../server/worker-availability.ts',async original=>({...await original<any>(),rankWorkers:fx.rank}));
 vi.mock('../server/sites.ts',()=>({organizationWorkers:fx.catalog,authorizedSites:async()=>fx.sites,matchSites:(ref:string,sites:any[])=>sites.filter(site=>site.id===ref||site.name===ref),principalAtSite:async(p:any,id:string)=>({...p,siteId:id,name:fx.sites.find(site=>site.id===id)?.name})}));
 import {validateCanonicalPlan} from '../server/canonical-plan.ts';
@@ -11,6 +11,25 @@ const ids={actor:'00000000-0000-4000-8000-000000000001',worker:'00000000-0000-40
 const p={id:ids.actor,firebaseUid:'fixture',role:'contractor',locale:'en',siteId:'north',organizationId:'org',facilityId:null,authTime:Date.now()/1000} as const;
 const taskSlots={workerUserId:ids.worker,title:'Repair landing rail',instructions:'Replace loose rail brackets',location:'North landing',scheduledStart:'2027-01-05T09:00:00+05:30',scheduledEnd:'2027-01-05T17:00:00+05:30'};
 const plan=(type:string,payload:any,extra:any={})=>validateCanonicalPlan({primaryIntent:'domain_action',mode:'write',action:{type,payload},...extra});
+it('a correction retains current UI task focus across an operation change',async()=>{
+ const memory:any={activeOperation:'wages',focus:{taskId:ids.task},focusBoundToCurrentTurn:true,currentUtterance:'Change the bracket instructions.'};
+ await executeCanonicalPlan(p,plan('revise_task',{instructions:'Use the replacement fixture brackets.'},{conversationRef:'correct'}),memory,false,'req');
+ expect(fx.draft).toHaveBeenCalledWith(p,'revise_task',expect.objectContaining({taskId:ids.task,expectedVersion:4,instructions:'Use the replacement fixture brackets.'}),'req');
+});
+it('a previous operation task focus is not inherited without current UI selection',async()=>{
+ const result=await executeCanonicalPlan(p,plan('revise_task',{instructions:'Different instructions'},{conversationRef:'correct'}),{activeOperation:'wages',focus:{taskId:ids.task},focusBoundToCurrentTurn:false},false,'req');
+ expect(result.authOutcome).toBe('needs_clarification');expect(fx.draft).not.toHaveBeenCalled();
+});
+it('an explicit corrected site cannot be silently replaced with a focused task site',async()=>{
+ fx.sites.push({id:'south',name:'South'});fx.task.mockResolvedValue({id:ids.task,site_id:'north',version:4,assignments:[]});
+ const result=await executeCanonicalPlan(p,plan('revise_task',{taskId:ids.task,instructions:'Corrected instructions'},{conversationRef:'correct',entities:{siteRefs:['South']}}),{},false,'req');
+ expect(result.authOutcome).toBe('needs_clarification');expect(fx.draft).not.toHaveBeenCalled();expect(fx.cancel).not.toHaveBeenCalled();
+});
+it('an explicit new task target in a correction takes precedence over previous UI focus',async()=>{
+ const next='00000000-0000-4000-8000-000000000009';fx.task.mockResolvedValue({id:next,version:2,assignments:[]});
+ await executeCanonicalPlan(p,plan('revise_task',{taskId:next,instructions:'Use the corrected fixture instructions.'},{conversationRef:'correct'}),{activeOperation:'wages',focus:{taskId:ids.task},focusBoundToCurrentTurn:true},false,'req');
+ expect(fx.draft).toHaveBeenCalledWith(p,'revise_task',expect.objectContaining({taskId:next,expectedVersion:2}),'req');
+});
 for(const [ref,names]of [['Li',['Li Wen','Li Chen','Ng Tao']],['রবি',['রবি দাস','রবি সেন','মীরা পাল']],['मीरा',['मीरा देव','मीरा पाल','रवि दास']],['கவி',['கவி ராஜ்','கவி ராம்','மீரா தேவி']]] as const)it('typed plural group resolves authorized distinct workers without name-specific interception: '+ref,async()=>{
  const people=names.map((display_name,i)=>({user_id:'00000000-0000-4000-8000-00000000000'+(i+4),display_name,worker_code:'GROUP-'+i,site_id:'north',trade:'Carpenter'}));fx.catalog.mockResolvedValue([...people,{...people[0]}]);
  const {workerUserId,...payload}=taskSlots;

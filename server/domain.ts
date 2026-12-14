@@ -1,3 +1,4 @@
+import {hospitalSimulationEnabled,assertHospitalSimulation} from './hospital-simulation.ts';
 import {attendanceActions,attendanceSummary,executeAttendance} from './attendance-wages.ts';
 import {bindSourceRecordings,validateSourceRecordings} from './source-recordings.ts';
 import {leaveWageActions,leaveWageSummary,executeLeaveWage,queueWageAllocation} from './leave-wages.ts';
@@ -20,6 +21,7 @@ import {P1_ACTION_TYPES,p1Summary,executeP1,shiftConflict} from './p1-operations
 const contractorActions=new Set(['set_worker_wage_agreement','correct_worker_language','review_leave','review_wage_allocation','create_group_task','verify_attendance','reply_wage_dispute','approve_procurement','reject_procurement','cancel_procurement','create_task','revise_task','cancel_task','verify_completion','request_rework','approve_clearance','revoke_clearance','send_site_alert']);
 const workerActions=new Set(['open_attendance_dispute','pause_attendance','resume_attendance','reply_leave_clarification','apply_leave','cancel_leave','report_attendance','clock_in_attendance','clock_out_attendance','open_wage_dispute','acknowledge_task','start_task','pause_task','report_blocker','submit_completion','assess_safety']);
 export function roleGate(p:Principal,type:ActionType){
+ if(type==='handover_event'||type==='transfer_handover')assertHospitalSimulation();
  requireCondition(type!=='correct_worker_language',403,'PROFILE_LANGUAGE_MANAGED','Registered language corrections require separately authorized administrative recovery outside ordinary workflows.');
  if(P1_ACTION_TYPES.includes(type)){
   if(type==='request_task_change')requireCondition(p.role==='worker',403,'WORKER_REQUIRED','Only the assigned worker may request a change.');
@@ -318,7 +320,7 @@ export async function listClarifications(p:Principal,existingDb?:Db){const read=
 };return visibleDemoData(p,await(existingDb?read(existingDb):transaction(p,read)));}
 export async function listNotifications(p:Principal){return transaction(p,async db=>({notifications:(await demoListQuery(db,p,'SELECT * FROM vb.notifications ORDER BY created_at DESC LIMIT 100')).rows,deliveries:(await demoListQuery(db,p,"SELECT id,payload->>'recordId' AS record_ref,event_type,dispatch_status,delivery_status,provider_message_id,CASE WHEN provider_message_id LIKE 'inapp:%' THEN 'in_app' WHEN transport='telegram' THEN 'telegram' ELSE 'historical' END AS channel,attempt_count,last_error,created_at FROM vb.outbox ORDER BY created_at DESC LIMIT 100")).rows})).then(data=>visibleDemoData(p,data));}
 export async function listIncidents(p:Principal,existingDb?:Db){const read=async(db:Db)=>{
- const incidents=(await demoListQuery(db,p,'SELECT * FROM vb.incidents ORDER BY created_at DESC')).rows,handovers=(await demoListQuery(db,p,'SELECT * FROM vb.hospital_handovers ORDER BY created_at DESC')).rows;
+ const incidents=(await demoListQuery(db,p,'SELECT * FROM vb.incidents ORDER BY created_at DESC')).rows,handovers=hospitalSimulationEnabled()?(await demoListQuery(db,p,'SELECT * FROM vb.hospital_handovers ORDER BY created_at DESC')).rows:[];
  if(handovers.length){const ids=handovers.map(h=>h.id),events=(await db.query('SELECT id,handover_id,event_type,payload,created_at FROM vb.handover_events WHERE handover_id=ANY($1::uuid[]) ORDER BY created_at,id',[ids])).rows,facilities=(await db.query('SELECT id,name FROM vb.facilities WHERE id=ANY($1::uuid[])',[handovers.map(h=>h.facility_id)])).rows,transfers=(await db.query('SELECT * FROM vb.handover_transfers WHERE source_handover_id=ANY($1::uuid[]) OR destination_handover_id=ANY($1::uuid[]) ORDER BY created_at',[ids])).rows;
  for(const h of handovers){h.facility_name=facilities.find(f=>f.id===h.facility_id)?.name||null;h.events=events.filter(e=>e.handover_id===h.id);h.transfers=transfers.filter(t=>t.source_handover_id===h.id||t.destination_handover_id===h.id);}}
  return {incidents,handovers};};return visibleDemoData(p,await(existingDb?read(existingDb):transaction(p,read)));}
@@ -328,7 +330,7 @@ async function reportIncidentInDb(db:Db,p:Principal,input:any,requestId:string){
  const site=(await db.query('SELECT * FROM vb.sites WHERE id=$1 AND organization_id=$2',[p.siteId,p.organizationId])).rows[0];requireCondition(site,403,'SITE_FORBIDDEN','Site unavailable.');
  const incident=(await db.query('INSERT INTO vb.incidents(organization_id,site_id,reporter_id,kind,reported_facts,patient_label) VALUES($1,$2,$3,$4,$5,$6) RETURNING *',[p.organizationId,p.siteId,p.id,input.kind,input.reportedFacts,input.patientLabel])).rows[0];
  let handover=null;
- if(input.kind==='injury'&&site.default_facility_id){
+ if(hospitalSimulationEnabled()&&input.kind==='injury'&&site.default_facility_id){
   const summary={simulation:'SIMULATED COORDINATION ONLY — no real dispatch',situation:input.reportedFacts,background:'Unknown unless reported',assessment:'No clinical assessment; vitals and diagnosis unknown',recommendation:'Authorized coordinator and simulated facility review',patient:input.patientLabel,site:site.name,reportedAt:incident.created_at};
   handover=(await db.query('INSERT INTO vb.hospital_handovers(organization_id,site_id,incident_id,facility_id,summary) VALUES($1,$2,$3,$4,$5) RETURNING *',[p.organizationId,p.siteId,incident.id,site.default_facility_id,JSON.stringify(summary)])).rows[0];
   const recipients=(await db.query('SELECT vb.facility_recipients($1,$2,$3) AS user_id',[p.organizationId,p.siteId,site.default_facility_id])).rows;
