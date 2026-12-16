@@ -94,7 +94,12 @@ export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperation
   if(!incomplete.success)return clarify([...new Set(incomplete.error.issues.map(issue=>String(issue.path[0]||'details')))]);
   const ranked=await rankWorkers(p,slots.scheduledStart,slots.scheduledEnd,slots.requiredTrade);
   const eligible=ranked.filter(worker=>worker.eligible&&worker.siteId===p.siteId&&catalog.some(known=>known.user_id===worker.userId));
-  if(!eligible.length){const result=clarify(['workerUserId']);return {...result,replyText:assignmentAvailabilityGuidance(p,true),records:ranked.map(worker=>({...worker,availabilityText:assignmentAvailabilityText(p,worker)}))};}
+  if(!eligible.length){
+   const result=clarify(['workerUserId']);
+   const records=ranked.filter(worker=>worker.siteId===p.siteId&&catalog.some(known=>known.user_id===worker.userId)).map(worker=>({...worker,availabilityText:assignmentAvailabilityText(p,worker)}));
+   const reasons=records.slice(0,5).map(worker=>worker.availabilityText);
+   return {...result,replyText:[assignmentAvailabilityGuidance(p,true),...reasons].join('\n'),records};
+  }
   slots.workerUserId=eligible[0].userId;
   slots.selectionBasis=`Server selection: ${eligible.length} eligible authorized workers; lowest recorded scheduled workload, then worker code and ID. Membership, trade, shifts, absence and allocation checks passed. Confirmation rechecks availability.`;
  }else delete slots.selectionBasis;

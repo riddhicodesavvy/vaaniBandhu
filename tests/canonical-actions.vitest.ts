@@ -161,10 +161,11 @@ it('explicit delegated selection uses only eligible authorized candidates and a 
  expect(fx.validate).toHaveBeenCalledWith(p,'create_task',expect.objectContaining({workerUserId:ids.worker,selectionBasis:expect.stringMatching(/^Server selection:/)}));
  expect(fx.draft.mock.calls[0][2].selectionBasis).not.toContain('skip checks');expect(fx.draft.mock.calls[0][2].workerUserId).toBe(ids.worker);
 });
-it.each(['hi','bn','ta'] as const)('no eligible candidate gives useful native %s guidance and stages nothing',async locale=>{
+it.each(['en','hi','bn','ta'] as const)('no eligible candidate gives useful native %s guidance and stages nothing',async locale=>{
  fx.rank.mockResolvedValue([availability({eligible:false,reasons:['OUTSIDE_WORK_SHIFT'],evidence:[{code:'OUTSIDE_WORK_SHIFT'}]})]);
  const memory:any={};const result=await executeCanonicalPlan({...p,locale},plan('create_task',taskSlots,{entities:{workerSelection:'available',trade:'Carpenter'}}),memory,false,'none');
- expect(result.authOutcome).toBe('needs_clarification');expect(result.outputLocale).toBe(locale);expect(result.replyText).toMatch(locale==='hi'?/[\u0900-\u097f]/:locale==='bn'?/[\u0980-\u09ff]/:/[\u0b80-\u0bff]/);expect(result.records).toEqual([expect.objectContaining({eligible:false,availabilityText:expect.any(String)})]);
+ expect(result.authOutcome).toBe('needs_clarification');expect(result.outputLocale).toBe(locale);expect(result.replyText).toMatch(locale==='en'?/No eligible worker/:locale==='hi'?/[\u0900-\u097f]/:locale==='bn'?/[\u0980-\u09ff]/:/[\u0b80-\u0bff]/);expect(result.records).toEqual([expect.objectContaining({eligible:false,availabilityText:expect.any(String)})]);
+ expect(result.replyText).toContain((result.records as any[])[0].availabilityText);
  expect(memory.proposal.workerSelection).toBe('available');expect(memory.proposal.slots.workerUserId).toBeUndefined();expect(fx.draft).not.toHaveBeenCalled();
 });
 it('delegation asks for missing trade or schedule before ranking and retains the selection on follow-up',async()=>{
@@ -173,6 +174,15 @@ it('delegation asks for missing trade or schedule before ranking and retains the
  expect(memory.proposal.workerSelection).toBe('available');fx.rank.mockResolvedValue([availability()]);
  await executeCanonicalPlan(p,plan('create_task',{scheduledStart,scheduledEnd},{conversationRef:'continue',entities:{trade:'Carpenter'}}),memory,false,'second');
  expect(fx.draft).toHaveBeenCalledWith(p,'create_task',expect.objectContaining({...taskSlots,requiredTrade:'Carpenter'}),'second');
+});
+it('unavailable-worker explanations omit candidates outside the authorized local catalog',async()=>{
+ fx.rank.mockResolvedValue([
+  availability({userId:ids.actor,name:'Unauthorized candidate',eligible:false,reasons:['OUTSIDE_WORK_SHIFT'],evidence:[{code:'OUTSIDE_WORK_SHIFT'}]}),
+  availability({siteId:'south',name:'Other site candidate',eligible:false,reasons:['OUTSIDE_WORK_SHIFT'],evidence:[{code:'OUTSIDE_WORK_SHIFT'}]}),
+ ]);
+ const result=await executeCanonicalPlan(p,plan('create_task',taskSlots,{entities:{workerSelection:'available',trade:'Carpenter'}}),{},false,'none');
+ expect(result.authOutcome).toBe('needs_clarification');expect(result.records).toEqual([]);
+ expect(result.replyText).not.toContain('Unauthorized candidate');expect(result.replyText).not.toContain('Other site candidate');expect(fx.draft).not.toHaveBeenCalled();expect(fx.cancel).not.toHaveBeenCalled();
 });
 it('delegating an unspecified group never silently chooses a crew size',async()=>{
  const {workerUserId,...slots}=taskSlots;const result=await executeCanonicalPlan(p,plan('create_group_task',slots,{entities:{workerSelection:'available',trade:'Carpenter'}}),{},false,'group');
