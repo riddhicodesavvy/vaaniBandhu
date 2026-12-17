@@ -7,7 +7,7 @@ import {transaction,type Principal} from './db.ts';
 import {authorizedSites} from './sites.ts';
 import * as domain from './domain.ts';
 import {activeTask,attentionTask,todayTask} from '../web/src/services/workspace-metrics.ts';
-const tables=['worker_wage_agreements','attendance_events','attendance_adjustments','leave_requests','wage_allocations','tasks','task_assignments','task_requests','task_messages','clarification_requests','availability_periods','work_shifts','worker_profiles','outbox','incidents','hospital_handovers','completion_photos','attendance','wage_disputes','wages','materials','procurements','handover_transfers','incident_people'];
+const tables=['worker_wage_agreements','attendance_events','attendance_adjustments','leave_requests','wage_allocations','tasks','task_assignments','task_requests','task_messages','clarification_requests','availability_periods','work_shifts','worker_profiles','outbox','incidents','incident_events','hospital_handovers','completion_photos','attendance','wage_disputes','wages','materials','procurements','handover_transfers','incident_people'];
 const orgScopedTables=['safety_clearances','safety_assessments'];
 const subscribers=new Set<()=>void>();let listener:pg.Client|null=null,connecting=false;
 async function listen(){
@@ -72,7 +72,7 @@ export async function workspaceSnapshot(p:Principal,allSites:boolean){
   const visible=(rows:any[])=>allSites||p.role==='hospital'?rows:rows.filter(r=>r.site_id===p.siteId);
   const q=visible(questions),incidents=visible(incidentsAll),handovers=visible(handoversAll);
   const directory=groupWorkers(workers),zone=p.timezone||'Asia/Kolkata';
-  const summary={todayTasks:tasks.filter(t=>todayTask(t,zone)).length,activeTasks:tasks.filter(activeTask).length,workers:new Set(workers.filter(w=>w.membership_active).map(w=>w.user_id)).size,siteMemberships:workers.filter(w=>w.membership_active).length,authorizedSites:selected.length,availableWorkers:new Set(workers.filter(w=>w.membership_active&&w.availability_code==='AVAILABLE').map(w=>w.user_id)).size,questions:q.filter(q=>q.state==='open').length,attention:tasks.filter(attentionTask).length+q.filter(q=>q.state==='open').length+incidents.filter(i=>i.status==='reported').length,incomingHandovers:handovers.filter(h=>h.acknowledgement==='pending').length};
+  const summary={todayTasks:tasks.filter(t=>todayTask(t,zone)).length,activeTasks:tasks.filter(activeTask).length,workers:new Set(workers.filter(w=>w.membership_active).map(w=>w.user_id)).size,siteMemberships:workers.filter(w=>w.membership_active).length,authorizedSites:selected.length,availableWorkers:new Set(workers.filter(w=>w.membership_active&&w.availability_code==='AVAILABLE').map(w=>w.user_id)).size,questions:q.filter(q=>q.state==='open').length,attention:tasks.filter(attentionTask).length+q.filter(q=>q.state==='open').length+incidents.filter(i=>i.status!=='resolved').length,incomingHandovers:handovers.filter(h=>h.acknowledgement==='pending').length};
   return {data:{tasks,workers:directory,questions:q,incidents,handovers,checklists,notifications:[],deliveries:[],summary},changeToken:''};
  });
 }

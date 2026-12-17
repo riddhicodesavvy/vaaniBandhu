@@ -107,7 +107,7 @@ export async function executeCanonicalPlan(
   }
   if(plan.action){
     const newTask=['create_task','create_group_task'].includes(plan.action.type);
-    const sites=newTask&&useAll?await authorizedSites(origin):[];
+    const sites=(newTask||plan.action.type==='report_incident')&&useAll?await authorizedSites(origin):[];
     const requireSiteSelection=sites.length>1;
     const result=await prepareCanonicalAction(p,plan,memory,requestId,{requireSiteSelection,explicitSite:plan.entities.siteRefs.length>0});
     return requireSiteSelection&&result.authOutcome==='needs_clarification'&&!memory.proposal?.siteId?{...result,records:sites}:result;

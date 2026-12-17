@@ -140,6 +140,7 @@ export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperation
  if(['create_task','create_group_task','revise_task','send_task_message'].includes(action.type))slots.sourceRecordingIds=memory.sourceRecordingIds||[];
  if(action.type==='send_task_message')slots.sourceChannel=sourceChannel;
  const parsed=actionSchemas[action.type].safeParse(slots);
+ if(action.type==='report_incident'&&slots.simulated!==true&&!slots.location)return clarify(['location']);
  if(!parsed.success)return clarify([...new Set(parsed.error.issues.map(issue=>String(issue.path[0]||'details')))]);
  if(action.type==='create_task'||action.type==='create_group_task'){
   try{await domain.validateAssignment(p,action.type,parsed.data);}catch(error){

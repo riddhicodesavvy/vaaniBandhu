@@ -1,12 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import {randomBytes,randomUUID} from 'node:crypto';
+import {randomBytes,randomUUID,createHash} from 'node:crypto';
 import {chromium} from '@playwright/test';
 import pg from 'pg';
 import {copy} from '../../web/src/i18n-v2.ts';
 import {onboardingCopy,onboardingGuidance} from '../../web/src/features/authentication/onboarding-copy.ts';
 import {siteSetupCopy} from '../../web/src/features/workspace/CreateSite.tsx';
 import {customerFirstTask} from './customer-first-task-journey.mjs';
+import {customerIncidentJourney} from './customer-incident-journey.mjs';
 const tag=process.argv[2];if(!tag||!/^[a-z0-9-]+$/.test(tag))throw Error('Owned browser batch required');
 const root=path.resolve('artifacts/production-release-20261213'),batch=path.join(root,'batches',tag);
 const target=JSON.parse(fs.readFileSync(path.join(batch,'browser-process.json'))).url;
@@ -18,6 +19,7 @@ if(url.hostname!=='127.0.0.1'||url.port!=='65434'||url.pathname!=='/vb_release_2
 const db=new pg.Client({connectionString:profile.DATABASE_URL,ssl:{rejectUnauthorized:true,ca:fs.readFileSync(profile.SUPABASE_SSL_ROOT_CERT,'utf8')}});await db.connect();
 const output=path.join(root,'customer-onboarding-'+tag+'-'+Date.now());fs.mkdirSync(output);
 const sizes=[[320,800],[360,800],[390,844],[768,1024],[1366,768],[1440,900],[1920,1080]],results=[];
+const sourceHashes=Object.fromEntries(['scripts/release/check-customer-onboarding.mjs','scripts/release/customer-incident-journey.mjs','web/src/services/incident-copy.ts'].map(file=>[file,createHash('sha256').update(fs.readFileSync(file)).digest('hex')]));
 const browser=await chromium.launch({headless:true});
 try{
  const requestedLocale=process.argv.find(value=>value.startsWith('--locale='))?.slice('--locale='.length);
@@ -72,10 +74,14 @@ try{
     row.lifecycle=await customerFirstTask({page,browser,db,target,locale,organizationId:created.organizationId,siteId:created.siteId,output,sizes});row.captures.push(...row.lifecycle.captures);
     if(!row.lifecycle.passed)throw Error(row.lifecycle.error||'Manual customer lifecycle failed');
    }
+   if(process.argv.includes('--with-incidents')){
+    row.incidents=await customerIncidentJourney({page,browser,db,target,locale,organizationId:created.organizationId,siteId:created.siteId,output,sizes});row.captures.push(...row.incidents.captures);
+    if(!row.incidents.passed)throw Error(row.incidents.error||'Customer incident journey failed');
+   }
    if(!row.survivesRefresh||row.pageErrors.length||row.captures.some(value=>value.overflow))throw Error('Onboarding refresh, runtime or layout requirement failed');
    row.passed=true;
   }catch(error){row.error=error.message;await page.screenshot({path:path.join(output,locale+'-failure.png'),fullPage:true}).catch(()=>{});}
-  finally{results.push(row);await context.close();fs.writeFileSync(path.join(output,'results.json'),JSON.stringify({at:new Date().toISOString(),results},null,2));}
+  finally{results.push(row);await context.close();fs.writeFileSync(path.join(output,'results.json'),JSON.stringify({at:new Date().toISOString(),sourceHashes,results},null,2));}
  }
 }finally{await browser.close();await db.end();}
 const failed=results.filter(row=>!row.passed).length;console.log(JSON.stringify({locales:results.length,failed,captures:results.reduce((sum,row)=>sum+row.captures.length,0),output}));if(failed)process.exitCode=1;

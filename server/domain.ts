@@ -1,4 +1,5 @@
 import {hospitalSimulationEnabled,assertHospitalSimulation} from './hospital-simulation.ts';
+import {projectIncidentHistory,reportIncidentRecord,reviewIncidentRecord,incidentReviewSummary} from './incidents.ts';
 import {attendanceActions,attendanceSummary,executeAttendance} from './attendance-wages.ts';
 import {bindSourceRecordings,validateSourceRecordings} from './source-recordings.ts';
 import {leaveWageActions,leaveWageSummary,executeLeaveWage,queueWageAllocation} from './leave-wages.ts';
@@ -11,7 +12,7 @@ import {randomUUID} from 'node:crypto';
 import type {Db,Principal} from './db.ts';
 import {transaction} from './db.ts';
 import {AppError,requireCondition} from './errors.ts';
-import {actionSchemas,type ActionType} from './contracts.ts';
+import {actionSchemas,incidentInput,type ActionType} from './contracts.ts';
 import {hash,idempotent} from './idempotency.ts';
 import {assessTeachback} from './safety.ts';
 import {executeWorkforce,workforceSummary} from './workforce-p1.ts';
@@ -29,7 +30,8 @@ export function roleGate(p:Principal,type:ActionType){
   else requireCondition(p.role==='contractor',403,'CONTRACTOR_REQUIRED','Only a site supervisor can perform this action.');
  }
  if(['set_unavailability','cancel_unavailability'].includes(type)&&p.role==='hospital')throw new AppError(403,'SITE_REQUIRED','A workforce account is required.');
- if(type==='report_incident'&&p.role==='hospital')throw new AppError(403,'SITE_REPORTER_REQUIRED','A site membership is required to report a simulated site incident.');
+ if(type==='report_incident'&&p.role==='hospital')throw new AppError(403,'SITE_REPORTER_REQUIRED','A site membership is required to report a site incident.');
+ if(type==='review_incident'&&p.role!=='contractor')throw new AppError(403,'CONTRACTOR_REQUIRED','Only an authorized site supervisor may review an incident.');
  if(contractorActions.has(type)&&p.role!=='contractor')throw new AppError(403,'CONTRACTOR_REQUIRED','Only an authorized site supervisor can perform this action.');
  if(workerActions.has(type)&&p.role!=='worker')throw new AppError(403,'WORKER_REQUIRED','This action belongs to the assigned worker.');
  if(type==='handover_event'&&p.role!=='hospital')throw new AppError(403,'FACILITY_REQUIRED','Only assigned facility staff can update a handover.');
@@ -37,11 +39,11 @@ export function roleGate(p:Principal,type:ActionType){
 export async function audit(db:Db,p:Principal,action:string,id:string,requestId:string,metadata:unknown={}){
  await db.query('INSERT INTO vb.audit_logs(organization_id,site_id,actor_id,action,record_id,request_id,metadata) VALUES($1,$2,$3,$4,$5,$6,$7)',[p.organizationId,p.siteId,p.id,action,id,requestId,JSON.stringify(metadata)]);
 }
-export async function notify(db:Db,p:Principal,userId:string,eventType:string,recordId:string,eventKey:string,message:string|null=null,facilityId:string|null=null){
+export async function notify(db:Db,p:Principal,userId:string,eventType:string,recordId:string,eventKey:string,message:string|null=null,facilityId:string|null=null,options:{internalOnly?:boolean;simulated?:boolean}={}){
  if((await db.query('SELECT 1 FROM vb.operational_exclusions WHERE organization_id=$1 AND record_id=$2',[p.organizationId,recordId])).rowCount)return;
- const internalOnly=/^(p1\.|procurement\.|wage_dispute\.|attendance\.|availability\.|leave\.|wage_allocation\.)/.test(eventType);
+ const internalOnly=options.internalOnly===true||/^(p1\.|procurement\.|wage_dispute\.|attendance\.|availability\.|leave\.|wage_allocation\.)/.test(eventType);
  const voiceJob=['task.assigned','task.revised'].includes(eventType)?await assignmentVoiceJob(db,p,recordId,userId):undefined;
- await db.query("INSERT INTO vb.outbox(organization_id,site_id,recipient_id,event_key,event_type,payload,facility_id,transport) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",[p.organizationId,p.siteId,userId,eventKey,eventType,JSON.stringify({recordId,eventType,simulated:true,...(voiceJob?{voiceJob}:{}),...(internalOnly?{internalOnly:true}:{}),...(message?{replyText:'Site safety alert: '+message}:{})}),facilityId,internalOnly||facilityId?'internal':'telegram']);
+ await db.query("INSERT INTO vb.outbox(organization_id,site_id,recipient_id,event_key,event_type,payload,facility_id,transport) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",[p.organizationId,p.siteId,userId,eventKey,eventType,JSON.stringify({recordId,eventType,simulated:options.simulated??true,...(voiceJob?{voiceJob}:{}),...(internalOnly?{internalOnly:true}:{}),...(message?{replyText:'Site safety alert: '+message}:{})}),facilityId,internalOnly||facilityId?'internal':'telegram']);
  await db.query('INSERT INTO vb.notifications(organization_id,site_id,user_id,record_ref,event_type,message) VALUES($1,$2,$3,$4,$5,$6)',[p.organizationId,p.siteId,userId,recordId,eventType,message]);
 }
 async function taskForUpdate(db:Db,p:Principal,id:string,version?:number){
@@ -127,7 +129,7 @@ export async function draftAction(p:Principal,type:ActionType,input:unknown,requ
   input={...v,expectedVersion:task.version,taskRevisionId:task.current_revision_id};
  }
  if(attendanceActions.includes(type))return transaction(p,async db=>{roleGate(p,type);if(replacesId)await cancelDraftInTransaction(db,p,replacesId);const valid=actionSchemas[type].parse(input);const payload=actionSchemas[type].parse({...valid,summary:await attendanceSummary(p,type,valid,db)});const digest=hash(payload);const row=(await db.query('INSERT INTO vb.pending_actions(organization_id,site_id,actor_id,action_type,payload,payload_hash,target_version,facility_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',[p.organizationId,p.siteId,p.id,type,JSON.stringify(payload),digest,'expectedVersion' in payload?payload.expectedVersion:null,p.facilityId])).rows[0];await audit(db,p,'draft.created',row.id,requestId,{actionType:type});return {...row,site_name:p.name,timezone:p.timezone};});
- roleGate(p,type);let payload:any=actionSchemas[type].parse(input);if(attendanceActions.includes(type))payload=actionSchemas[type].parse({...payload,summary:await attendanceSummary(p,type,payload)});if(leaveWageActions.includes(type)&&type!=='apply_leave')payload=actionSchemas[type].parse({...payload,summary:await leaveWageSummary(p,type,payload)});if(P1_ACTION_TYPES.includes(type))payload=actionSchemas[type].parse({...payload,summary:await p1Summary(p,type,payload)});if('procurementId' in payload){const record=await getProcurement(p,payload.procurementId);requireCondition(record.version===payload.expectedVersion,409,'VERSION_CONFLICT','Review the current procurement version.');payload=actionSchemas[type].parse({...payload,summary:procurementSummary(record)});}if(['cancel_unavailability','open_wage_dispute','reply_wage_dispute'].includes(type))payload=actionSchemas[type].parse({...payload,summary:await workforceSummary(p,type,payload)});if('sourceRecordingIds' in payload&&payload.sourceRecordingIds?.length)await validateSourceRecordings(p,payload.sourceRecordingIds);const digest=hash(payload);
+ roleGate(p,type);let payload:any=actionSchemas[type].parse(input);if(type==='report_incident'){payload=incidentInput.parse(payload);if(payload.simulated)assertHospitalSimulation();}if(type==='review_incident')payload=actionSchemas.review_incident.parse({...payload,summary:await incidentReviewSummary(p,payload)});if(attendanceActions.includes(type))payload=actionSchemas[type].parse({...payload,summary:await attendanceSummary(p,type,payload)});if(leaveWageActions.includes(type)&&type!=='apply_leave')payload=actionSchemas[type].parse({...payload,summary:await leaveWageSummary(p,type,payload)});if(P1_ACTION_TYPES.includes(type))payload=actionSchemas[type].parse({...payload,summary:await p1Summary(p,type,payload)});if('procurementId' in payload){const record=await getProcurement(p,payload.procurementId);requireCondition(record.version===payload.expectedVersion,409,'VERSION_CONFLICT','Review the current procurement version.');payload=actionSchemas[type].parse({...payload,summary:procurementSummary(record)});}if(['cancel_unavailability','open_wage_dispute','reply_wage_dispute'].includes(type))payload=actionSchemas[type].parse({...payload,summary:await workforceSummary(p,type,payload)});if('sourceRecordingIds' in payload&&payload.sourceRecordingIds?.length)await validateSourceRecordings(p,payload.sourceRecordingIds);const digest=hash(payload);
  return transaction(p,async db=>{
   if(replacesId)await cancelDraftInTransaction(db,p,replacesId);
   if('taskId' in payload&&payload.taskId)await taskForUpdate(db,p,payload.taskId,'expectedVersion'in payload?payload.expectedVersion:undefined);
@@ -180,6 +182,7 @@ async function executeAction(db:Db,p:Principal,type:ActionType,v:any,requestId:s
  if(['set_unavailability','cancel_unavailability','report_attendance','clock_in_attendance','clock_out_attendance','verify_attendance','open_wage_dispute','reply_wage_dispute'].includes(type))return executeWorkforce(db,p,type,v,requestId);
  if(type==='create_task')return createTask(db,p,v,requestId);
  if(type==='report_incident')return reportIncidentInDb(db,p,v,requestId);
+ if(type==='review_incident')return reviewIncidentRecord(db,p,v,requestId);
  if(type==='send_site_alert'){
   const recipients=(await db.query('SELECT user_id FROM vb.worker_profiles WHERE organization_id=$1 AND site_id=$2',[p.organizationId,p.siteId])).rows;
   const alert=randomUUID();for(const row of recipients)await notify(db,p,row.user_id,'site.safety_alert',alert,'alert:'+alert+':'+row.user_id,v.message);
@@ -323,23 +326,9 @@ export async function listClarifications(p:Principal,existingDb?:Db){const read=
 export async function listNotifications(p:Principal){return transaction(p,async db=>({notifications:(await demoListQuery(db,p,'SELECT * FROM vb.notifications ORDER BY created_at DESC LIMIT 100')).rows,deliveries:(await demoListQuery(db,p,"SELECT id,payload->>'recordId' AS record_ref,event_type,dispatch_status,delivery_status,provider_message_id,CASE WHEN provider_message_id LIKE 'inapp:%' THEN 'in_app' WHEN transport='telegram' THEN 'telegram' ELSE 'historical' END AS channel,attempt_count,last_error,created_at FROM vb.outbox ORDER BY created_at DESC LIMIT 100")).rows})).then(data=>visibleDemoData(p,data));}
 export async function listIncidents(p:Principal,existingDb?:Db){const read=async(db:Db)=>{
  // Facility accounts have no selected site; retain their facility-scoped queue.
- const incidents=(await demoListQuery(db,p,"SELECT * FROM vb.incidents WHERE organization_id=$1"+(p.role==='hospital'?'':' AND site_id=$2')+" ORDER BY created_at DESC",p.role==='hospital'?[p.organizationId]:[p.organizationId,p.siteId])).rows,handovers=hospitalSimulationEnabled()?(await demoListQuery(db,p,"SELECT * FROM vb.hospital_handovers WHERE organization_id=$1 AND "+(p.role==='hospital'?'facility_id':'site_id')+"=$2 ORDER BY created_at DESC",[p.organizationId,p.role==='hospital'?p.facilityId:p.siteId])).rows:[];
+ const incidents=(await demoListQuery(db,p,"SELECT i.*,s.name AS site_name,s.timezone AS timezone FROM vb.incidents i JOIN vb.sites s ON s.id=i.site_id AND s.organization_id=i.organization_id WHERE i.organization_id=$1"+(p.role==='hospital'?'':' AND i.site_id=$2')+" ORDER BY i.created_at DESC",p.role==='hospital'?[p.organizationId]:[p.organizationId,p.siteId])).rows,handovers=hospitalSimulationEnabled()?(await demoListQuery(db,p,"SELECT * FROM vb.hospital_handovers WHERE organization_id=$1 AND "+(p.role==='hospital'?'facility_id':'site_id')+"=$2 ORDER BY created_at DESC",[p.organizationId,p.role==='hospital'?p.facilityId:p.siteId])).rows:[];
  if(handovers.length){const ids=handovers.map(h=>h.id),events=(await db.query('SELECT id,handover_id,event_type,payload,created_at FROM vb.handover_events WHERE handover_id=ANY($1::uuid[]) ORDER BY created_at,id',[ids])).rows,facilities=(await db.query('SELECT id,name FROM vb.facilities WHERE id=ANY($1::uuid[])',[handovers.map(h=>h.facility_id)])).rows,transfers=(await db.query('SELECT * FROM vb.handover_transfers WHERE source_handover_id=ANY($1::uuid[]) OR destination_handover_id=ANY($1::uuid[]) ORDER BY created_at',[ids])).rows;
  for(const h of handovers){h.facility_name=facilities.find(f=>f.id===h.facility_id)?.name||null;h.events=events.filter(e=>e.handover_id===h.id);h.transfers=transfers.filter(t=>t.source_handover_id===h.id||t.destination_handover_id===h.id);}}
- return {incidents,handovers};};return visibleDemoData(p,await(existingDb?read(existingDb):transaction(p,read)));}
-export async function reportIncident(p:Principal,input:any,key:string|undefined,requestId:string){return transaction(p,async db=>idempotent(db,p,'incident.report',key,input,async()=>({status:201,body:await reportIncidentInDb(db,p,input,requestId)})));}
-async function reportIncidentInDb(db:Db,p:Principal,input:any,requestId:string){
- requireCondition(p.role!=='hospital'&&p.siteId,403,'SITE_REPORTER_REQUIRED','Only an authorized site member may report a site incident.');
- const site=(await db.query('SELECT * FROM vb.sites WHERE id=$1 AND organization_id=$2',[p.siteId,p.organizationId])).rows[0];requireCondition(site,403,'SITE_FORBIDDEN','Site unavailable.');
- const incident=(await db.query('INSERT INTO vb.incidents(organization_id,site_id,reporter_id,kind,reported_facts,patient_label) VALUES($1,$2,$3,$4,$5,$6) RETURNING *',[p.organizationId,p.siteId,p.id,input.kind,input.reportedFacts,input.patientLabel])).rows[0];
- let handover=null;
- if(hospitalSimulationEnabled()&&input.kind==='injury'&&site.default_facility_id){
-  const summary={simulation:'SIMULATED COORDINATION ONLY — no real dispatch',situation:input.reportedFacts,background:'Unknown unless reported',assessment:'No clinical assessment; vitals and diagnosis unknown',recommendation:'Authorized coordinator and simulated facility review',patient:input.patientLabel,site:site.name,reportedAt:incident.created_at};
-  handover=(await db.query('INSERT INTO vb.hospital_handovers(organization_id,site_id,incident_id,facility_id,summary) VALUES($1,$2,$3,$4,$5) RETURNING *',[p.organizationId,p.siteId,incident.id,site.default_facility_id,JSON.stringify(summary)])).rows[0];
-  const recipients=(await db.query('SELECT vb.facility_recipients($1,$2,$3) AS user_id',[p.organizationId,p.siteId,site.default_facility_id])).rows;
-  for(const row of recipients)await notify(db,p,row.user_id,'handover.incoming',handover.id,'handover:'+handover.id+':'+row.user_id,null,site.default_facility_id);
- }
- const supervisors=(await db.query('SELECT user_id FROM vb.contractor_profiles WHERE organization_id=$1 AND site_id=$2',[p.organizationId,p.siteId])).rows;
- for(const user of supervisors)await notify(db,p,user.user_id,'incident.reported',incident.id,'incident:'+incident.id+':'+user.user_id);
- await audit(db,p,'incident.reported',incident.id,requestId,{kind:input.kind,simulated:true});return {incident,handover,actionStatus:'committed',simulation:true,dispatchClaim:'No real emergency service was contacted.'};
-}
+ return {incidents:await projectIncidentHistory(db,p,incidents),handovers};};return visibleDemoData(p,await(existingDb?read(existingDb):transaction(p,read)));}
+export async function reportIncident(p:Principal,input:any,key:string|undefined,requestId:string){const value=incidentInput.parse(input);if(value.simulated)assertHospitalSimulation();return transaction(p,async db=>idempotent(db,p,'incident.report',key,value,async()=>({status:201,body:await reportIncidentInDb(db,p,value,requestId)})));}
+async function reportIncidentInDb(db:Db,p:Principal,input:any,requestId:string){return reportIncidentRecord(db,p,input,requestId);}

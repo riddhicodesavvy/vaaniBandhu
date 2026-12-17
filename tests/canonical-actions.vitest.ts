@@ -91,6 +91,20 @@ it('resume cannot inherit the slots of a different action from the same operatio
 it('partial typed slots produce clarification without a draft or mutation',async()=>{
  const memory:any={};const result=await executeCanonicalPlan(p,plan('create_task',{instructions:'Replace brackets'}),memory,false,'req');expect(result.authOutcome).toBe('needs_clarification');expect(fx.draft).not.toHaveBeenCalled();expect(memory.proposal.slots.instructions).toBe('Replace brackets');
 });
+it('genuine incident clarification retains observations and asks for the missing observed location',async()=>{
+ const memory:any={},facts={kind:'hazard',reportedFacts:'A synthetic loose board was observed.',patientLabel:'Unknown person',simulated:false};
+ const first=await executeCanonicalPlan(p,plan('report_incident',facts),memory,false,'incident-first');
+ expect(first.authOutcome).toBe('needs_clarification');expect(memory.proposal.slots).toMatchObject(facts);expect(fx.draft).not.toHaveBeenCalled();
+ await executeCanonicalPlan(p,plan('report_incident',{location:'Synthetic north walkway'},{conversationRef:'continue'}),memory,false,'incident-location');
+ expect(fx.draft).toHaveBeenCalledWith(p,'report_incident',expect.objectContaining({...facts,location:'Synthetic north walkway'}),'incident-location');
+});
+it('an all-sites incident cannot silently choose a site before preparing its preview',async()=>{
+ fx.sites.push({id:'south',name:'South'});const memory:any={},facts={kind:'hazard',reportedFacts:'A synthetic observation.',location:'Recorded walkway',simulated:false};
+ const first=await executeCanonicalPlan(p,plan('report_incident',facts),memory,true,'incident-scope');
+ expect(first.authOutcome).toBe('needs_clarification');expect(memory.proposal.slots).toMatchObject(facts);expect(memory.proposal.siteId).toBeUndefined();expect(fx.draft).not.toHaveBeenCalled();
+ await executeCanonicalPlan(p,plan('report_incident',{},{conversationRef:'continue',entities:{siteRefs:['North']}}),memory,true,'incident-selected');
+ expect(fx.draft).toHaveBeenCalledWith(expect.objectContaining({siteId:'north'}),'report_incident',expect.objectContaining(facts),'incident-selected');
+});
 it('explicit clarification retains known slots and a follow-up completes them without resending the work',async()=>{
  const memory:any={};
  const clarification=await executeCanonicalPlan(p,plan('create_task',{instructions:taskSlots.instructions},{mode:'clarify',missingParams:['workerUserId','scheduledStart'],clarificationQuestion:'Who should do it, and when?'}),memory,false,'first');

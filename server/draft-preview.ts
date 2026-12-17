@@ -3,6 +3,7 @@ import { requireCondition } from './errors.ts';
 import * as domain from './domain.ts';
 import { formatDuration } from '../web/src/services/duration.ts';
 import { schedulePolicy } from './voice-schedule.ts';
+import {incidentCopy} from '../web/src/services/incident-copy.ts';
 
 const actionLabels: Record<string, string> = {
   clock_in_attendance: "Start today's work and record clock-in time",
@@ -79,6 +80,13 @@ export async function draftSummaryText(
 ): Promise<{ text: string; locale: Principal['locale']; audioBindings: { taskId: string; taskRevisionId: string }[] }> {
   const v = draft.payload;
   const audioBindings: { taskId: string; taskRevisionId: string }[] = [];
+  if(draft.action_type==='report_incident'||draft.action_type==='review_incident'){
+    const c=incidentCopy(locale);
+    const parts=draft.action_type==='review_incident'
+      ?[c.review,String(v.summary||'')]
+      :[v.simulated?c.simulation:c.report,...(p.name?[c.site+': '+p.name]:[]),...(v.location?[c.location+': '+String(v.location)]:[]),c.facts+': '+String(v.reportedFacts||''),...(v.patientLabel?[c.person+': '+String(v.patientLabel)]:[])];
+    return {text:[...parts,c.noDispatch,c.confirm].filter(Boolean).join('. '),locale,audioBindings};
+  }
   if(draft.action_type==='apply_leave'){
     const copy={
       en:{title:'Submit a leave application for contractor review',site:'Site',from:'From',until:'Until (exclusive)',reason:'Reason',scope:'Coverage',organization:'All authorized sites',current:'This site',notice:'This is a request for review; leave is not yet approved. Nothing has been submitted. Confirm this exact application or cancel.'},

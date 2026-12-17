@@ -3,6 +3,7 @@ const text=(max=500)=>z.string().trim().min(1).max(max);
 const id=z.uuid();
 const sourceRecordings={sourceRecordingIds:z.array(id).max(8).refine(ids=>new Set(ids).size===ids.length).optional()};
 const revision={taskId:id,expectedVersion:z.number().int().positive()};
+const incidentReport=z.object({kind:z.enum(['hazard','injury']),reportedFacts:text(2000),patientLabel:text(120).default('Unknown person'),location:text(240).optional(),simulated:z.boolean().default(false)}).strict();
 export const taskInput=z.object({...sourceRecordings,selectionBasis:text(800).optional(),sourceUtterance:text(6000).optional(),originalSchedule:text(800).optional(),sourceLocale:z.enum(['en','hi','bn','ta']).optional(),workerUserId:id,title:text(160),instructions:text(2000),location:text(240),scheduledStart:z.iso.datetime({offset:true}),scheduledEnd:z.iso.datetime({offset:true}),requiredTrade:text(80).optional(),priority:z.enum(['normal','high']).default('normal'),clearanceRequired:z.boolean().default(false),checklistVersionId:id.nullable().optional()}).strict();
 export const actionSchemas={
  reply_leave_clarification:z.object({leaveId:id,expectedVersion:z.number().int().positive(),response:text(1000),summary:text(6000).optional()}).strict(),
@@ -39,7 +40,8 @@ export const actionSchemas={
  approve_procurement:z.object({procurementId:id,expectedVersion:z.number().int().positive(),uncertaintiesAcknowledged:z.literal(true),summary:text(6000).optional()}).strict(),
  reject_procurement:z.object({procurementId:id,expectedVersion:z.number().int().positive(),note:text(1000),summary:text(6000).optional()}).strict(),
  cancel_procurement:z.object({procurementId:id,expectedVersion:z.number().int().positive(),note:text(1000),summary:text(6000).optional()}).strict(),
- report_incident:z.object({kind:z.enum(['hazard','injury']),reportedFacts:text(2000),patientLabel:text(120).default('Unknown person'),simulated:z.literal(true)}).strict(),
+ report_incident:incidentReport,
+ review_incident:z.object({incidentId:id,expectedVersion:z.number().int().positive(),status:z.enum(['under_review','escalated','resolved']),reason:text(2000),summary:text(6000).optional()}).strict(),
  create_task:taskInput,
  revise_task:z.object({...sourceRecordings,...revision,sourceUtterance:text(6000).optional(),originalSchedule:text(800).optional(),sourceLocale:z.enum(['en','hi','bn','ta']).optional(),title:text(160).optional(),instructions:text(2000).optional(),location:text(240).optional(),scheduledStart:z.iso.datetime({offset:true}).optional(),scheduledEnd:z.iso.datetime({offset:true}).optional(),checklistVersionId:id.optional()}).strict(),
  cancel_task:z.object({...revision,reason:text(500)}).strict(),
@@ -61,4 +63,4 @@ export const actionSchemas={
 export type ActionType=keyof typeof actionSchemas;
 export const draftInput=z.object({actionType:z.enum(Object.keys(actionSchemas) as [ActionType,...ActionType[]]),payload:z.unknown()}).strict();
 export const confirmationInput=z.object({version:z.number().int().positive(),payloadHash:z.string().regex(/^[a-f0-9]{64}$/)}).strict();
-export const incidentInput=z.object({kind:z.enum(['hazard','injury']),reportedFacts:text(2000),patientLabel:text(120).default('Unknown person'),simulated:z.literal(true)}).strict();
+export const incidentInput=incidentReport.superRefine((value,ctx)=>{if(!value.simulated&&!value.location)ctx.addIssue({code:'custom',path:['location'],message:'Give the observed location within the site.'});});

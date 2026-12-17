@@ -10,9 +10,9 @@ import type {Principal} from '../server/db.ts';
 const contractor={id:'owner',firebaseUid:'ordinary-account',organizationId:'organization',siteId:'site',facilityId:null,role:'contractor',locale:'en',authTime:Date.now()/1000} as Principal;
 beforeEach(()=>{
  vi.stubEnv('LOCAL_FICTIONAL_DEMO_ENABLED','true');vi.stubEnv('NODE_ENV','production');
- fixture.query.mockReset().mockImplementation(async(sql:string)=>{
+ fixture.query.mockReset().mockImplementation(async(sql:string,params:any[])=>{
   if(sql.startsWith('SELECT * FROM vb.sites'))return {rows:[{id:'site',name:'Customer site',default_facility_id:'historical-simulation-facility'}]};
-  if(sql.startsWith('INSERT INTO vb.incidents'))return {rows:[{id:'incident',created_at:'2026-12-14T00:00:00Z'}]};
+  if(sql.startsWith('INSERT INTO vb.incidents'))return {rows:[{id:'incident',simulated:params[7],location:params[6],patient_label:params[5],reported_facts:params[4],created_at:'2026-12-14T00:00:00Z'}]};
   if(sql.startsWith('INSERT INTO vb.hospital_handovers'))return {rows:[{id:'simulated-handover'}]};
   return {rows:[]};
  });
@@ -25,8 +25,8 @@ it.each(['production','hosted'])('%s refuses simulated handover actions even whe
  expect(()=>roleGate(contractor,'report_incident')).not.toThrow();
 });
 it('records a customer injury without creating or notifying a simulated hospital',async()=>{
- const result=await reportIncident(contractor,{kind:'injury',reportedFacts:'Worker reported a fall.',patientLabel:'Reported worker'},'test-request-key','request');
- expect(result.body.incident.id).toBe('incident');expect(result.body.handover).toBeNull();
+ const result=await reportIncident(contractor,{kind:'injury',reportedFacts:'Worker reported a fall.',patientLabel:'Reported worker',location:'Reported north walkway',simulated:false},'test-request-key','request');
+ expect(result.body.incident).toMatchObject({id:'incident',simulated:false,location:'Reported north walkway'});expect(result.body.simulation).toBe(false);expect(result.body.handover).toBeNull();
  expect(result.body.actionStatus).toBe('committed');expect(result.body.dispatchClaim).toBe('No real emergency service was contacted.');
  expect(fixture.query.mock.calls.some(([sql])=>/hospital_handovers|facility_recipients/.test(sql))).toBe(false);
  expect(fixture.query.mock.calls.some(([sql])=>sql.includes('INSERT INTO vb.audit_logs'))).toBe(true);
@@ -50,7 +50,7 @@ it('rejects direct transfer preparation and execution before database work',asyn
 it('retains disclosed local simulation only under explicit opt-in',async()=>{
  vi.stubEnv('NODE_ENV','test');
  expect(()=>roleGate(contractor,'transfer_handover')).not.toThrow();
- const result=await reportIncident(contractor,{kind:'injury',reportedFacts:'Training scenario.',patientLabel:'Training person'},'local-request-key','request');
+ const result=await reportIncident(contractor,{kind:'injury',reportedFacts:'Training scenario.',patientLabel:'Training person',simulated:true},'local-request-key','request');
  expect(result.body.handover?.id).toBe('simulated-handover');expect(result.body.simulation).toBe(true);
  expect(result.body.dispatchClaim).toBe('No real emergency service was contacted.');
 });

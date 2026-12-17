@@ -23,8 +23,8 @@ it('records the actual restricted worker-directory plan without changing authori
 it('tenant/site/facility predicates retain incident and handover RLS visibility for each role',async()=>{
  const owner=(await demoPrincipal('contractor')).principal,worker=(await demoPrincipal('rahul-painter')).principal,other=(await demoPrincipal('other-contractor')).principal;
  const act=async(p:Principal,type:ActionType,payload:any)=>{const draft=await draftAction(p,type,payload,randomUUID());return (await confirmAction(p,draft.id,draft.version,draft.payload_hash,randomUUID(),randomUUID())).body.record;};
- const main=await reportIncident(worker,{kind:'injury',reportedFacts:'Isolated training observation;no real emergency.',patientLabel:'Synthetic affected person'},randomUUID(),randomUUID());expect(main.body.handover).toBeTruthy();
- await reportIncident(other,{kind:'hazard',reportedFacts:'Separate tenant training observation.',patientLabel:'Synthetic location'},randomUUID(),randomUUID());
+ const main=await reportIncident(worker,{kind:'injury',reportedFacts:'Isolated training observation;no real emergency.',patientLabel:'Synthetic affected person',simulated:true},randomUUID(),randomUUID());expect(main.body.handover).toBeTruthy();
+ await reportIncident(other,{kind:'hazard',reportedFacts:'Separate tenant training observation.',patientLabel:'Synthetic location',simulated:true},randomUUID(),randomUUID());
  await act(worker,'request_clarification',{incidentId:main.body.incident.id,question:'Synthetic incident question for review.'});
  const wage=(await listWages(worker))[0];expect(wage).toBeTruthy();await act(worker,'open_wage_dispute',{wageId:wage.id,statement:'Synthetic wage record question;no amount change.'});
  const startsAt=new Date(Date.now()+3*86400000).toISOString(),endsAt=new Date(Date.parse(startsAt)+3600000).toISOString();
