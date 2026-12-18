@@ -98,6 +98,17 @@ export const interpretCanonicalRequest:CanonicalInterpreter=async(text,context)=
  if(!selection.actionType||!['write','clarify'].includes(selection.plan.mode)||selection.plan.confidence<.5)return selection.plan;
  roleGate({role:context.role} as Principal,selection.actionType);
  const type=selection.actionType;
- const slots=await extract('action_slots',strictProviderSchema(actionSlotSchema(type)),raw=>decodeActionSlots(type,raw),'Extract slots only for '+type+'. Operation selection: '+JSON.stringify(selection.plan)+'. Unknown values must be null; keep explicit false/zero. Never invent IDs, versions or wage terms. The server supplies provenance and resolves authorized record references.');
+ let priorSlots:Record<string,unknown>|undefined;
+ const slots=await extract('action_slots',strictProviderSchema(actionSlotSchema(type)),raw=>{
+  const extracted=decodeActionSlots(type,raw);
+  const merged={...priorSlots,...extracted};
+  // A nearly complete new assignment can lose its instruction during extraction.
+  // Use the existing single repair allowance, never infer instructions locally.
+  // Partial follow-ups and unresolved facts still go through clarification.
+  if(type==='create_task'&&selection.plan.mode==='write'&&selection.plan.conversationRef==='new'&&!context.conversation?.proposal&&!priorSlots&&!merged.instructions&&merged.title&&merged.location&&merged.scheduledStart&&merged.scheduledEnd){
+   priorSlots=merged;throw new InvalidExtraction(false,['instructions']);
+  }
+  return merged;
+ },'Extract slots only for '+type+'. Operation selection: '+JSON.stringify(selection.plan)+'. Unknown values must be null; keep explicit false/zero. Never invent IDs, versions or wage terms. The server supplies provenance and resolves authorized record references.');
  return validateCanonicalPlan({...selection.plan,action:{type,payload:slots}});
 };

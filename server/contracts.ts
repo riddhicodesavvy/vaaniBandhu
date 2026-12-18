@@ -43,7 +43,7 @@ export const actionSchemas={
  report_incident:incidentReport,
  review_incident:z.object({incidentId:id,expectedVersion:z.number().int().positive(),status:z.enum(['under_review','escalated','resolved']),reason:text(2000),summary:text(6000).optional()}).strict(),
  create_task:taskInput,
- revise_task:z.object({...sourceRecordings,...revision,sourceUtterance:text(6000).optional(),originalSchedule:text(800).optional(),sourceLocale:z.enum(['en','hi','bn','ta']).optional(),title:text(160).optional(),instructions:text(2000).optional(),location:text(240).optional(),scheduledStart:z.iso.datetime({offset:true}).optional(),scheduledEnd:z.iso.datetime({offset:true}).optional(),checklistVersionId:id.optional()}).strict(),
+ revise_task:z.object({...sourceRecordings,...revision,instructionEdits:z.array(z.object({oldText:z.string().min(1).max(2000),newText:z.string().max(2000)}).strict()).min(1).max(8).optional(),sourceUtterance:text(6000).optional(),originalSchedule:text(800).optional(),sourceLocale:z.enum(['en','hi','bn','ta']).optional(),title:text(160).optional(),instructions:text(2000).optional(),location:text(240).optional(),scheduledStart:z.iso.datetime({offset:true}).optional(),scheduledEnd:z.iso.datetime({offset:true}).optional(),checklistVersionId:id.optional()}).strict(),
  cancel_task:z.object({...revision,reason:text(500)}).strict(),
  acknowledge_task:z.object({...revision,assignmentId:id}).strict(),
  start_task:z.object({...revision,assignmentId:id}).strict(),

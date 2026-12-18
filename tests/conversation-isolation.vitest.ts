@@ -1,3 +1,5 @@
+import {validateCanonicalPlan} from '../server/canonical-plan.ts';
+import {deliveryTiming} from '../server/procurement-state.ts';
 import {procurementDateAnswer,supplierTurn} from '../server/procurement-voice.ts';
 import '../scripts/audit/no-paid-providers.ts';
 import {beforeAll,afterAll,it,expect,vi} from 'vitest';
@@ -24,7 +26,17 @@ async function person(role:'contractor'|'worker',locale:Principal['locale']='en'
  for(const site of ids){await admin.query("INSERT INTO vb.site_memberships(organization_id,site_id,user_id,role,status) VALUES($1,$2,$3,$4,'active')",[org,site,id,role]);if(role==='contractor')await admin.query('INSERT INTO vb.contractor_profiles(organization_id,site_id,user_id,display_name) VALUES($1,$2,$3,$4)',[org,site,id,'ISOLATED supervisor']);else await admin.query('INSERT INTO vb.worker_profiles(organization_id,site_id,user_id,worker_code,display_name,trade,locale) VALUES($1,$2,$3,$4,$5,$6,$7)',[org,site,id,id.slice(0,8)+site.slice(0,4),'ISOLATED present worker','Mason',locale]);}
  return {id,firebaseUid:uid,organizationId:org,siteId:ids[0],facilityId:null,role,locale,authTime:Date.now()/1000,displayName:'ISOLATED actor',name:'Isolation Courtyard',timezone:'Asia/Kolkata'} satisfies Principal;
 }
-const turn=(text:string,sessionId?:string,p=c)=>voiceTurn(p,{text,locale:p.locale,sessionId,allSites:true},randomUUID());
+// State-machine checks inject explicit typed plans; they do not test language inference.
+const requestTexts=['I need ten bags of cement at my Kanyakumari site tomorrow morning','मुझे Kanyakumari साइट पर दस बैग सीमेंट कल सुबह चाहिए','আমার Kanyakumari সাইটে দশ ব্যাগ সিমেন্ট আগামীকাল সকাল চাই','எனக்கு Kanyakumari தளத்தில் பத்து மூட்டை சிமெண்ட் நாளை காலை வேண்டும்'];
+const presenceTexts=['Which workers are present today?','आज कौन से कर्मचारी उपस्थित हैं?','আজ কোন কর্মীরা উপস্থিত আছে?','இன்று எந்த தொழிலாளர்கள் வந்திருக்கிறார்கள்?'];
+const wageTexts=['What are the wages today?','आज का वेतन कितना है?','আজকের মজুরি কত?','இன்றைய ஊதியம் எவ்வளவு?'];
+const turn=(text:string,sessionId?:string,p=c)=>voiceTurn(p,{text,locale:p.locale,sessionId,allSites:true},randomUUID(),'pwa',{interpreter:async()=>{
+ if(requestTexts.includes(text))return validateCanonicalPlan({primaryIntent:'procurement_request',mode:'write',entities:{material:'cement',quantity:10,unit:'bags',siteRefs:[ids[2]],deliveryDestination:'Kanyakumari',deliveryWindow:'morning'},temporal:{kind:'future',from:deliveryTiming('tomorrow morning','Asia/Kolkata').requiredDate}});
+ if(presenceTexts.includes(text))return validateCanonicalPlan({primaryIntent:'attendance_query',mode:'read',scope:'all_authorized',temporal:{kind:'today'},entities:{thirdPartyScope:'all_authorized'},conversationRef:'suspend_for_read'});
+ if(wageTexts.includes(text))return validateCanonicalPlan({primaryIntent:'financial_query',mode:'read',scope:'all_authorized',facets:['earned','rates'],temporal:{kind:'today'},entities:{thirdPartyScope:'all_authorized'},conversationRef:'suspend_for_read'});
+ if(text==='I need ten bags of cement at Isolation Green Villas in Chennai tomorrow')return validateCanonicalPlan({primaryIntent:'clarify',mode:'clarify',clarificationQuestion:'The site name and city are conflicting. Which delivery destination should I use?'});
+ throw Error('Unexpected unregistered fixture input');
+}});
 const context=(id:string,actor=c)=>transaction(actor,async db=>(await db.query('SELECT context,expires_at FROM vb.conversation_sessions WHERE id=$1',[id])).rows[0]);
 beforeAll(async()=>{
  for(const key of ['GROQ_ASSISTANT_ENABLED','GROQ_TRANSLATION_ENABLED','GROQ_TRANSCRIPTION_ENABLED','SARVAM_SYNTHESIS_ENABLED','TTS_LIVE_CALLS_ENABLED','BAZAARLINK_FALLBACK_ENABLED','TELEGRAM_OUTBOUND_ENABLED','SPONSOR_LIVE_CALLS_ENABLED'])env[key]='false';

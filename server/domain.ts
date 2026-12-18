@@ -1,3 +1,4 @@
+import {applyInstructionEdits} from './instruction-edit.ts';
 import {hospitalSimulationEnabled,assertHospitalSimulation} from './hospital-simulation.ts';
 import {writtenContentLocale} from './speech-language.ts';
 import {projectIncidentHistory,reportIncidentRecord,reviewIncidentRecord,incidentReviewSummary} from './incidents.ts';
@@ -122,6 +123,12 @@ export async function listWages(p:Principal,existingDb?:Db){const read=async(db:
  return (await demoListQuery(db,p,'SELECT w.*,s.name site_name,profile.display_name,profile.trade,profile.worker_code FROM vb.wages w JOIN vb.sites s ON s.id=w.site_id AND s.organization_id=w.organization_id LEFT JOIN vb.worker_profiles profile ON profile.organization_id=w.organization_id AND profile.site_id=w.site_id AND profile.user_id=w.worker_user_id WHERE w.organization_id=$1 AND w.site_id=$2 ORDER BY w.period DESC,w.id',[p.organizationId,p.siteId])).rows.map(row=>({...row,...wageCalculation(row)}));
 };return visibleDemoData(p,await(existingDb?read(existingDb):transaction(p,read)));}
 export async function draftAction(p:Principal,type:ActionType,input:unknown,requestId:string,replacesId?:string){
+ if(type==='revise_task'&&input&&typeof input==='object'&&'instructionEdits' in input){
+  roleGate(p,type);const valid=actionSchemas.revise_task.parse(input),resolved=await getTaskAcrossSites(p,valid.taskId);p=resolved.principal;
+  requireCondition(resolved.task.version===valid.expectedVersion,409,'VERSION_CONFLICT','Review the current task before editing instructions.');
+  requireCondition(valid.instructions===undefined,422,'INSTRUCTION_PATCH_AMBIGUOUS','Supply either exact passage edits or complete instructions, not both.');
+  const {instructionEdits,...fields}=valid;input={...fields,instructions:applyInstructionEdits(resolved.task.instructions,instructionEdits!)};
+ }
  // Source bookkeeping follows the instruction text, independently of the
  // account's reply language. Normalize before hashing/review, never after a
  // confirmation and never for a location/schedule-only revision.

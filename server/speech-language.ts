@@ -6,6 +6,13 @@ export function validateRecognizedSpeech(result:{text?:string;language?:string;s
  const text=result.text?.trim()||'',raw=result.language?.trim().toLowerCase(),detectedLanguage=raw?(aliases[raw]||raw):null;
  requireCondition(text,422,'EMPTY_TRANSCRIPT','No speech was recognized. Try again or type.');
  requireCondition(detectedLanguage,422,'SPOKEN_LANGUAGE_UNCERTAIN','The incoming language could not be reliably identified. Repeat or type your request.');
+ // Script evidence can reject a contradictory transcript; it must never invent
+ // a replacement language or force speech into the account's reply preference.
+ // Latin remains permissible for Romanized and code-mixed supported speech.
+ const letters=text.match(/\p{L}/gu)||[];
+ const unsupported=letters.filter(letter=>!/[\p{Script=Latin}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Tamil}]/u.test(letter)).length;
+ const native=[['hi',(text.match(/\p{Script=Devanagari}/gu)||[]).length],['bn',(text.match(/\p{Script=Bengali}/gu)||[]).length],['ta',(text.match(/\p{Script=Tamil}/gu)||[]).length]] as const;
+ requireCondition(!(unsupported>=4&&unsupported>letters.length/2)&&!native.some(([language,count])=>count>=4&&count>letters.length/2&&language!==detectedLanguage),422,'TRANSCRIPT_LANGUAGE_MISMATCH','The transcript and language evidence are incompatible. Record again or type your request. Nothing was changed.');
  requireCondition(supportedSpeechLanguages.includes(detectedLanguage as SpokenLanguage),422,'UNSUPPORTED_SPOKEN_LANGUAGE','Please speak English, Hindi, Bengali or Tamil. Nothing was changed.');
  if(result.segments?.length&&result.segments.every(s=>(s.no_speech_prob??0)>.8))throw new AppError(422,'SPOKEN_LANGUAGE_UNCERTAIN','Speech could not be reliably recognized. Repeat or type your request.');
  requireCondition(text.length<=2000,422,'TRANSCRIPT_TOO_LONG','Record a shorter complete request. No words were discarded and nothing changed.');

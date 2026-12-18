@@ -1,3 +1,5 @@
+import {applySyntheticTestProviderEnv} from './helpers/canonical-test-harness.ts';
+import {actionFixture,readFixture,scriptedCanonicalTransport,expectSemanticReservations} from './helpers/canonical-fixtures.ts';
 import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
 const fx=vi.hoisted(()=>({session:{} as any,sites:[] as any[],workers:[] as any[],tasks:[] as any[],queue:[] as any[],query:vi.fn(),draft:vi.fn(),confirm:vi.fn(),cancel:vi.fn(),rank:vi.fn(),avail:vi.fn(),recommend:vi.fn()}));
 vi.mock('../server/db.ts',()=>({transaction:async(_p:any,work:any)=>work({query:fx.query})}));
@@ -8,7 +10,7 @@ vi.mock('../server/domain.ts',()=>({
  listIncidents:async()=>({incidents:[],handovers:[]}),
  getTask:async(_p:any,id:string)=>fx.tasks.find(t=>t.id===id),
  getTaskAcrossSites:async(p:any,id:string)=>({task:fx.tasks.find(t=>t.id===id),principal:p}),
- roleGate:()=>{},
+ roleGate:()=>{},validateAssignment:async()=>{},
  draftAction:fx.draft,
  cancelDraft:fx.cancel,
  confirmAction:fx.confirm
@@ -20,7 +22,6 @@ vi.mock('../server/sites.ts',async importOriginal=>{
 vi.mock('../server/worker-availability.ts',async importOriginal=>({...await importOriginal<any>(),workerAvailability:fx.avail,rankWorkers:fx.rank}));
 vi.mock('../server/p1-operations.ts',async importOriginal=>({...await importOriginal<any>(),recommendWorkers:fx.recommend,p1Data:async()=>({shifts:[],requests:[],materials:[],messages:[]})}));
 vi.mock('../server/media.ts',()=>({synthesize:async()=>null}));
-vi.mock('../server/provider-budget.ts',()=>({reserveProvider:async()=>({remainingCalls:99}),reserveSupplierProvider:async()=>({remainingCalls:99})}));
 
 import {voiceTurn} from '../server/voice.ts';
 import {explicitYes,explicitCancel} from '../server/voice-actions.ts';
@@ -32,9 +33,11 @@ import {explicitTaskMessage,taskMessagePlan} from '../server/task-message-intent
 
 const id=(n:number)=>'00000000-0000-4000-a000-'+String(n).padStart(12,'0');
 const p={id:id(1),firebaseUid:'mock-contractor',role:'contractor',organizationId:id(10),siteId:id(11),facilityId:null,locale:'en',timezone:'Asia/Kolkata'} as any;
-const turn=(text:string,locale='en',extra:any={})=>voiceTurn(p,{text,locale,sessionId:fx.session.id,...extra},id(90));
+const turn=(text:string,locale='en',extra:any={})=>voiceTurn({...p,locale},{text,locale,sessionId:fx.session.id,...extra},id(90));
 
+let ledger:ReturnType<typeof applySyntheticTestProviderEnv>;let transport:ReturnType<typeof scriptedCanonicalTransport>;
 beforeEach(()=>{
+ ledger=applySyntheticTestProviderEnv(vi.stubEnv);vi.stubEnv('GROQ_BACKUP_API_KEY','');vi.stubEnv('BAZAARLINK_FALLBACK_ENABLED','false');
  vi.clearAllMocks();vi.stubEnv('GROQ_API_KEY','mock-key');vi.stubEnv('SARVAM_SYNTHESIS_ENABLED','false');vi.stubEnv('TTS_LIVE_CALLS_ENABLED','false');
  fx.sites=[
   {id:id(11),name:'Sunrise Courtyard Residential Project',timezone:'Asia/Kolkata'},
@@ -70,25 +73,21 @@ beforeEach(()=>{
   {userId:id(2),workerCode:'PAINTER',name:'Rahul Sharma',trade:'Painter',siteId:id(11),siteName:'Sunrise Courtyard Residential Project',eligible:true,reasons:['AVAILABLE'],evidence:[{code:'AVAILABLE'}],workloadMinutes:240}
  ]);
  fx.recommend.mockImplementation(async(siteP:any)=>({workers:[{userId:id(3),name:'Nila Rao',trade:'Painter',siteName:siteP.name,eligible:true,reasons:['AVAILABLE']}]}));
- vi.stubGlobal('fetch',vi.fn(async(_u:any,init:any)=>{
-  const body=JSON.parse(init.body);
-  if(!body.tools)return Response.json({choices:[{message:{content:'सत्यापित তথ্য உறுதி'}}]});
-  const next=fx.queue.shift();if(!next)throw Error('Unexpected paid-provider dependency');
-  return Response.json({choices:[{message:{tool_calls:[{function:{name:next[0],arguments:JSON.stringify(next[1])}}]}}]});
- }));
+ transport=scriptedCanonicalTransport(()=>{const next=fx.queue.shift();if(!next)throw Error('Unexpected scripted selection');return next.primaryIntent?next:actionFixture(next[0],next[1]);});vi.stubGlobal('fetch',vi.fn(transport.send));
 });
-afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();});
+afterEach(()=>{expectSemanticReservations(ledger.file,transport.stages);ledger.cleanup();vi.unstubAllGlobals();vi.unstubAllEnvs();});
 
 describe('Held-out conversation generalization dataset (Workstream 5)',()=>{
- it('1. "Give it to the least busy painter." routes deterministically without calling LLM',async()=>{
+ it('1. "Give it to the least busy painter." uses typed extraction and deterministic worker ranking',async()=>{
   expect(delegatedSelection('Give it to the least busy painter.')).toBe(true);
-  fx.queue.push(['prepare_create_task',{title:'Paint Stairwell',instructions:'Paint stairwell walls.',location:'Stairwell',scheduledStart:'2026-12-06T03:30:00.000Z',scheduledEnd:'2026-12-06T07:30:00.000Z'}]);
+  fx.queue.push(['prepare_create_task',{workerQuery:'Rahul painter',title:'Paint Stairwell',instructions:'Paint stairwell walls.',location:'Stairwell',scheduledStart:'2026-12-06T03:30:00.000Z',scheduledEnd:'2026-12-06T07:30:00.000Z'}]);
   const r1=await turn('Assign Rahul the painter to paint stairwell walls tomorrow at Sunrise Courtyard','en',{contextSiteId:id(11)});
   expect(r1.actionStatus).toBe('awaiting_confirmation');
+  fx.queue.push(actionFixture('prepare_create_task',{contextMode:'continue',selectionMode:'delegate'},{entities:{workerSelection:'available',trade:'Painter'}}));
   const r2=await turn('Give it to the least busy painter.');
   expect(r2.actionStatus).toBe('awaiting_confirmation');
   expect(r2.pendingAction.payload.workerUserId).toBe(id(3));
-  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(transport.stages).toEqual(['vaanibandhu_selection','vaanibandhu_action_slots','vaanibandhu_selection','vaanibandhu_action_slots']);expect(fetch).toHaveBeenCalledTimes(4);
  });
 
  it('2. "Actually, leave the colour as it was." preserves existing instructions without silent rewrite',async()=>{
@@ -135,6 +134,7 @@ describe('Held-out conversation generalization dataset (Workstream 5)',()=>{
 
  it('7. "Which workers are free across my sites tomorrow?" fans out across all authorized sites cleanly',async()=>{
   expect(operationalQuestion('Which workers are free across my sites tomorrow?')).toBe(true);
+  fx.queue.push(readFixture('availability_query',{scope:'all_authorized',temporal:{kind:'future',startsAt:'2026-12-06T03:30:00.000Z',endsAt:'2026-12-06T12:30:00.000Z'}}));
   const r=await turn('Which workers are free across my sites tomorrow?');
   expect(r.actionStatus).toBe('read_only');
   expect(fx.recommend).toHaveBeenCalledTimes(3);
@@ -162,12 +162,7 @@ describe('Held-out conversation generalization dataset (Workstream 5)',()=>{
 
  it('10. retains worker, trade, painting task, and tomorrow for "I\'ll give a painting work to Rahul tomorrow." and asks for site',async()=>{
   const c={id:'00000000-0000-4000-a000-000000000001',organizationId:'00000000-0000-4000-a000-000000000010',siteId:'00000000-0000-4000-a000-000000000020',facilityId:null,role:'contractor' as const,locale:'en' as const,firebaseUid:'u1',authTime:Math.floor(Date.now()/1000),timezone:'Asia/Kolkata'};
-  const groqFetch=vi.fn(async(_url:any,init:any)=>{
-   const body=JSON.parse(init?.body||'{}');
-   const isRouting=body.tools?.some((t:any)=>t.function?.name==='select_action');
-   return new Response(JSON.stringify({choices:[{message:{tool_calls:[{function:{name:isRouting?'select_action':'prepare_create_task',arguments:JSON.stringify(isRouting?{actionType:'create_task'}:{contextMode:'new',workerQuery:'Rahul',requiredTrade:'Painter',title:'Painting work',instructions:'Painting work',startExpression:'tomorrow morning'})}}]}}]}),{status:200,headers:{'Content-Type':'application/json'}});
-  });
-  vi.stubGlobal('fetch',groqFetch);
+  fx.queue.push(actionFixture('prepare_create_task',{contextMode:'new',workerQuery:'Rahul',requiredTrade:'Painter',title:'Painting work',instructions:'Painting work',startExpression:'tomorrow morning'},{plan:{scope:'all_authorized'}}));
   const reply=await voiceTurn(c,{text:"I'll give a painting work to Rahul tomorrow.",locale:'en',sessionId:fx.session.id},'00000000-0000-4000-a000-000000000070');
   expect(reply.actionStatus).toBe('needs_clarification');
   expect(reply.replyText).toMatch(/which construction site|site/i);
@@ -175,7 +170,7 @@ describe('Held-out conversation generalization dataset (Workstream 5)',()=>{
 
  it('11. surfaces actionable ASSISTANT_RATE_LIMITED (429) instead of generic unavailable message',async()=>{
   const c={id:'00000000-0000-4000-a000-000000000001',organizationId:'00000000-0000-4000-a000-000000000010',siteId:'00000000-0000-4000-a000-000000000020',facilityId:null,role:'contractor' as const,locale:'en' as const,firebaseUid:'u1',authTime:Math.floor(Date.now()/1000),timezone:'Asia/Kolkata'};
-  vi.stubGlobal('fetch',async()=>new Response(JSON.stringify({error:{code:'rate_limit_exceeded',message:'Rate limit reached'}}),{status:429,headers:{'Content-Type':'application/json'}}));
+  vi.stubGlobal('fetch',async(_u:any,init:any)=>{transport.stages.push(JSON.parse(init.body).response_format.json_schema.name);return new Response(JSON.stringify({error:{code:'rate_limit_exceeded',message:'Rate limit reached'}}),{status:429,headers:{'Content-Type':'application/json'}});});
   await expect(voiceTurn(c,{text:"I'll give a painting work to Rahul tomorrow.",locale:'en',sessionId:fx.session.id},'00000000-0000-4000-a000-000000000071')).rejects.toMatchObject({
    status:429,
    code:'ASSISTANT_RATE_LIMITED',
@@ -184,7 +179,7 @@ describe('Held-out conversation generalization dataset (Workstream 5)',()=>{
  });
  it('an uncertain short question can semantically leave an incomplete task without merging its fields',async()=>{
   fx.session.context={messages:[],activeOperation:'tasks',proposal:{kind:'draft',actionType:'create_task',slots:{instructions:'Keep this original task scope.'}}};
-  fx.queue.push(['read_records',{read:'workers'}]);
+  fx.queue.push(readFixture('workforce_query',{conversationRef:'suspend_for_read'}));
   const result=await turn('Anyone around?');
   expect(result.pendingAction).toBeNull();expect(Array.isArray(result.records)).toBe(true);expect(fx.session.context.proposal).toBeUndefined();expect(fx.session.context.operationContexts.tasks.proposal.slots.instructions).toBe('Keep this original task scope.');
  });

@@ -56,7 +56,7 @@ export async function executeCanonicalPlan(
   const deferMissingToDomain=['procurement_request','leave_apply'].includes(plan.primaryIntent)||!!plan.action;
   if((plan.mode==='clarify'&&!plan.action)||plan.confidence<0.5||(plan.missingParams.length&&!deferMissingToDomain))return clarify(plan.clarificationQuestion||undefined);
   if((plan.mode==='write'||plan.action)&&plan.negatedActions.some(action=>action===plan.primaryIntent||action===plan.action?.type))return clarify();
-  if(plan.mode==='refuse')return {replyText:financialRefusal(origin.locale),outputLocale:origin.locale,records:[],authOutcome:'refuse_privacy',domainOperation:'refuse'};
+  if(plan.mode==='refuse')return {replyText:financialRefusal(origin.locale),outputLocale:origin.locale,records:plan.primaryIntent==='out_of_scope'?null:[],authOutcome:'refuse_privacy',domainOperation:'refuse'};
   const operations=[{intent:plan.primaryIntent,entities:plan.entities},...plan.subIntents];
   if(origin.role==='worker'&&operations.some(op=>op.intent==='financial_query'&&(op.entities.thirdPartyScope!=='self'||op.entities.workerRefs.some(ref=>![(origin.displayName||'').trim().toLocaleLowerCase(),'self','me','my','i'].includes(ref.trim().toLocaleLowerCase())))))return {replyText:financialRefusal(origin.locale),outputLocale:origin.locale,records:[],authOutcome:'refuse_privacy',domainOperation:'financial_query'};
   if(plan.action)domain.roleGate(origin,plan.action.type);

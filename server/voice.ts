@@ -193,7 +193,7 @@ async function voiceTurnImpl(p: Principal, input: z.infer<typeof turnInput>, req
     for(const key of Object.keys(memory))if(!['messages','originSiteId','turnGeneration','operationContexts'].includes(key))delete (memory as any)[key];
     replyText=phrase[input.locale].cancelled;status='cancelled';
   }else if(explicitYes(input.text)){
-    if(!memory.pendingActionId&&memory.supplier?.awaitingResearch){
+    if(!memory.pendingActionId&&memory.activeOperation==='procurement'&&(memory.supplier?.awaitingResearch||memory.supplier?.lastResult)){
       delete (memory as any).lastConfirmedBinding;
       const outcome=await executeCanonicalPlan(origin,validateCanonicalPlan({primaryIntent:'procurement_research',mode:'write',conversationRef:'continue'}),memory,false,requestId);
       replyText=outcome.replyText;records=outcome.records;

@@ -1,37 +1,41 @@
 # VaaniBandhu — GitHub review status
 
-Updated 18 December 2026. **Development snapshot; 43 tests still fail. Not production ready.**
+Updated 18 December 2026. **35 of the original 43 failing tests now pass. Eight live-provider tests still fail because live verification is not authorized. Not production ready.**
 
-The operator changed the goal to **GitHub updates only**. No deployment, infrastructure provisioning, new tool installation or paid-provider use is authorized for this task. Automatic Vercel Git deployments are disabled in `vercel.json`. Do not merge into `main` without approval.
+Draft PR: https://github.com/riddhicodesavvy/vaaniBandhu/pull/1
 
-Review branch: `codex/review-current-changes-20261218` in `riddhicodesavvy/vaaniBandhu`. Both the existing local history and remote `main` history are preserved. See [detailed verification and limitations](docs/engineering-review-20261218.md), [Graphify analysis](docs/graphify-analysis-20261218.md) and [historical status archive](docs/history/update1-through-20261218.md).
+Branch: `codex/review-current-changes-20261218`. GitHub updates only; no deployment, provisioning, new tools, paid provider traffic, force push or merge into main. Automatic Vercel Git deployments remain disabled.
 
-## Verified results
+## Current verified result
 
-- Complete current-source **bulk013: 996 PASS / 43 FAIL / 0 SKIP**, 1,039 tests,121 files. Compared with bulk012:3 failures resolved,0 new failing IDs. This is a failing full run, not a release PASS.
-- Unchanged full-run workspace workload: cold396.98/warm415.80/concurrent1848.19ms; targets3000/1000/3000ms. Local synthetic20workers/3sites/12concurrentrequests/3SSE/pool4;not hosted or large historical-volume certification.
-- Root/web TypeScript, Vite production frontend build and compiled API/worker build pass. `git diff --check` passes.
-- RLS/directory focused14/14;51migration fresh replayPASS;local security advisors0issues. No hosted migrations.
-- Source-language regression fails against hash-verified pre-fix code and passes after correction;related real-DB/audio/canonical checks55/55. New drafts record instruction script independently of reply language before review/hash;prior revisions are retained. Romanized/mixed-language identification is not established by script counting.
-- Updated UI:49/49 settled captures,0overflow/axeviolations/JavaScript errors;6/6 recovery checks. Four-language local onboarding/manual first-task/genuine-incident journeys:4/4,588captures. These browser snapshots predate the final source-language change;not native-human, live-provider or hosted acceptance.
-- Decoder: officialFFmpeg9.1 source signature/checksum verified;actual application validator8/8 synthetic cases in nonroot/network-none image003. Source-context image005 builds. Latest domain source was compiled afterward;final-current-source image vulnerability scan/container smoke remains unverified. Historical image002 clean scan does not certify the new image.
-- Credential scans:working-copy773files0findings;first exact staged Git-blob snapshot773files0Gitleaks findings. Reachable publication-history Gitleaks scan also reports0findings. Documentation updates are rescanned before publication;detailed receipts are in work1.md/PR.
+- Complete final-source **bulk015:1,038 PASS / 8 FAIL / 0 SKIP**, 1,046 tests across123files, exit1. Baseline bulk013:996PASS/43FAIL/0SKIP. Comparison maps every original failure, including two documented transport-only test-title changes:35resolved,8remaining,0missing,0newfailingIDs. Seven new regression cases also pass.
+- Root/web TypeScript, frontend Vite build and compiled API/worker build pass. All656non-Markdown files in the frozen test snapshot match the working source; documentation receipts were updated afterward.
+- Full-run workspace p95 cold634.90/warm436.47/concurrent2158.17ms, within unchanged3000/1000/3000ms limits. Owned local TLS database, restricted role, official Auth emulator; synthetic20workers/3sites/12requests/3SSE/pool4. This does not certify hosted or large historical-volume performance.
+- Focused checks:61/61 initial controller/domain closure;114/114 edited safeguards;84/84 replay compatibility. Counts overlap and are not summed. Transcript evidence reproduces1PASS/3FAIL before correction and passes4/4 afterward; related speech suite17/17PASS.
 
-## Remaining failures and limitations
+## Changes
 
-| Test file | Failed |
-| --- | ---: |
-| acceptance-remediation | 18 |
-| conversation-isolation | 4 |
-| held-out-generalization | 6 |
-| multilingual | 6 |
-| p1-remaining | 2 |
-| procurement-execution-p0 | 2 |
-| v2-voice | 2 |
-| voice | 3 |
+Fixed inherited task focus, exact instruction passage edits with scoped/versioned review and immutable history, bounded repair of omitted instructions, authorized ambiguity candidates, procurement site/exact-time preservation and corrected-day consistency, honest provider-disabled replies, and idempotent saved research replay including older sessions. Added dominant-script contradiction rejection without rewriting detected language.
 
-Failures include obsolete controlled fixtures, disabled/unauthorized live semantic/audio paths, a simulation fixture providing one facility where three are asserted, and an unchanged legacy one-request assertion observing the current two-stage mutation protocol. They remain failures;not all are proven fixture-only defects. Frozen operator questions/scoring were not changed in this continuation.
+Obsolete controlled transport fixtures now use strict selection/action-slot stages with explicit per-request budget assertions. Mutation count expectations were migrated with operator approval; business, privacy, financial, confirmation, performance and scoring assertions remain. Missing prerequisites use real isolated shifts/tasks/facility memberships. Injected semantic plans prove state-machine behavior, not live language understanding. Original external questions/datasets/scoring are unchanged.
 
-Live linguistic/STT/TTS/supplier acceptance, native-human/device review, per-tenant durable quotas/jobs/uploads, complete email/customer lifecycle, hosted CI/DAST, managed recovery/retention and hosting remain incomplete. Optional local Python speech dependencies have historical findings and are excluded from the new runtime image;not certified safe. No Groq key is requested and no expired usage ledger was reset.
+See [remediation evidence](docs/test-remediation-20261218.md), [earlier engineering review](docs/engineering-review-20261218.md) and [Graphify scope](docs/graphify-analysis-20261218.md). Failed reproductions, full results, comparison and source manifests remain in ignored local artifacts; private recordings, accounts, credentials and database backups are not published.
 
-Local recovery restored the verified16December backup plus later migrations;newer unbacked tmpfs records are not claimed recovered. New checkpoint and restore rehearsal matched71/71tables;subsequent51migration checkpoint is preserved. Raw private fixtures,credentials,databases,backups,browser captures and generated Graphify outputs remain ignored/local and are not published.
+## Remaining eight failures / external blocker
+
+- `multilingual.vitest.ts`: live en STT decodes the labelled synthetic Sarvam sample.
+- `multilingual.vitest.ts`: live hi STT decodes the labelled synthetic Sarvam sample.
+- `multilingual.vitest.ts`: live bn STT decodes the labelled synthetic Sarvam sample.
+- `multilingual.vitest.ts`: live ta STT decodes the labelled synthetic Sarvam sample.
+- `multilingual.vitest.ts`: Bengali machine wage readback preserves exact verified INR values and supplies real speech.
+- `multilingual.vitest.ts`: the earlier Tamil default-persona sample cannot forward incompatible-script text into tools.
+- `voice.vitest.ts`: live Groq proposes a typed directory read using real scoped records.
+- `voice.vitest.ts`: live Groq prepares a fully specified task and the shared service commits only after explicit confirmation.
+
+The offline runner intentionally disables real providers. Actual failures include disabled semantic interpretation, TRANSCRIPTION_BUDGET_REQUIRED, and Bengali translation fallback failing the unchanged exact-amount/speech assertions. These are failures, not skips or accepted passes. The new transcript guard has offline evidence; it does not substitute for the real Tamil-provider check. Additional defects may appear when live verification becomes authorized.
+
+A fresh separately bounded allowance was requested and remains unanswered: up to10Groqchat calls/12,000outputtokens,8transcriptions/35secondseach,12Sarvamchunks/4,800characters. No live calls were made and no existing ledger was reset. The supplied new primary key is confined to ignored local configuration; it has not been live-tested.
+
+## Other unchanged limitations
+
+Native-human/device and independent linguistic acceptance, hosted CI/DAST, final-current-source container scan/smoke, durable multi-tenant operations/storage/quotas, complete email/customer lifecycle, managed recovery and hosting remain incomplete. Earlier browser and decoder evidence is historical and does not certify these latest changes. No hosting deployment or production-readiness claim. Your separate README edit remains local and is excluded from this fix commit. Publication contents/history are secret-scanned before push; final receipts are in work1.md and the draft PR.

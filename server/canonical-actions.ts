@@ -1,3 +1,4 @@
+import {applyInstructionEdits} from './instruction-edit.ts';
 import {transaction,type Principal} from './db.ts';
 import type {CanonicalOperationPlan} from './canonical-plan.ts';
 import {actionSchemas,type ActionType} from './contracts.ts';
@@ -19,6 +20,8 @@ export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperation
  domain.roleGate(p,action.type);
  const incomingRecordings=memory.incomingSourceRecordingIds||[];
  const currentUtterance=memory.currentUtterance;
+ const freshTask=plan.conversationRef==='new'&&['create_task','create_group_task'].includes(action.type);
+ if(freshTask&&!memory.focusBoundToCurrentTurn)delete memory.focus;
  const focus=memory.incomingFocus||memory.focus;
  const focusBound=memory.focusBoundToCurrentTurn===true&&plan.conversationRef!=='correct';
  if(focusBound&&focus?.siteId&&focus.siteId!==p.siteId)p=await principalAtSite(p,focus.siteId);
@@ -128,6 +131,10 @@ export async function prepareCanonicalAction(p:Principal,plan:CanonicalOperation
   if('expectedVersion' in actionSchemas[action.type].shape){
    if(slots.expectedVersion!=null&&slots.expectedVersion!==task.version)return clarify(['expectedVersion']);
    slots.expectedVersion=task.version;
+  }
+  if(action.type==='revise_task'&&slots.instructionEdits){
+   if(slots.instructions!==undefined)throw new AppError(422,'INSTRUCTION_PATCH_AMBIGUOUS','Supply either exact passage edits or complete instructions, not both. Nothing was changed.');
+   slots.instructions=applyInstructionEdits(task.instructions,slots.instructionEdits);delete slots.instructionEdits;
   }
   if('assignmentId' in actionSchemas[action.type].shape&&!slots.assignmentId){
    const candidates=task.assignments.filter((a:any)=>p.role==='worker'?a.worker_user_id===p.id:memory.focus?.workerUserId?a.worker_user_id===memory.focus.workerUserId:false);
