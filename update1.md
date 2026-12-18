@@ -15,7 +15,7 @@ Review branch: `codex/review-current-changes-20261218` in `riddhicodesavvy/vaani
 - Source-language regression fails against hash-verified pre-fix code and passes after correction;related real-DB/audio/canonical checks55/55. New drafts record instruction script independently of reply language before review/hash;prior revisions are retained. Romanized/mixed-language identification is not established by script counting.
 - Updated UI:49/49 settled captures,0overflow/axeviolations/JavaScript errors;6/6 recovery checks. Four-language local onboarding/manual first-task/genuine-incident journeys:4/4,588captures. These browser snapshots predate the final source-language change;not native-human, live-provider or hosted acceptance.
 - Decoder: officialFFmpeg9.1 source signature/checksum verified;actual application validator8/8 synthetic cases in nonroot/network-none image003. Source-context image005 builds. Latest domain source was compiled afterward;final-current-source image vulnerability scan/container smoke remains unverified. Historical image002 clean scan does not certify the new image.
-- Credential scans:working-copy773files0findings;first exact staged Git-blob snapshot773files0Gitleaks findings. Documentation updates are rescanned before publication;reachable-history results are recorded in work1.md/PR.
+- Credential scans:working-copy773files0findings;first exact staged Git-blob snapshot773files0Gitleaks findings. Reachable publication-history Gitleaks scan also reports0findings. Documentation updates are rescanned before publication;detailed receipts are in work1.md/PR.
 
 ## Remaining failures and limitations
 
