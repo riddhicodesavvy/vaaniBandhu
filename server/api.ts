@@ -35,7 +35,8 @@ import * as enrollment from './enrollment.ts';
 import {bootstrapContractorWorkspace,customerOnboardingStatus} from './customer-onboarding.ts';
 import {readInput,turnInput,readAloud,voiceTurn,verifiedRead,translate,previewDraft} from './voice.ts';
 import {bindDraft,getConversation,startConversation,replaceConversation,recoverableConversations,recoverConversation,scheduledToday} from './voice-actions.ts';
-import {transaction,type Principal} from './db.ts';
+import {transaction,databaseReadiness,type Principal} from './db.ts';
+import {apiOrigins} from './runtime-config.ts';
 import {transcribe,transcribeDetected,readAudio} from './media.ts';
 import {automationAuth,automationTick,reminderTick,internalNotificationTick} from './automation.ts';
 import * as procurement from './procurement.ts';
@@ -46,12 +47,13 @@ import {uploadCompletionPhoto,readCompletionPhoto} from './completion-photos.ts'
 export function createApi(dependencies:{authenticate?:express.RequestHandler;sponsorAdapters?:(p:Principal)=>ReturnType<typeof procurement.sponsors>}={}){
  const app=express();app.disable('x-powered-by');
  app.use(helmet({contentSecurityPolicy:{directives:{defaultSrc:["'none'"],frameAncestors:["'none'"],baseUri:["'none'"],formAction:["'none'"]}}}));
- const origins=new Set(['http://localhost:5173','http://127.0.0.1:5173',env.APP_ORIGIN].filter(Boolean));
+ const origins=apiOrigins();
  app.use(cors({origin:(origin,cb)=>cb(null,!origin||origins.has(origin)),allowedHeaders:['Content-Type','Authorization','Idempotency-Key','X-Organization-Id','X-Site-Id','X-Facility-Id'],exposedHeaders:['X-Request-Id','Idempotency-Replayed']}));
  app.use((req,res,next)=>{const requestId=randomUUID(),start=performance.now();Object.assign(req,{requestId});res.set('X-Request-Id',requestId);res.set('Cache-Control','no-store');const origEnd=res.end.bind(res);res.end=((...args:any[])=>{if(!res.headersSent)res.set('Server-Timing',`total;dur=${(performance.now()-start).toFixed(1)}`);return origEnd(...args);}) as any;next();});
  app.use(rateLimit({windowMs:60000,limit:300,standardHeaders:'draft-8',legacyHeaders:false,message:{code:'RATE_LIMITED',message:'Please wait and retry.',retryable:true}}));
  app.use(express.json({limit:'1mb'}));
- app.get('/api/health',(_req,res)=>res.json({service:'vaanibandhu-api',status:'ok',simulationOnly:true}));
+ app.get('/api/health',(_req,res)=>res.json({service:'vaanibandhu-api',status:'ok'}));
+ app.get('/api/ready',async(_req,res)=>{let ready=false;try{ready=await databaseReadiness();}catch{}res.status(ready?200:503).json({service:'vaanibandhu-api',status:ready?'ready':'not_ready',database:ready?'ready':'unavailable'});});
  app.get('/api/config',(_req,res)=>res.json({firebase:publicFirebaseConfig(),authEmulatorUrl:publicAuthEmulatorUrl(),hospitalSimulationEnabled:hospitalSimulationEnabled(),customerOnboardingEnabled:env.CUSTOMER_ONBOARDING_ENABLED==='true',ttsBrowserFallbackEnabled:browserFallbackEnabled(),languages:['en','hi','bn','ta'],simulationOnly:env.LOCAL_FICTIONAL_DEMO_ENABLED==='true'&&env.NODE_ENV!=='production',telegramBotUsername:env.TELEGRAM_BOT_USERNAME}));
  const onboardingRateMessage={code:'RATE_LIMITED',message:'Please wait before retrying workspace setup.',retryable:true};
  const onboardingLimit=rateLimit({windowMs:60000,limit:60,standardHeaders:'draft-8',legacyHeaders:false,message:onboardingRateMessage});

@@ -20,7 +20,16 @@ beforeEach(() => {
     vi.clearAllMocks(); fx.cancel.mockResolvedValue({ cancelled: true }); vi.stubEnv('GROQ_API_KEY', 'mock-only'); vi.stubEnv('SARVAM_SYNTHESIS_ENABLED', 'false'); vi.stubEnv('TTS_LIVE_CALLS_ENABLED', 'false');
     fx.tasks = [{ id: id(20), title: 'Paint-sample verification', instructions: 'Verify seeded samples only.', location: 'Sample store', creator_id: p.id, version: 1, current_revision_id: id(30), scheduled_start: '2026-12-04T03:30:00Z', scheduled_end: '2026-12-04T12:30:00Z', assignments: [{ id: id(40), worker_user_id: id(2), display_name: 'Rahul Kumar', state: 'assigned', acknowledged_version: null }] }];
     fx.queue = []; fx.session = { id: id(50), context: { messages: [] } };
-    fx.query.mockImplementation(async (sql: string, params: any[]) => { if(sql.startsWith('INSERT INTO vb.conversation_messages'))return {rowCount:1,rows:[]}; if (sql.startsWith('SELECT * FROM vb.conversation_sessions')) return { rows: [fx.session] }; if (sql.startsWith('UPDATE vb.conversation_sessions')) { fx.session.context = JSON.parse(params[0]); return { rowCount: 1, rows: [] }; } if (sql.includes('pending_actions')) return { rows: [{ id: id(60), action_type: 'create_task', payload: fx.draft.mock.calls.at(-1)?.[2] }] }; throw Error('Unexpected SQL'); });
+    fx.query.mockImplementation(async (sql: string, params: any[]) => {
+        // Model the atomic persistence contract, including optimistic turn
+        // generation. Never make an unknown query succeed by default.
+        if (sql.trimStart().startsWith('WITH saved AS (')) {
+            const matches = params[2] === fx.session.id && params[7] === (fx.session.context.turnGeneration || 0);
+            if (matches) fx.session.context = JSON.parse(params[0]);
+            return { rows: [{ updated: matches ? 1 : 0 }] };
+        }
+        if(sql.startsWith('INSERT INTO vb.conversation_messages'))return {rowCount:1,rows:[]}; if (sql.startsWith('SELECT * FROM vb.conversation_sessions')) return { rows: [fx.session] }; if (sql.startsWith('UPDATE vb.conversation_sessions')) { fx.session.context = JSON.parse(params[0]); return { rowCount: 1, rows: [] }; } if (sql.includes('pending_actions')) return { rows: [{ id: id(60), action_type: 'create_task', payload: fx.draft.mock.calls.at(-1)?.[2] }] }; throw Error('Unexpected SQL');
+    });
     fx.draft.mockImplementation(async (_p, type, payload) => ({ id: id(60), action_type: type, payload, version: 1, payload_hash: 'a'.repeat(64) }));
     vi.stubGlobal('fetch', vi.fn(async (url: any, init: any) => { expect(String(url)).toBe('https://api.groq.com/openai/v1/chat/completions'); const body = JSON.parse(init.body); if (!body.tools) return Response.json({ choices: [{ message: { content: 'सत्यापित তথ্য உறுதிப்படுத்து' } }] }); const next = fx.queue.shift(); if (!next) throw Error('Unexpected mock model request'); return Response.json({ choices: [{ message: { tool_calls: [{ function: { name: next.type || 'prepare_create_task', arguments: JSON.stringify(next.fields || next) } }] } }] }); }));
 });

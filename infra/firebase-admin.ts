@@ -7,6 +7,7 @@ import { getAuth } from 'firebase-admin/auth';
 export function firebaseAdminAuth() {
   const projectId = process.env.FIREBASE_PROJECT_ID;
   if(process.env.FIREBASE_AUTH_EMULATOR_HOST){
+    if(process.env.NODE_ENV==='production'||process.env.VERCEL||process.env.VERCEL_ENV)throw new Error('Firebase emulator authentication is unavailable in production or hosted runtimes');
     const releaseTest=process.env.NODE_ENV==='test'&&process.env.VB_RELEASE_TEST_AUTH==='true'&&projectId==='demo-vaanibandhu-release'&&process.env.FIREBASE_AUTH_EMULATOR_HOST==='127.0.0.1:9099';
     if(releaseTest){
       const database=new URL(process.env.APP_DATABASE_URL||'invalid:');

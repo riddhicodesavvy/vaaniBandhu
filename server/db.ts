@@ -30,3 +30,17 @@ export async function transaction<T>(principal:Principal|null,work:(db:Db)=>Prom
  }catch(error){try{await db.query('ROLLBACK');}catch{broken=true;}throw error;}finally{db.release(broken);}
 }
 export async function closePool(){if(instance){await instance.end();instance=undefined;}}
+
+/** Readiness checks infrastructure only, under an empty authorization scope. */
+export async function databaseReadiness(){
+ return transaction(null,async db=>{
+  const result=await db.query(`SELECT current_user='vb_runtime'
+   AND NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=current_user AND (rolsuper OR rolbypassrls))
+   AND COALESCE((SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()),false)
+   AND (SELECT count(*)=6 FROM pg_class WHERE oid=ANY(ARRAY[
+    'vb.tasks'::regclass,'vb.task_assignments'::regclass,'vb.wages'::regclass,
+    'vb.incidents'::regclass,'vb.incident_events'::regclass,'vb.site_memberships'::regclass])
+    AND relrowsecurity AND relforcerowsecurity) AS ready`);
+  return result.rows[0]?.ready===true;
+ });
+}

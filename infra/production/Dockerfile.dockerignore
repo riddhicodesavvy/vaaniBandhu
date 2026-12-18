@@ -1,0 +1,12 @@
+# Only these generated bundles and locked manifests enter the production build.
+**
+!package.json
+!package-lock.json
+!dist-server/
+!dist-server/api.mjs
+!dist-server/worker.mjs
+!dist-server/manifest.json
+!infra/
+!infra/production/
+!infra/production/Dockerfile
+!infra/production/Dockerfile.dockerignore

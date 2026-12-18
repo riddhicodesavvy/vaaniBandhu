@@ -6,15 +6,13 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {createRequire} from 'node:module';
+import {mediaProbePath} from './media-probe.ts';
 import {transaction,type Principal} from './db.ts';
 import {env} from './config.ts';
 import {AppError,requireCondition} from './errors.ts';
 import {ttsEngine} from './tts/engine.ts';
 import {z} from 'zod';
 const execute=promisify(execFile);
-const require=createRequire(import.meta.url);
-const probePath=(require('ffprobe-static') as {path:string}).path;
 const mediaRoot=path.resolve('artifacts/private-audio');
 export type Locale=Principal['locale'];
 export type AudioBinding={taskId:string;taskRevisionId:string};
@@ -27,16 +25,17 @@ function recordingContainer(bytes:Buffer){
 }
 export async function inspectRecording(bytes:Buffer){
  const {extension,mimeType}=recordingContainer(bytes);
+ const probePath=mediaProbePath();
  await fs.mkdir(mediaRoot,{recursive:true});const file=path.join(mediaRoot,randomUUID()+'.'+extension);
  await fs.writeFile(file,bytes,{flag:'wx'});
  try{
-  const {stdout}=await execute(probePath,['-v','error','-show_entries','format=duration:stream=codec_type,codec_name,duration','-of','json',file],{timeout:8000,maxBuffer:65536,windowsHide:true});
+  const {stdout}=await execute(probePath,['-v','error','-protocol_whitelist','file','-show_entries','format=duration:stream=codec_type,codec_name,duration','-of','json',file],{timeout:8000,maxBuffer:65536,windowsHide:true});
   const info=JSON.parse(stdout);const streams=info.streams as {codec_type:string;codec_name:string;duration?:string}[];
   requireCondition(streams.length>0&&streams.every(s=>s.codec_type==='audio'),415,'AUDIO_ONLY','Upload an audio recording without video.');
   let seconds=Number(info.format?.duration||streams[0]?.duration);
   // MediaRecorder WebM omits duration; a full packet scan gives a bounded end timestamp.
   if(!Number.isFinite(seconds)){
-   const scan=await execute(probePath,['-v','error','-select_streams','a:0','-show_entries','packet=pts_time,duration_time','-of','csv=p=0',file],{timeout:8000,maxBuffer:2*1024*1024,windowsHide:true});
+   const scan=await execute(probePath,['-v','error','-protocol_whitelist','file','-select_streams','a:0','-show_entries','packet=pts_time,duration_time','-of','csv=p=0',file],{timeout:8000,maxBuffer:2*1024*1024,windowsHide:true});
    const packets=scan.stdout.trim().split(/\r?\n/).map(line=>line.split(',').map(Number));seconds=Math.max(...packets.map(v=>(v[0]||0)+(v[1]||0)));
   }
   requireCondition(seconds>0&&seconds<=35,413,'AUDIO_DURATION','Record at most 30 seconds, then review the transcript.');

@@ -15,6 +15,7 @@ supabase/.temp/
 supabase/.branches/
 artifacts/
 dist/
+dist-server/
 test-results/
 playwright-report/
 .n8n/

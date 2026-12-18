@@ -1,4 +1,5 @@
 import {hospitalSimulationEnabled,assertHospitalSimulation} from './hospital-simulation.ts';
+import {writtenContentLocale} from './speech-language.ts';
 import {projectIncidentHistory,reportIncidentRecord,reviewIncidentRecord,incidentReviewSummary} from './incidents.ts';
 import {attendanceActions,attendanceSummary,executeAttendance} from './attendance-wages.ts';
 import {bindSourceRecordings,validateSourceRecordings} from './source-recordings.ts';
@@ -121,6 +122,10 @@ export async function listWages(p:Principal,existingDb?:Db){const read=async(db:
  return (await demoListQuery(db,p,'SELECT w.*,s.name site_name,profile.display_name,profile.trade,profile.worker_code FROM vb.wages w JOIN vb.sites s ON s.id=w.site_id AND s.organization_id=w.organization_id LEFT JOIN vb.worker_profiles profile ON profile.organization_id=w.organization_id AND profile.site_id=w.site_id AND profile.user_id=w.worker_user_id WHERE w.organization_id=$1 AND w.site_id=$2 ORDER BY w.period DESC,w.id',[p.organizationId,p.siteId])).rows.map(row=>({...row,...wageCalculation(row)}));
 };return visibleDemoData(p,await(existingDb?read(existingDb):transaction(p,read)));}
 export async function draftAction(p:Principal,type:ActionType,input:unknown,requestId:string,replacesId?:string){
+ // Source bookkeeping follows the instruction text, independently of the
+ // account's reply language. Normalize before hashing/review, never after a
+ // confirmation and never for a location/schedule-only revision.
+ if(['create_task','create_group_task','revise_task'].includes(type)&&input&&typeof input==='object'&&'instructions' in input&&typeof input.instructions==='string')input={...input,sourceLocale:writtenContentLocale(input.instructions)};
  if(input&&typeof input==='object'&&'taskId' in input&&typeof input.taskId==='string'){const resolved=await getTaskAcrossSites(p,input.taskId);p=resolved.principal;}
  if(type==='send_task_message'){
   const v=actionSchemas.send_task_message.parse(input),task=await getTask(p,v.taskId);

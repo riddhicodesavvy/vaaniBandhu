@@ -3,6 +3,8 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import './release-network-guard.mjs';
 import type { CanonicalOperationPlan } from '../../server/canonical-plan.ts';
+import {validateCanonicalPlan} from '../../server/canonical-plan.ts';
+import {actionSlotSchema} from '../../server/semantic-wire.ts';
 
 const PROVIDERS = [
   'groq_chat',
@@ -76,29 +78,20 @@ export function isConversationSaveSql(sql: string) {
   return /^\s*(?:WITH\s+saved\s+AS\s*\(\s*)?UPDATE\s+vb\.conversation_sessions\b/i.test(sql);
 }
 
-export function canonicalToolResponse(
+export function canonicalJsonResponse(
   plan: Partial<CanonicalOperationPlan> & Pick<CanonicalOperationPlan, 'primaryIntent' | 'mode'>,
+  request: any,
 ) {
-  return new Response(
-    JSON.stringify({
-      choices: [
-        {
-          message: {
-            tool_calls: [
-              {
-                function: {
-                  name: 'emit_canonical_plan',
-                  arguments: JSON.stringify({
-                    schemaVersion: '1.0',
-                    ...plan,
-                  }),
-                },
-              },
-            ],
-          },
-        },
-      ],
-    }),
-    { status: 200, headers: { 'Content-Type': 'application/json' } },
-  );
+  const canonical=validateCanonicalPlan(plan);
+  const stage=request?.response_format?.json_schema?.name;
+  if(request?.response_format?.type!=='json_schema'||request.response_format.json_schema.strict!==true)throw Error('Expected strict canonical JSON request');
+  let value:unknown;
+  if(stage==='vaanibandhu_selection'){
+    const {action,schemaVersion,requiresConfirmation,...selection}=canonical;
+    value={...selection,...(action?{actionType:action.type}:{})};
+  }else if(stage==='vaanibandhu_action_slots'&&canonical.action){
+    const allowed=actionSlotSchema(canonical.action.type).shape;
+    value=Object.fromEntries(Object.entries(canonical.action.payload).filter(([key])=>key in allowed));
+  }else throw Error('Unexpected canonical extraction stage');
+  return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(value)}}]});
 }

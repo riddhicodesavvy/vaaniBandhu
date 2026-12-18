@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import {it,expect,afterAll,vi} from 'vitest';
 import {randomUUID} from 'node:crypto';
 import {demoPrincipal,fixture} from './helpers/demo.ts';
-import {applySyntheticTestProviderEnv,canonicalToolResponse} from './helpers/canonical-test-harness.ts';
+import {applySyntheticTestProviderEnv,canonicalJsonResponse} from './helpers/canonical-test-harness.ts';
 import {voiceTurn} from '../server/voice.ts';
 import {startConversation,getConversation} from '../server/voice-actions.ts';
 import {transaction,closePool} from '../server/db.ts';
@@ -24,7 +24,8 @@ audit('audit: exact multi-turn amendments, readback, recovery and five confirmat
   {primaryIntent:'task_create' as const,mode:'write' as const,conversationRef:'correct' as const,action:{type:'create_task' as const,payload:{scheduledStart:at(10),scheduledEnd:at(12)}}},
   {primaryIntent:'task_create' as const,mode:'write' as const,conversationRef:'continue' as const,action:{type:'create_task' as const,payload:{}}},
  ];
- vi.stubGlobal('fetch',async(_url:any,init:any)=>{const body=JSON.parse(init?.body||'{}');if(body.tools){const next=argumentsQueue.shift();if(!next)throw Error('Unexpected model call in controlled conversation');return canonicalToolResponse(next);}return new Response('{}',{status:503});});
+ let activePlan:typeof argumentsQueue[number]|undefined;
+ vi.stubGlobal('fetch',async(_url:any,init:any)=>{const body=JSON.parse(init?.body||'{}');if(body.response_format?.type==='json_schema'){if(body.response_format.json_schema.name==='vaanibandhu_selection')activePlan=argumentsQueue.shift();if(!activePlan)throw Error('Unexpected model call in controlled conversation');return canonicalJsonResponse(activePlan,body);}return new Response('{}',{status:503});});
  const session=await startConversation(p,true),transcript:any[]=[];const count=()=>transaction(p,async db=>(await db.query('SELECT count(*)::int n FROM vb.tasks WHERE organization_id=$1',[p.organizationId])).rows[0].n);const before=await count();let final:any;
  try{for(const text of ['Assign Rahul painting work.','The painter.','Tomorrow morning at Block A.','Nine to eleven.','Actually, change the location to Block B.','Make it ten to twelve.','Read everything back to me.']){const result=await voiceTurn(p,{text,locale:'en',sessionId:session.sessionId},randomUUID());transcript.push({input:text,actualResponse:result.replyText,actionStatus:result.actionStatus,pendingAction:result.pendingAction});expect(await count()).toBe(before);final=result;}
  expect(argumentsQueue).toHaveLength(0);expect(final.pendingAction.payload).toMatchObject({workerUserId:fixture.users.find((u:any)=>u.key==='rahul-painter').userId,location:'Block B',scheduledStart:at(10),scheduledEnd:at(12)});

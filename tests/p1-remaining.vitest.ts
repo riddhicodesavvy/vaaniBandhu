@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {deflateSync} from 'node:zlib';
 import pg from 'pg';
 import {it,expect,beforeAll,afterAll,vi} from 'vitest';
-import {applySyntheticTestProviderEnv,canonicalToolResponse} from './helpers/canonical-test-harness.ts';
+import {applySyntheticTestProviderEnv,canonicalJsonResponse} from './helpers/canonical-test-harness.ts';
 import {demoPrincipal} from './helpers/demo.ts';
 import {transaction,closePool,type Principal} from '../server/db.ts';
 import {env,ssl} from '../server/config.ts';
@@ -68,7 +68,7 @@ audit('P1 simulated coordination supports three facilities, multiple unknown peo
  const sourceStaff={...h,facilityId:source.facility_id},destinationStaff={...h,facilityId:destination.id};expect((await listIncidents(sourceStaff)).handovers.some(x=>x.id===transfer.newHandover.id)).toBe(false);expect((await listIncidents(destinationStaff)).handovers.some(x=>x.id===source.id)).toBe(false);expect((await listIncidents(destinationStaff)).handovers.some(x=>x.id===transfer.newHandover.id)).toBe(true);expect((await transaction(c,db=>db.query('SELECT id FROM vb.incidents WHERE id=ANY($1::uuid[])',[[first.body.incident.id,second.body.incident.id]]))).rowCount).toBe(2);evidence.hospital={facilities:facilities.length,affectedPeople:2,duplicateReportsPreserved:true,facilityIsolation:true,noDispatch:true};
 });
 audit('P1 voice wage update uses typed proposals and exact server preview before a reviewed confirmation',async()=>{
- const wage=(await listWages(c)).find(x=>x.id===wageId);let calls=0;vi.stubGlobal('fetch',async()=>{calls++;return canonicalToolResponse({primaryIntent:'domain_action',mode:'write',action:{type:'update_wage',payload:{wageId,expectedVersion:wage.version,ratePaise:10000,regularMinutes:480,overtimeMinutes:90,overtimeMultiplierBps:15000,paidRecordedPaise:10000,reason:'Fictional voice overtime correction'}}});});
+ const wage=(await listWages(c)).find(x=>x.id===wageId);let calls=0;vi.stubGlobal('fetch',async(_url:any,init:any)=>{calls++;return canonicalJsonResponse({primaryIntent:'domain_action',mode:'write',action:{type:'update_wage',payload:{wageId,expectedVersion:wage.version,ratePaise:10000,regularMinutes:480,overtimeMinutes:90,overtimeMultiplierBps:15000,paidRecordedPaise:10000,reason:'Fictional voice overtime correction'}}},JSON.parse(init.body));});
  try{const reply=await voiceTurn(c,{text:'Update overtime for the recorded wage period.',locale:'en'},randomUUID());expect(reply.pendingAction.action_type).toBe('update_wage');expect(reply.replyText).toContain('1 hour 30 minutes');expect(reply.replyText).toContain('No money is transferred');expect((await listWages(c)).find(x=>x.id===wageId).version).toBe(wage.version);const d=reply.pendingAction,confirmed=await voiceTurn(c,{text:'Yes.',locale:'en',sessionId:reply.sessionId,reviewedAction:{id:d.id,version:d.version,payloadHash:d.payload_hash}},randomUUID());expect(confirmed.result.record.overtime_minutes).toBe(90);expect(confirmed.audioRef).toBeNull();expect(calls).toBe(1);evidence.voice={typedWageUpdate:true,previewBeforeMutation:true,explicitReviewedConfirmation:true,sarvamCalls:0};}finally{vi.unstubAllGlobals();}
 });
 audit('P1 authenticated HTTP photo upload/retrieval and message translation preserve scope and original evidence',async()=>{
