@@ -6,6 +6,8 @@ Draft PR: https://github.com/riddhicodesavvy/vaaniBandhu/pull/1
 
 Branch: `codex/review-current-changes-20261218`. GitHub updates only; no deployment, provisioning, new tools, paid provider traffic, force push or merge into main. Automatic Vercel Git deployments remain disabled.
 
+Code/fix checkpoint: `35e193259254659db625c2b4b7042ad6719371be`, pushed to the same open draft PR. Exact publication scan:778Gitblobs/0findings;reachable history:67commits/0leaks. Final documentation receipt is scanned separately before push.
+
 ## Current verified result
 
 - Complete final-source **bulk015:1,038 PASS / 8 FAIL / 0 SKIP**, 1,046 tests across123files, exit1. Baseline bulk013:996PASS/43FAIL/0SKIP. Comparison maps every original failure, including two documented transport-only test-title changes:35resolved,8remaining,0missing,0newfailingIDs. Seven new regression cases also pass.
