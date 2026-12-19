@@ -1,0 +1,12 @@
+import type {Locale} from '../types/index.ts';
+import {copy} from '../i18n-v2.ts';
+const text={
+ en:{access:'You do not have access to this workspace',accessHelp:'Sign in with an authorized account. If you need access, contact your organization administrator.',session:'Your session has expired',sessionHelp:'Sign out, then sign in again to continue securely.',unavailable:'Workspace temporarily unavailable',unavailableHelp:'Try again in a moment to load your records.'},
+ hi:{access:'आपको इस कार्यस्थल का उपयोग करने की अनुमति नहीं है',accessHelp:'अनुमति वाले खाते से साइन इन करें। प्रवेश चाहिए तो अपने संगठन के व्यवस्थापक से संपर्क करें।',session:'आपका सत्र समाप्त हो गया है',sessionHelp:'सुरक्षित रूप से जारी रखने के लिए साइन आउट करके फिर साइन इन करें।',unavailable:'कार्यस्थल अभी उपलब्ध नहीं है',unavailableHelp:'अपने रिकॉर्ड देखने के लिए थोड़ी देर बाद फिर प्रयास करें।'},
+ bn:{access:'এই কর্মস্থলে আপনার প্রবেশের অনুমতি নেই',accessHelp:'অনুমোদিত অ্যাকাউন্ট দিয়ে সাইন ইন করুন। অনুমতি প্রয়োজন হলে আপনার সংস্থার প্রশাসকের সঙ্গে যোগাযোগ করুন।',session:'আপনার সেশনের মেয়াদ শেষ হয়েছে',sessionHelp:'নিরাপদে এগোতে সাইন আউট করে আবার সাইন ইন করুন।',unavailable:'কর্মস্থল এখন পাওয়া যাচ্ছে না',unavailableHelp:'আপনার নথি দেখতে কিছুক্ষণ পরে আবার চেষ্টা করুন।'},
+ ta:{access:'இந்தப் பணித்தளத்தை அணுக உங்களுக்கு அனுமதி இல்லை',accessHelp:'அனுமதி உள்ள கணக்கில் உள்நுழையுங்கள். அணுகல் தேவைப்பட்டால் உங்கள் நிறுவன நிர்வாகியைத் தொடர்புகொள்ளுங்கள்.',session:'உங்கள் அமர்வு காலாவதியானது',sessionHelp:'பாதுகாப்பாகத் தொடர வெளியேறி மீண்டும் உள்நுழையுங்கள்.',unavailable:'பணித்தளம் தற்காலிகமாகக் கிடைக்கவில்லை',unavailableHelp:'உங்கள் பதிவுகளைப் பார்க்க சிறிது நேரம் கழித்து மீண்டும் முயலுங்கள்.'}
+} as const;
+export function WorkspaceFailure({code,locale,retry,logout}:{code:string;locale:Locale;retry:()=>void;logout:()=>void}){
+ const c=copy(locale),t=text[locale],access=['SCOPE_FORBIDDEN','ENROLLMENT_REQUIRED'].includes(code),session=['INVALID_TOKEN','AUTH_REQUIRED','RECENT_AUTH_REQUIRED'].includes(code);
+ return <section className="record-card"><h1>{access?t.access:session?t.session:t.unavailable}</h1><p role="alert">{access?t.accessHelp:session?t.sessionHelp:t.unavailableHelp}</p><div className="record-actions">{!access&&!session&&<button className="primary" onClick={retry}>{c.retry}</button>}<button className={access||session?'primary':'secondary'} onClick={logout}>{c.signOut}</button></div></section>;
+}

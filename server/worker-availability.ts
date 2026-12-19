@@ -4,16 +4,18 @@ export type AvailabilityCode='WORKER_NOT_FOUND'|'SITE_MEMBERSHIP_REQUIRED'|'SKIL
 export type Evidence={code:AvailabilityCode;siteName?:string;taskTitle?:string;startsAt?:string;endsAt?:string;detail?:string};
 export type WorkerAvailability={userId:string;workerCode:string;name:string;trade:string;siteId:string;siteName:string;eligible:boolean;reasons:AvailabilityCode[];evidence:Evidence[];workloadMinutes:number;nextAvailableAt?:string};
 const day=(d:Date|string,zone:string)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone}).format(new Date(d));
-export function shiftCoverage(shifts:{starts_at:string;ends_at:string}[],start:string,end:string,zone:string):AvailabilityCode|null{
- const first=day(start,zone),last=day(new Date(Date.parse(end)-1),zone);let date=first;
+export function shiftCoverage(shifts:{starts_at:string|Date;ends_at:string|Date}[],start:string|Date,end:string|Date,zone:string):AvailabilityCode|null{
+ const starts=+new Date(start),ends=+new Date(end);
+ if(!Number.isFinite(starts)||!Number.isFinite(ends)||ends<=starts)return 'SCHEDULE_INFORMATION_MISSING';
+ const first=day(start,zone),last=day(new Date(ends-1),zone);let date=first;
  // Multi-day reservations use recorded working shifts on each calendar day;
  // overnight gaps are not interpreted as authorization for physical night work.
  for(let count=0;date<=last&&count<367;count++){
   const matching=shifts.filter(s=>day(s.starts_at,zone)<=date&&day(new Date(+new Date(s.ends_at)-1),zone)>=date);
   if(!matching.length)return 'AVAILABILITY_UNKNOWN';
-  if(first===last&&!matching.some(s=>+new Date(s.starts_at)<=Date.parse(start)&&+new Date(s.ends_at)>=Date.parse(end)))return 'OUTSIDE_WORK_SHIFT';
-  if(date===first&&!matching.some(s=>+new Date(s.starts_at)<=Date.parse(start)&&+new Date(s.ends_at)>Date.parse(start)))return 'OUTSIDE_WORK_SHIFT';
-  if(date===last&&!matching.some(s=>+new Date(s.starts_at)<Date.parse(end)&&+new Date(s.ends_at)>=Date.parse(end)))return 'OUTSIDE_WORK_SHIFT';
+  if(first===last&&!matching.some(s=>+new Date(s.starts_at)<=starts&&+new Date(s.ends_at)>=ends))return 'OUTSIDE_WORK_SHIFT';
+  if(date===first&&!matching.some(s=>+new Date(s.starts_at)<=starts&&+new Date(s.ends_at)>starts))return 'OUTSIDE_WORK_SHIFT';
+  if(date===last&&!matching.some(s=>+new Date(s.starts_at)<ends&&+new Date(s.ends_at)>=ends))return 'OUTSIDE_WORK_SHIFT';
   date=new Date(Date.parse(date+'T12:00:00Z')+86400000).toISOString().slice(0,10);
  }
  return date<=last?'SCHEDULE_INFORMATION_MISSING':null;
@@ -22,7 +24,12 @@ export const canonicalTrade=(v:string)=>({painting:'painter',paint:'painter',ele
 export async function inspectWorker(db:Db,p:Principal,person:string,start?:string,end?:string,trade='',excludeTask?:string):Promise<WorkerAvailability>{
  requireCondition(p.siteId,400,'SITE_REQUIRED','Choose an authorized construction site first.');
  const profiles=(await db.query('SELECT w.*,s.name site_name,true active FROM vb.authorized_worker_directory() w JOIN vb.authorized_workspace_directory() s ON s.organization_id=w.organization_id AND s.site_id=w.site_id AND s.role=$3 WHERE w.organization_id=$1 AND w.user_id=$2',[p.organizationId,person,'contractor'])).rows;
- const local=profiles.find(w=>w.site_id===p.siteId),known=local||profiles[0],evidence:Evidence[]=[];
+ let local=profiles.find(w=>w.site_id===p.siteId);
+ // Pending invitations are visible to their site contractor but deliberately
+ // absent from the active directory. Identify that state without granting it
+ // eligibility or revealing an unknown/cross-tenant worker.
+ if(!local&&p.role==='contractor')local=(await db.query("SELECT w.*,false active FROM vb.worker_profiles w JOIN vb.site_memberships m ON m.organization_id=w.organization_id AND m.site_id=w.site_id AND m.user_id=w.user_id AND m.role='worker' WHERE w.organization_id=$1 AND w.site_id=$2 AND w.user_id=$3 AND m.status='pending'",[p.organizationId,p.siteId,person])).rows[0];
+ const known=local||profiles[0],evidence:Evidence[]=[];
  const add=(code:AvailabilityCode,other:Omit<Evidence,'code'>={})=>evidence.push({code,...other});
  if(!known)add('WORKER_NOT_FOUND');else if(!local?.active)add('SITE_MEMBERSHIP_REQUIRED',{siteName:p.name});
  if(local&&trade&&canonicalTrade(local.trade)!==canonicalTrade(trade)&&!(local.qualifications||[]).some((q:any)=>typeof q==='string'&&canonicalTrade(q)===canonicalTrade(trade)))add('SKILL_MISMATCH',{detail:`Recorded skill: ${local.trade}; required: ${trade}.`});

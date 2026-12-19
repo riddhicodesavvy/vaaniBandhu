@@ -1,0 +1,2 @@
+import {defineConfig} from '@playwright/test';
+export default defineConfig({testDir:'./tests/browser',testMatch:'final-design-lock.spec.ts',workers:1,timeout:360000,reporter:[['list'],['json',{outputFile:'artifacts/design-lock/browser-results.json'}]],use:{baseURL:process.env.VB_DESIGN_URL||'http://127.0.0.1:5180',headless:true,permissions:['microphone'],launchOptions:{args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream']}}});

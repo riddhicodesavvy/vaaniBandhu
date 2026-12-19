@@ -17,3 +17,15 @@ it('reviewed consent reaches only the accounted idempotent research service',asy
 it('a worker is rejected before site or provider lookups',async()=>{await expect(canonicalProcurement({...p,role:'worker'},request(),{},'req')).rejects.toMatchObject({code:'CONTRACTOR_REQUIRED'});expect(fx.sites).not.toHaveBeenCalled();expect(fx.research).not.toHaveBeenCalled();});
 it('provider failures are not described as proof that no suppliers exist',async()=>{const memory:any={};await canonicalProcurement(p,request(),memory,'req');fx.research.mockResolvedValue({result:{id:'failed',suppliers:[],providerErrors:[{code:'SPONSOR_LIVE_DISABLED'}]}});const r=await canonicalProcurement(p,consent(),memory,'yes');expect(r.authOutcome).toBe('provider_incomplete');expect(r.replyText).toContain('does not establish');expect(memory.supplier.phase).toBe('FAILED');});
 it('spoken clarification retains the known corrected material and destination',async()=>{const r=await canonicalProcurement(p,request({temporal:{kind:'all'},corrections:[{field:'quantity',newValue:18,sequence:1}]}),{},'req');expect(r.replyText).toContain('18');expect(r.replyText).toContain('cement');expect(r.replyText).toContain('Guntur');});
+
+it('a changed delivery day invalidates an old exact instant and time',async()=>{
+ const memory:any={};await canonicalProcurement(p,request({temporal:{kind:'future',from:'2027-02-04',startsAt:'2027-02-04T06:30:00Z'}}),memory,'first');
+ expect(memory.supplier.requirements).toMatchObject({requiredDate:'2027-02-04',requiredAt:'2027-02-04T06:30:00.000Z',requiredTime:'12:00'});
+ await canonicalProcurement(p,request({conversationRef:'correct',temporal:{kind:'future',from:'2027-02-05'}}),memory,'second');
+ expect(memory.supplier.requirements.requiredDate).toBe('2027-02-05');expect(memory.supplier.requirements.requiredAt).toBeUndefined();expect(memory.supplier.requirements.requiredTime).toBeUndefined();expect(memory.supplier.researchId).toBeUndefined();
+});
+
+it('historical completed research replays a useful response without new provider work',async()=>{
+ const memory:any={};await canonicalProcurement(p,request(),memory,'req');await canonicalProcurement(p,consent(),memory,'first');delete memory.supplier.lastReplyText;
+ const replay=await canonicalProcurement(p,consent(),memory,'repeat');expect(replay.replyText).toContain('No order or payment');expect(replay.records).toEqual(memory.supplier.lastResult);expect(fx.research).toHaveBeenCalledTimes(1);
+});

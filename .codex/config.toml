@@ -1,0 +1,9 @@
+# Supabase tools are scoped to this project and read-only.
+[mcp_servers.supabase_vaanibandhu]
+url = "https://mcp.supabase.com/mcp?project_ref=kqbfsbnuvmjahnrrkexf&read_only=true&features=database"
+
+
+# Firebase discovery only; setup writes use the explicit infrastructure script.
+[mcp_servers.firebase_vaanibandhu]
+command = "./node_modules/node/bin/node.exe"
+args = ["node_modules/firebase-tools/lib/bin/firebase.js", "mcp", "--dir", ".", "--tools", "firebase_get_project,firebase_list_apps,firebase_get_sdk_config"]

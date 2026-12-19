@@ -24,7 +24,8 @@ export async function approveWorker(p:Principal,userId:string,key:string|undefin
  requireCondition(p.role==='contractor'&&p.siteId,403,'CONTRACTOR_REQUIRED','Only a supervisor can approve membership.');
  const result=(await db.query('SELECT vb.approve_worker($1,$2,$3) AS approved',[p.organizationId,p.siteId,userId])).rows[0];
  requireCondition(result.approved,404,'MEMBERSHIP_NOT_FOUND','Pending worker membership unavailable.');
- const today=new Intl.DateTimeFormat('en-CA',{timeZone:p.timezone||'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
- await db.query("INSERT INTO vb.worker_wage_agreements(organization_id,site_id,worker_user_id,version,basis,rate_paise,currency,standard_day_minutes,overtime_multiplier_bps,paid_breaks,effective_date,actor_id,original_text) VALUES($1,$2,$3,1,'hourly',10000,'INR',480,20000,false,$4,$5,'Standard site hourly agreement on enrollment') ON CONFLICT DO NOTHING",[p.organizationId,p.siteId,userId,today,p.id]);
+ // Membership approval does not establish a wage agreement. The contractor must
+ // separately review the actual negotiated rate and policy before payroll can
+ // calculate amounts; enrollment must never invent financial terms.
  await audit(db,p,'enrollment.approved',userId,requestId);return {status:200,body:{approved:true,userId}};
 }));}

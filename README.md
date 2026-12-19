@@ -4,6 +4,8 @@
 
 The Voice-First AI Operating System for Construction.
 
+This is a development snapshot with known failing tests and unfinished release work. See [current engineering status](update1.md) for verification results and limitations. Automatic Vercel Git deployments are disabled; this update does not publish a hosted release.
+
 ---
 
 ## Overview

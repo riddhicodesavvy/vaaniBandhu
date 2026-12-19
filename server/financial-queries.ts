@@ -2,7 +2,10 @@ import {financialRefusal,groupAgreements,financeLabels} from './financial-respon
 import {calendarLanguage} from './calendar-language.ts';
 import {moneyReferences} from './money-reference.ts';
 import {wageLabels} from '../web/src/services/business-labels.ts';
-import {AppError} from './errors.ts';
+import {AppError,requireCondition} from './errors.ts';
+import {wageAgreementsTyped} from './wage-agreement-read.ts';
+import {validCalendarDay} from './temporal-contract.ts';
+import {approvalCopy} from '../web/src/features/workspace/approval-copy.ts';
 import {resolveWorkerCandidates} from './worker-resolution.ts';
 import {resolveFinancialWorkers} from './financial-worker-resolution.ts';
 import {dailyEarnings} from './daily-earnings.ts';
@@ -151,88 +154,57 @@ export interface FinancialQueryInput {
     reasonRequested?: boolean;
 }
 
-export async function financialReadTyped(p: Principal, query: FinancialQueryInput) {
-    if (p.role === 'hospital') {
-        throw new AppError(403, 'WAGES_FORBIDDEN', 'Facility accounts cannot access workforce or financial records.');
-    }
-    const own = (p.displayName || '').trim().toLowerCase();
-    const mentionsOther = (query.workerRefs || []).some(r => r.trim().toLowerCase() !== own && !['me', 'my', 'self', 'i'].includes(r.trim().toLowerCase()));
-    if (p.role === 'worker' && (query.thirdPartyScope === 'named_other' || query.thirdPartyScope === 'colleagues' || query.thirdPartyScope === 'all_authorized' || mentionsOther)) {
-        return { outputLocale: p.locale, text: financialRefusal(p.locale), records: [], authOutcome: 'refuse_privacy' as const };
-    }
-
-    const allSites = query.allSites ?? false;
-    const labels = financeLabels[p.locale];
-    const zone = p.timezone || 'Asia/Kolkata';
-    const today = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-    const period = query.period || { from: '0000-01-01', to: '9999-12-31' };
-    const isToday = query.isTodayQuery ?? (period.from === today && period.to === today);
-    const excluded = new Set(query.excludedFacets || []);
-    const activeFacets = (query.facets || []).filter(f => !excluded.has(f));
-    const clarification=()=>({outputLocale:p.locale,text:({en:'Please specify the authorized worker and financial information you want to view.',hi:'अधिकृत कर्मचारी और आवश्यक वित्तीय जानकारी स्पष्ट करें।',bn:'অনুমোদিত কর্মী এবং প্রয়োজনীয় আর্থিক তথ্য স্পষ্ট করুন।',ta:'அனுமதிக்கப்பட்ட தொழிலாளர் மற்றும் தேவையான நிதித் தகவலைத் தெளிவாக்குங்கள்.'}[p.locale]),records:[],authOutcome:'needs_clarification' as const});
-    if(query.facets?.length&&!activeFacets.length||!query.facets?.length&&['earned','paid','outstanding'].every(f=>excluded.has(f as 'earned'|'paid'|'outstanding')))return clarification();
-    let workersList:Awaited<ReturnType<typeof organizationWorkers>>=[];
-    const selectedWorkers=new Set<string>();
-    if(p.role==='contractor'&&query.workerRefs?.length){
-        workersList=(await organizationWorkers(p)).filter(w=>allSites||w.site_id===p.siteId);
-        const catalog=[...new Map(workersList.map(w=>[w.user_id,w])).values()];
-        for(const ref of query.workerRefs){const matches=resolveFinancialWorkers(ref,catalog);if(matches.length!==1)return clarification();selectedWorkers.add(matches[0].user_id);}
-    }
-
-    if (p.role === 'contractor' && activeFacets.includes('rates')) {
-        const effective = period.to === '9999-12-31' ? today : period.to;
-        const agreements = await scopedRows(p, allSites, async at => (await attendanceData(at)).agreements.map(a => ({ ...a, site_name: at.name })));
-        const overview = groupAgreements(agreements.filter(a=>!selectedWorkers.size||selectedWorkers.has(a.worker_user_id)), effective).map(a => ({ ...a, agreement: a }));
-        return {
-            outputLocale: p.locale,
-            text: ({ en: 'Saved wage rates', hi: 'दर्ज मजदूरी दरें', bn: 'নথিভুক্ত মজুরির হার', ta: 'பதிவான ஊதிய விகிதங்கள்' }[p.locale]) + ': ' + (overview.length ? overview.map(w => `${w.display_name}: ${formatPaise(w.agreement.rate_paise, p.locale)} / ${wageLabels[p.locale][w.agreement.basis as 'hourly' | 'daily' | 'task']} · ${[...new Set(w.agreements.map((a: any) => String(a.effective_date).slice(0, 10)))].join(', ')}${w.site_ids.length === 1 ? ' · ' + (w.site_names[0] || w.site_id) : ''}`).join('; ') : '—'),
-            records: overview,
-        };
-    }
-
-    if (p.role === 'worker' && isToday) {
-        const data = await financialSnapshot(p, allSites, true);
-        return dailyEarnings(p, today, data.statements, data.wages.filter(w => { const b = wagePeriodBounds(w.period); return b && b.from <= today && b.to >= today; }));
-    }
-
-    if(p.role==='contractor'&&!workersList.length)workersList=(await organizationWorkers(p)).filter(w=>allSites||w.site_id===p.siteId);
-    const snapshot = await financialSnapshot(p, allSites, isToday);
-    const workerWages = selectedWorkers.size ? snapshot.wages.filter(r => selectedWorkers.has(r.worker_user_id)) : snapshot.wages;
-    const positiveOnly = query.positiveBalanceOnly || (activeFacets.includes('outstanding') && excluded.has('paid'));
-
-    let rows = workerWages
-        .filter(r => { const bounds = wagePeriodBounds(r.period); return bounds && bounds.to >= period.from && bounds.from <= period.to; })
-        .filter(r => !positiveOnly || BigInt(r.balance_paise) > 0n);
-
-    if (query.paymentAmountPaise) {
-        rows = rows.filter(w => String(w.paid_recorded_paise) === query.paymentAmountPaise || String(w.earned_paise) === query.paymentAmountPaise || String(w.balance_paise) === query.paymentAmountPaise);
-    }
-
-    const fields: ('earned_paise' | 'paid_recorded_paise' | 'balance_paise')[] = [];
-    if (activeFacets.includes('earned')) fields.push('earned_paise');
-    if (activeFacets.includes('paid')) fields.push('paid_recorded_paise');
-    if (activeFacets.includes('outstanding')) fields.push('balance_paise');
-    if (!fields.length) {
-        if (!excluded.has('earned')) fields.push('earned_paise');
-        if (!excluded.has('paid')) fields.push('paid_recorded_paise');
-        if (!excluded.has('outstanding')) fields.push('balance_paise');
-    }
-    if (!fields.length) fields.push('balance_paise');
-
-    const label = { earned_paise: labels.earned, paid_recorded_paise: labels.paid, balance_paise: labels.balance };
-    const values = (data: typeof rows) => fields.map(key => label[key] + ': ' + formatPaise(data.reduce((n, r) => n + BigInt(r[key]), 0n), p.locale)).join('; ');
-    const byWorker = new Map<string, typeof rows>();
-    for (const row of rows) {
-        const list = byWorker.get(row.worker_user_id) || [];
-        list.push(row);
-        byWorker.set(row.worker_user_id, list);
-    }
-    const breakdown = [...byWorker].map(([id, data]) => (workersList.find(w => w.user_id === id)?.display_name || p.displayName) + ': ' + values(data)).join('; ');
-    const rangeLabel = (period.from === '0000-01-01'||period.from === '0001-01-01') ? labels.all : period.from + (period.from === period.to ? '' : ' — ' + period.to);
-    const reason = query.reasonRequested ? ' ' + labels.reason : '';
-    return {
-        outputLocale: p.locale,
-        text: labels.scope + ' · ' + rangeLabel + ': ' + values(rows) + (breakdown ? ' — ' + breakdown : '') + '. ' + labels.approval + reason,
-        records: rows,
-    };
+export async function financialReadTyped(p:Principal,query:FinancialQueryInput):Promise<{outputLocale:Principal['locale'];text:string;records:any[];authOutcome?:'refuse_privacy'|'needs_clarification'}>{
+ if(p.role==='hospital')throw new AppError(403,'WAGES_FORBIDDEN','Facility accounts cannot access financial records.');
+ const self=(ref:string)=>[(p.displayName||'').trim().toLocaleLowerCase(),'me','my','self','i'].includes(ref.trim().toLocaleLowerCase());
+ if(p.role==='worker'&&(query.thirdPartyScope&&query.thirdPartyScope!=='self'||query.workerRefs?.some(ref=>!self(ref))))return {outputLocale:p.locale,text:financialRefusal(p.locale),records:[],authOutcome:'refuse_privacy'};
+ const clarify=()=>({outputLocale:p.locale,text:({en:'Please specify the authorized worker and financial information you want to view.',hi:'अधिकृत कर्मचारी और आवश्यक वित्तीय जानकारी स्पष्ट करें।',bn:'অনুমোদিত কর্মী এবং প্রয়োজনীয় আর্থিক তথ্য স্পষ্ট করুন।',ta:'அனுமதிக்கப்பட்ட தொழிலாளர் மற்றும் தேவையான நிதித் தகவலைத் தெளிவாக்குங்கள்.'}[p.locale]),records:[],authOutcome:'needs_clarification' as const});
+ const excluded=new Set(query.excludedFacets||[]);
+ const facets=[...new Set((query.facets?.length?query.facets:['earned','paid','outstanding'] as const).filter(facet=>!excluded.has(facet)))];
+ if(!facets.length)return clarify();
+ const period=query.period||{from:'0001-01-01',to:'9999-12-31'};
+ if(!validCalendarDay(period.from)||!validCalendarDay(period.to)||period.to<period.from)return clarify();
+ requireCondition(Date.now()/1000-p.authTime<600,403,'RECENT_AUTH_REQUIRED','Sign in again to view financial records securely.');
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:p.timezone||'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const isToday=query.isTodayQuery??(period.from===today&&period.to===today),allSites=!!query.allSites;
+ let workers:Awaited<ReturnType<typeof organizationWorkers>>=[];
+ const selected=new Set<string>(p.role==='worker'?[p.id]:[]);
+ if(p.role==='contractor'){
+  workers=(await organizationWorkers(p)).filter(worker=>allSites||worker.site_id===p.siteId);
+  const catalog=[...new Map(workers.map(worker=>[worker.user_id,worker])).values()];
+  for(const ref of query.workerRefs||[]){const matches=resolveFinancialWorkers(ref,catalog);if(matches.length!==1)return clarify();selected.add(matches[0].user_id);}
+ }
+ const chosen=(id:string)=>!selected.size||selected.has(id);
+ const monetary=facets.filter((facet):facet is 'earned'|'paid'|'outstanding'=>['earned','paid','outstanding'].includes(facet));
+ const snapshot=monetary.length||facets.includes('proposed')||query.positiveBalanceOnly&&facets.includes('rates')?await financialSnapshot(p,allSites,isToday&&p.role==='worker'):{wages:[],allocations:[],statements:[]};
+ const overlaps=(row:any)=>{const bounds=wagePeriodBounds(row.period);return bounds&&bounds.from<=period.to&&bounds.to>=period.from;};
+ const rows=snapshot.wages.filter(row=>chosen(row.worker_user_id)&&overlaps(row)&&(!query.positiveBalanceOnly||BigInt(row.balance_paise)>0n)&&(!query.paymentAmountPaise||['earned_paise','paid_recorded_paise','balance_paise'].some(field=>String(row[field])===query.paymentAmountPaise)));
+ const labels=financeLabels[p.locale],ac=approvalCopy[p.locale],texts:string[]=[],records:any[]=[];
+ if(monetary.length){
+  if(p.role==='worker'&&isToday){const daily=dailyEarnings(p,today,snapshot.statements,snapshot.wages.filter(row=>chosen(row.worker_user_id)&&overlaps(row)),monetary);texts.push(daily.text);records.push(...daily.records);}
+  else{
+   const fields={earned:'earned_paise',paid:'paid_recorded_paise',outstanding:'balance_paise'} as const;
+   const names={earned:labels.earned,paid:labels.paid,outstanding:labels.balance};
+   const values=(items:any[])=>monetary.map(facet=>names[facet]+': '+formatPaise(items.reduce((sum,row)=>sum+BigInt(row[fields[facet]]),0n),p.locale)).join('; ');
+   const groups=new Map<string,any[]>();for(const row of rows)groups.set(row.worker_user_id,[...(groups.get(row.worker_user_id)||[]),row]);
+   const breakdown=[...groups].map(([id,items])=>(workers.find(worker=>worker.user_id===id)?.display_name||p.displayName||id)+': '+values(items)).join('; ');
+   const range=period.from<='0001-01-01'&&period.to==='9999-12-31'?labels.all:period.from+(period.from===period.to?'':' — '+period.to);
+   texts.push(labels.scope+' · '+range+': '+values(rows)+(breakdown?' — '+breakdown:'')+'. '+labels.approval+(query.reasonRequested?' '+labels.reason:''));
+   records.push(...rows.map(row=>({...row,financialFacets:monetary})));
+  }
+ }
+ if(facets.includes('proposed')){
+  const proposals=snapshot.allocations.filter(row=>chosen(row.worker_user_id)&&overlaps(row)&&(!query.paymentAmountPaise||String(row.earned_paise)===query.paymentAmountPaise));
+  texts.push(ac.wages+': '+(proposals.length?proposals.map(row=>row.period+' · '+(ac[row.state as keyof typeof ac]||ac.needs_review)+' · '+(row.earned_paise==null?ac.unknown:formatPaise(BigInt(row.earned_paise),p.locale))).join('; '):ac.empty)+'. '+ac.noPayment);
+  records.push(...proposals.map(row=>({...row,kind:'wage_allocation',financialFacets:['proposed']})));
+ }
+ if(facets.includes('rates')){
+  const effectiveDate=period.to==='9999-12-31'?today:period.to;
+  const agreements=await scopedRows(p,allSites,at=>wageAgreementsTyped(at,{effectiveDate,workerUserIds:selected.size?[...selected]:undefined}));
+  const owing=new Set(rows.map(row=>row.worker_user_id));
+  const overview=groupAgreements(agreements.filter(row=>chosen(row.worker_user_id)&&(!query.positiveBalanceOnly||owing.has(row.worker_user_id))),effectiveDate).map(agreement=>({...agreement,agreement}));
+  texts.push(({en:'Saved wage rates',hi:'दर्ज मजदूरी दरें',bn:'নথিভুক্ত মজুরির হার',ta:'பதிவான ஊதிய விகிதங்கள்'}[p.locale])+': '+(overview.length?overview.map(row=>row.display_name+': '+formatPaise(BigInt(row.rate_paise),p.locale)+' / '+wageLabels[p.locale][row.basis as 'hourly'|'daily'|'task']+' · '+row.site_names.join(', ')).join('; '):ac.empty));
+  records.push(...overview);
+ }
+ return {outputLocale:p.locale,text:texts.join('\n'),records};
 }

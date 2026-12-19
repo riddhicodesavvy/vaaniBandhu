@@ -5,7 +5,7 @@ import {formatDuration} from '../../services/duration.ts';
 import {approvalCopy} from '../workspace/approval-copy.ts';
 import {procurementCopy} from '../procurement/copy.ts';
 import {BusinessText} from '../workspace/BusinessText.tsx';
-import {SupplierCards,type ResearchView} from '../procurement/ProcurementScreen.tsx';
+import {SupplierCards,type ResearchView} from '../procurement/SupplierCards.tsx';
 import {formatPaise} from '../../services/money.ts';
 import type {Workspace} from '../../hooks/useWorkspace.ts';
 import type {Voice} from './useVoice.ts';
@@ -13,7 +13,9 @@ import type {Copy} from '../../i18n-v2.ts';
 
 function RequirementsCard({requirements:r,locale}:{requirements:any;locale:Workspace['locale']}){
  const pc=procurementCopy(locale);
- return <article className="record-card" data-testid="requirements-result"><h3>{r.quantity??'—'} {r.unit||''} · {r.material||'—'}</h3><p>{pc.location}: {r.location||'—'}</p><p>{r.requiredDate||r.requiredAt||'—'} · {r.deliveryWindow||''}</p>{r.specification?<p>{r.specification}</p>:null}</article>;
+ const missingDate=({en:'Delivery date not provided',hi:'डिलीवरी की तारीख नहीं बताई गई',bn:'ডেলিভারির তারিখ দেওয়া হয়নি',ta:'விநியோக தேதி தெரிவிக்கப்படவில்லை'} as const)[locale];
+ const timing=r.requiredDate||r.requiredAt?[r.requiredDate||r.requiredAt,r.deliveryWindow].filter(Boolean).join(' · '):missingDate;
+ return <article className="record-card" data-testid="requirements-result"><h3>{r.quantity??'—'} {r.unit||''} · {r.material||'—'}</h3><p>{pc.location}: {r.location||'—'}</p><p>{timing}</p>{r.specification?<p>{r.specification}</p>:null}</article>;
 }
 
 // Only known data shapes from authenticated services select components. Model
@@ -48,7 +50,7 @@ export function ConversationResults({voice,w,c,navigate}:{voice:Voice;w:Workspac
     </div>
    </article>;
   }
-  if(row.earned_paise!=null&&row.balance_paise!=null&&!row.state)return <article className="record-card" key={key}><h3>{c.wagesTitle} · {row.period}</h3><p>{c.earned}: {formatPaise(row.earned_paise,w.locale)}</p><p>{c.paid}: {formatPaise(row.paid_recorded_paise,w.locale)}</p><p>{c.balance}: {formatPaise(row.balance_paise,w.locale)}</p><div className="record-actions"><button className="secondary" onClick={()=>navigate('wages')}>{c.details}</button><button className="secondary" onClick={()=>void voice.send(({en:"Today's earnings",hi:'आज की कमाई',bn:'আজকের উপার্জন',ta:'இன்றைய வருவாய்'} as const)[w.locale])}>{({en:"Today's earnings",hi:'आज की कमाई',bn:'আজকের উপার্জন',ta:'இன்றைய வருவாய்'} as const)[w.locale]}</button></div></article>;
+  if(row.earned_paise!=null&&row.balance_paise!=null&&!row.state){const show=(facet:string)=>!Array.isArray(row.financialFacets)||row.financialFacets.includes(facet);return <article className="record-card" key={key}><h3>{c.wagesTitle} · {row.period}</h3>{show('earned')?<p>{c.earned}: {formatPaise(row.earned_paise,w.locale)}</p>:null}{show('paid')?<p>{c.paid}: {formatPaise(row.paid_recorded_paise,w.locale)}</p>:null}{show('outstanding')?<p>{c.balance}: {formatPaise(row.balance_paise,w.locale)}</p>:null}<div className="record-actions"><button className="secondary" onClick={()=>navigate('wages')}>{c.details}</button><button className="secondary" onClick={()=>void voice.send(({en:"Today's earnings",hi:'आज की कमाई',bn:'আজকের উপার্জন',ta:'இன்றைய வருவாய்'} as const)[w.locale])}>{({en:"Today's earnings",hi:'आज की कमाई',bn:'আজকের উপার্জন',ta:'இன்றைய வருவாய்'} as const)[w.locale]}</button></div></article>;}
   if(row.kind==='attendance_adjustment_preview'){const l=labels[w.locale],money=(v:any)=>v==null?l.pending:formatPaise(v,w.locale);return <article className="record-card" key={key} data-testid="attendance-adjustment-preview"><h3>{row.display_name} · {String(row.work_date).slice(0,10)}</h3><p>{l.recorded}: {formatDuration(row.reported_minutes,w.locale)}</p><p>{l.rate}: {row.agreement_snapshot?money(row.agreement_snapshot.rate_paise)+' · '+wageLabels[w.locale][row.agreement_snapshot.basis as 'hourly'|'daily'|'task']:l.pending}</p><p>{l.original}: {money(row.original_calculated_paise)}</p><p>{l.adjustment}: {formatDuration(row.reported_minutes-row.proposed_verified_minutes,w.locale)} · {money(row.proposed_adjustment_paise)}</p><p>{l.reason}: {row.proposed_reason}</p><p>{l.payable}: {formatDuration(row.proposed_verified_minutes,w.locale)}</p><p>{l.approved}: {money(row.proposed_final_paise)} · {c.pending}</p><p>{l.unpaid}</p></article>;}
   if(row.kind==='attendance_statement')return <AttendanceStatement key={key} row={row} w={w} voice={voice}/>;
   if(row.work_date)return <article className="record-card" key={key}><h3>{({en:'Attendance and leave',hi:'उपस्थिति और छुट्टी',bn:'হাজিরা ও ছুটি',ta:'வருகை மற்றும் விடுப்பு'} as const)[w.locale]} · {String(row.work_date).slice(0,10)}</h3><p>{formatDuration(row.reported_minutes,w.locale)} · {row.session_state==='working'?({en:'Working',hi:'काम जारी',bn:'কাজ চলছে',ta:'பணி நடைபெறுகிறது'} as const)[w.locale]:row.verification==='supervisor_verified'?c.verified:c.pending}</p><div className="record-actions"><button className="secondary" onClick={()=>navigate('workforce')}>{c.details}</button>{role==='worker'&&row.session_state==='working'&&<button className="secondary" onClick={()=>void w.stage('clock_out_attendance',{attendanceId:row.id,expectedVersion:row.version})}>{({en:"Finish today's work",hi:'आज का काम समाप्त करें',bn:'আজকের কাজ শেষ করুন',ta:'இன்றைய வேலையை முடிக்கவும்'} as const)[w.locale]}</button>}</div></article>;
@@ -56,7 +58,7 @@ export function ConversationResults({voice,w,c,navigate}:{voice:Voice;w:Workspac
   if(row.starts_at&&row.ends_at)return <article className="record-card" key={key}><h3>{row.display_name||row.label||row.site_name||c.details}</h3><p>{new Date(row.starts_at).toLocaleString(w.locale)} — {new Date(row.ends_at).toLocaleString(w.locale)}</p><p>{row.reason||row.response||''}</p><button className="secondary" onClick={()=>navigate('workforce')}>{c.details}</button></article>;
   if(row.summary&&'acknowledgement'in row)return <article className="record-card" key={key}><h3>{row.summary.patient||c.reports}</h3><p>{row.summary.reportedFacts||row.summary.facts}</p><button className="secondary" onClick={()=>navigate('handovers',row.id)}>{c.details}</button></article>;
   if(row.original_text||row.question)return <article className="record-card" key={key}><p>{row.original_text||row.question}</p><p>{row.translated_text||row.reply||''}</p></article>;
-  if((row.display_name||row.name)&&(row.trade||Array.isArray(row.reasons)))return <article className="record-card" key={key}><h3>{row.display_name||row.name}</h3><p>{row.trade} · {row.site_name||row.siteName||''}</p><button className="secondary" onClick={()=>void voice.send((row.display_name||row.name)+' '+(row.trade||''))}>{c.details}</button></article>;
+  if((row.display_name||row.name)&&(row.trade||Array.isArray(row.reasons)))return <article className="record-card" key={key}><h3>{row.display_name||row.name}</h3><p>{row.trade} · {row.site_name||row.siteName||''}</p>{typeof row.availabilityText==='string'&&<p>{row.availabilityText}</p>}<button className="secondary" onClick={()=>void voice.send((row.display_name||row.name)+' '+(row.trade||''))}>{c.details}</button></article>;
   return null;
  })}</div>;
 }

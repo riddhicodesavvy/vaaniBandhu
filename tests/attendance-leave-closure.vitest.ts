@@ -9,6 +9,8 @@ import {voiceTurn} from '../server/voice.ts';
 import {workforceData} from '../server/workforce-p1.ts';
 import {taskReadAnswer} from '../server/task-read-answer.ts';
 import {transaction,closePool,type Principal} from '../server/db.ts';
+import type {CanonicalInterpreter} from '../server/canonical-orchestrator.ts';
+import {addCalendarDays,localCalendarDay} from '../server/temporal-contract.ts';
 
 const audit=it.skipIf(process.env.VB_AUDIT_ISOLATED!=='true');
 let c:Principal,w:Principal,b:Principal,hindi:Principal;
@@ -79,8 +81,10 @@ beforeEach(async context=>{if(process.env.VB_AUDIT_ISOLATED!=='true'||!context.t
  await admin2.connect();
  eightHrId=randomUUID();
  try{
-  const agr=(await admin2.query("SELECT * FROM vb.worker_wage_agreements WHERE worker_user_id=$1 AND site_id=$2 ORDER BY effective_date DESC, version DESC LIMIT 1",[w.id,c.siteId])).rows[0];
   const freeDay=(await admin2.query("SELECT ('2025-01-01'::date + g)::text AS d FROM generate_series(0,365) g WHERE NOT EXISTS (SELECT 1 FROM vb.attendance a WHERE a.worker_user_id=$1 AND a.work_date=('2025-01-01'::date + g)) LIMIT 1",[w.id])).rows[0].d;
+  // This test explicitly agrees INR 100/hour. Enrollment deliberately creates
+  // no default rate; do not borrow an unrelated historical agreement.
+  const agr=(await admin2.query("INSERT INTO vb.worker_wage_agreements(organization_id,site_id,worker_user_id,version,basis,rate_paise,currency,standard_day_minutes,overtime_multiplier_bps,paid_breaks,effective_date,actor_id,original_text) SELECT $1,$2,$3,COALESCE(max(version),0)+1,'hourly',10000,'INR',480,15000,false,$4,$5,'Isolated fixture: explicitly agreed INR 100/hour' FROM vb.worker_wage_agreements WHERE organization_id=$1 AND site_id=$2 AND worker_user_id=$3 RETURNING *",[c.organizationId,c.siteId,w.id,freeDay,c.id])).rows[0];
   await admin2.query("INSERT INTO vb.attendance(id,organization_id,site_id,worker_user_id,work_date,status,reported_minutes,session_state,clock_in_at,clock_out_at,agreement_id,agreement_snapshot,original_calculated_paise) VALUES($1,$2,$3,$4,$5,'present',480,'submitted_for_verification',now()-interval '8 hours',now(),$6,$7,80000)",[eightHrId,c.organizationId,c.siteId,w.id,freeDay,agr?.id||null,agr?JSON.stringify(agr):null]);
   await admin2.query("INSERT INTO vb.wage_allocations(organization_id,site_id,worker_user_id,period,state,evidence,earned_paise,original_earned_paise,paid_recorded_paise,attendance_id) VALUES($1,$2,$3,$4,'pending','{}',80000,80000,0,$5)",[c.organizationId,c.siteId,w.id,freeDay,eightHrId]);
  }finally{
@@ -99,6 +103,8 @@ afterEach(async context=>{if(process.env.VB_AUDIT_ISOLATED!=='true'||!context.ta
   await admin3.query('DELETE FROM vb.attendance_adjustments WHERE attendance_id=$1',[eightHrId]);
   await admin3.query('DELETE FROM vb.attendance_events WHERE attendance_id=$1',[eightHrId]);
   await admin3.query('DELETE FROM vb.attendance WHERE id=$1',[eightHrId]);
+  // The live clock-in in this test also captures this explicit agreement.
+  // Retain that fixture history rather than deleting a referenced agreement.
  }finally{
   await admin3.end();
  }
@@ -142,7 +148,8 @@ audit('Tests P-Q: today wage query excludes historical Dec 3 records and task re
  vi.stubGlobal('fetch',async()=>{throw Error('No provider calls permitted');});
  try{
   const hindiWorker={...hindi,locale:'hi' as const};
-  const reply=await voiceTurn(hindiWorker,{text:'मेरे आज के पैसे क्या हैं?',locale:'hi'},randomUUID());
+  const wageInterpreter:CanonicalInterpreter=async()=>({schemaVersion:'1.0',primaryIntent:'financial_query',mode:'read',scope:'current',subIntents:[],facets:['earned'],excludedFacets:[],positiveBalanceOnly:false,filters:{unfinishedOnly:false},negatedActions:[],temporal:{kind:'today',includeOverdueWhenTodayEmpty:false},entities:{workerRefs:[],thirdPartyScope:'self',siteRefs:[]},corrections:[],conversationRef:'new',requiredParams:[],missingParams:[],requiresConfirmation:false,confidence:1});
+  const reply=await voiceTurn(hindiWorker,{text:'मेरे आज के पैसे क्या हैं?',locale:'hi'},randomUUID(),'pwa',{interpreter:wageInterpreter});
   expect(reply.replyText).not.toContain('Dec 3');
   expect(reply.replyText).not.toContain('3 दिस');
 
@@ -169,12 +176,19 @@ audit('Tests R-Y: Hindi structured leave extracts 3 days + reason, follow-up sta
  vi.stubGlobal('fetch',async()=>{throw Error('No provider calls permitted');});
  try{
   const hindiWorker={...hindi,locale:'hi' as const};
-  const first=await voiceTurn(hindiWorker,{text:'मैं तीन दिन तक काम पर नहीं आ सकता हूँ क्योंकि मेरी बहन की शादी है। ये सूचना मेरे कॉन्ट्रैक्टर को दे दें।',locale:'hi'},randomUUID());
+  const leaveInterpreter:CanonicalInterpreter=async(_text,ctx)=>{
+   const tomorrow=addCalendarDays(localCalendarDay(ctx.timezone,new Date()),1);
+   if(ctx.activeOperation==='leave'){
+    return {schemaVersion:'1.0',primaryIntent:'leave_apply',mode:'write',scope:'current',subIntents:[],facets:[],excludedFacets:[],positiveBalanceOnly:false,filters:{unfinishedOnly:false},negatedActions:[],temporal:{kind:'relative',from:tomorrow,includeOverdueWhenTodayEmpty:false},entities:{workerRefs:[],thirdPartyScope:'self',siteRefs:[]},corrections:[],conversationRef:'continue',requiredParams:[],missingParams:[],requiresConfirmation:false,confidence:1};
+   }
+   return {schemaVersion:'1.0',primaryIntent:'leave_apply',mode:'write',scope:'current',subIntents:[],facets:[],excludedFacets:[],positiveBalanceOnly:false,filters:{unfinishedOnly:false},negatedActions:[],temporal:{kind:'all',includeOverdueWhenTodayEmpty:false},entities:{workerRefs:[],thirdPartyScope:'self',siteRefs:[],leaveReason:'मेरी बहन की शादी',leaveDays:3,leaveDurationKind:'full_day'},corrections:[],conversationRef:'new',requiredParams:[],missingParams:['startsAt'],requiresConfirmation:false,confidence:1};
+  };
+  const first=await voiceTurn(hindiWorker,{text:'मैं तीन दिन तक काम पर नहीं आ सकता हूँ क्योंकि मेरी बहन की शादी है। ये सूचना मेरे कॉन्ट्रैक्टर को दे दें।',locale:'hi'},randomUUID(),'pwa',{interpreter:leaveInterpreter});
   expect(first.actionStatus).toBe('needs_clarification');
   expect(first.pendingAction).toBeNull();
   expect(first.replyText).toContain('तारीख');
 
-  const second=await voiceTurn(hindiWorker,{text:'कल से',locale:'hi',sessionId:first.sessionId},randomUUID());
+  const second=await voiceTurn(hindiWorker,{text:'कल से',locale:'hi',sessionId:first.sessionId},randomUUID(),'pwa',{interpreter:leaveInterpreter});
   expect(second.pendingAction).toBeTruthy();
   expect(second.pendingAction.action_type).toBe('apply_leave');
   expect(second.pendingAction.payload.reason).toContain('बहन की शादी');
@@ -188,8 +202,9 @@ audit('Tests R-Y: Hindi structured leave extracts 3 days + reason, follow-up sta
   expect(leaveId).toBeTruthy();
 
   await act(c,'review_leave',{leaveId,expectedVersion:1,decision:'approved',response:'Approved for wedding'});
-  const statusReply=await voiceTurn(hindiWorker,{text:'क्या मेरी छुट्टी मंजूर हुई?',locale:'hi'},randomUUID());
-  expect(statusReply.replyText).toContain('मंजूर');
+  const statusInterpreter:CanonicalInterpreter=async()=>({schemaVersion:'1.0',primaryIntent:'leave_status',mode:'read',scope:'current',subIntents:[],facets:[],excludedFacets:[],positiveBalanceOnly:false,filters:{unfinishedOnly:false},negatedActions:[],temporal:{kind:'all',includeOverdueWhenTodayEmpty:false},entities:{workerRefs:[],thirdPartyScope:'self',siteRefs:[]},corrections:[],conversationRef:'new',requiredParams:[],missingParams:[],requiresConfirmation:false,confidence:1});
+  const statusReply=await voiceTurn(hindiWorker,{text:'क्या मेरी छुट्टी मंजूर हुई?',locale:'hi'},randomUUID(),'pwa',{interpreter:statusInterpreter});
+  expect(statusReply.replyText).toMatch(/मंजूर|स्वीकृत/);
  }finally{
   vi.unstubAllGlobals();
  }

@@ -204,7 +204,7 @@ export async function operationalReadTyped(p:Principal,query:OperationalQueryInp
  if(p.role==='contractor'&&(query.workerRefs?.length||query.pluralGroupRef)){
   catalog=(await organizationWorkers(p)).filter(w=>useAll||w.site_id===p.siteId);
   const unique=[...new Map(catalog.map(w=>[w.user_id,w])).values()];selected=new Set();
-  for(const ref of query.workerRefs||[]){const candidates=resolveWorkerCandidates(ref,unique,ref,ref);if(candidates.length!==1)return clarify();selected.add(candidates[0].user_id);}
+  for(const ref of query.workerRefs||[]){const candidates=resolveWorkerCandidates(ref,unique,ref,ref);if(candidates.length!==1)return {...clarify(),records:candidates.map(worker=>({user_id:worker.user_id,display_name:worker.display_name,trade:worker.trade}))};selected.add(candidates[0].user_id);}
   if(query.pluralGroupRef){const candidates=resolvePluralWorkers(query.pluralGroupRef,unique);if(!candidates.length)return clarify();for(const worker of candidates)selected.add(worker.user_id);}
  }
  const chosen=(id:string)=>!selected||selected.has(id);
@@ -261,4 +261,3 @@ export async function operationalReadTyped(p:Principal,query:OperationalQueryInp
  const overdue=conditional&&!rows.length?tasks.filter(task=>active(task)&&Date.parse(task.scheduled_end)<Date.now()&&task.assignments.some((a:any)=>chosen(a.worker_user_id)&&!['completed','cancelled','submitted'].includes(a.state))):[];
  return taskReadAnswer(p,rows,overdue,kind==='today'||kind==='conditional_if_empty');
 }
-

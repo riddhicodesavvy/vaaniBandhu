@@ -4,9 +4,19 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {TtsEngine} from '../server/tts/engine.ts';
+import {beforeEach,afterEach} from 'vitest';
+import {applySyntheticTestProviderEnv} from './helpers/canonical-test-harness.ts';
+let synthetic:ReturnType<typeof applySyntheticTestProviderEnv>;
+beforeEach(()=>{synthetic=applySyntheticTestProviderEnv(vi.stubEnv,{sarvam:true});});
+afterEach(()=>{synthetic?.cleanup();vi.unstubAllEnvs();});
 import {joinWav,splitSpeech,validAudio} from '../server/tts/audio.ts';
 import {browserSpeechChunks} from '../web/src/features/voice/browser-speech.ts';
 const settings={SARVAM_SYNTHESIS_ENABLED:'true',TTS_LIVE_CALLS_ENABLED:'true',TTS_PRIMARY_PROVIDER:'sarvam',TTS_FALLBACK_PROVIDER:'indic_parler',INDIC_PARLER_ENABLED:'true',INDIC_PARLER_BASE_URL:'http://127.0.0.1:8200',INDIC_PARLER_AUTH_TOKEN:'fictional-service-token-for-offline-fixtures',SARVAM_API_KEY:'fictional-sarvam-fixture-key'};
+it.each([{NODE_ENV:'production'},{VERCEL:'1'},{K_SERVICE:'hosted-service'}])('hosted configuration %j cannot contact the deferred local speech prototype',async hosted=>fixture(async file=>{
+ const send=vi.fn(async(input:any)=>String(input).includes('sarvam.ai')?new Response(null,{status:402}):new Response(new Uint8Array(wave())));
+ expect(await new TtsEngine({...settings,...hosted},send,Date.now,file,()=>{}).synthesize('Synthetic hosting boundary check.','en')).toBeNull();
+ expect(send).toHaveBeenCalledOnce();expect(String(send.mock.calls[0][0])).toContain('api.sarvam.ai');
+}));
 function wave(){const b=Buffer.alloc(244);b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WAVE',8);b.write('fmt ',12);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(24000,24);b.writeUInt32LE(48000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(200,40);for(let i=44;i<b.length;i+=2)b.writeInt16LE(i%40<20?1200:-1200,i);return b;}
 async function fixture(run:(file:string)=>Promise<void>){const directory=await fs.mkdtemp(path.join(os.tmpdir(),'vb-tts-future-'));try{await run(path.join(directory,'circuit.json'));}finally{await fs.rm(directory,{recursive:true,force:true});}}
 it('both disabled gates cover the primary and fallback without any HTTP calls',async()=>{

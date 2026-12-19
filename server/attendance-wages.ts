@@ -1,9 +1,10 @@
 import {querySequence} from './query-sequence.ts';
+import {agreementReviewText,automaticAttendanceTime,attendanceDecisionText,attendanceReviewSections} from './attendance-review-copy.ts';
 import {wageLabels} from '../web/src/services/business-labels.ts';
 import {labels,attendanceState} from '../web/src/services/attendance-copy.ts';
 import {randomUUID} from 'node:crypto';
 import {transaction,type Db,type Principal} from './db.ts';
-import {requireCondition} from './errors.ts';
+import {AppError,requireCondition} from './errors.ts';
 import {audit,notify,wageCalculation} from './domain.ts';
 import {attendanceAmount,recordedDuration} from './attendance-calculation.ts';
 import {formatDuration} from '../web/src/services/duration.ts';
@@ -16,10 +17,10 @@ const activeStates=['working','on_break'];
 const hydratedRows=(rows:any[]):any[]=>rows.map(row=>Object.fromEntries(Object.entries(row).map(([key,value])=>[key,/_at$/.test(key)&&typeof value==='string'&&Number.isFinite(Date.parse(value))?new Date(value):value])));
 async function lock(db:Db,id:string){await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['attendance:'+id]);}
 async function agreement(db:Db,worker:string,date:string,at:Date|string){return (await db.query("SELECT * FROM vb.worker_wage_agreements WHERE worker_user_id=$1 AND site_id=current_setting('app.site_id')::uuid AND effective_date<=$2 AND created_at<=$3 ORDER BY effective_date DESC,version DESC LIMIT 1",[worker,date,at])).rows[0]||null;}
-async function events(db:Db,id:string){return (await db.query('SELECT * FROM vb.attendance_events WHERE attendance_id=$1 ORDER BY occurred_at,id',[id])).rows;}
+async function events(db:Db,id:string){return (await db.query(`SELECT * FROM vb.attendance_events WHERE attendance_id=$1 ORDER BY occurred_at,CASE WHEN jsonb_typeof(snapshot->'version')='number' THEN (snapshot->>'version')::numeric END NULLS LAST,id`,[id])).rows;}
 export async function attendanceStatement(db:Db,row:any){
  const snapshot=(await db.query(`SELECT now() AS time,
- COALESCE((SELECT json_agg(e ORDER BY e.occurred_at,e.id) FROM vb.attendance_events e WHERE attendance_id=$1),'[]') events,
+ COALESCE((SELECT json_agg(e ORDER BY e.occurred_at,CASE WHEN jsonb_typeof(e.snapshot->'version')='number' THEN (e.snapshot->>'version')::numeric END NULLS LAST,e.id) FROM vb.attendance_events e WHERE attendance_id=$1),'[]') events,
  (SELECT row_to_json(x) FROM (SELECT a.*,a.earned_paise::text AS earned_paise,CASE WHEN a.state='approved' AND w.attendance_id IS NOT DISTINCT FROM a.attendance_id THEN COALESCE(w.paid_recorded_paise,a.paid_recorded_paise) ELSE a.paid_recorded_paise END::text AS paid_recorded_paise FROM vb.wage_allocations a LEFT JOIN vb.wages w ON w.id=a.wage_id WHERE a.attendance_id=$1 LIMIT 1) x) allocation,
  COALESCE((SELECT json_agg(x ORDER BY x.created_at) FROM vb.attendance_adjustments x WHERE attendance_id=$1),'[]') adjustments`,[row.id])).rows[0];
  const a=row.agreement_snapshot,live=activeStates.includes(row.session_state),breaks=snapshot.events.filter((e:any)=>['pause','resume'].includes(e.kind));
@@ -27,10 +28,11 @@ export async function attendanceStatement(db:Db,row:any){
  const proposed=live?(duration.elapsedMinutes>1440?null:attendanceAmount(a,duration.workingMinutes)?.earnedPaise):row.original_calculated_paise;
  return {...row,kind:'attendance_statement',recorded_minutes:live?duration.workingMinutes:row.reported_minutes,break_intervals:hydratedRows(breaks),proposed_paise:proposed??null,allocation:snapshot.allocation?hydratedRows([snapshot.allocation])[0]:null,adjustments:hydratedRows(snapshot.adjustments)};
 }
-export function statementText(row:any,p:Principal){
+function statementLines(row:any,p:Principal){
  const l=p.locale,d=(n:number)=>formatDuration(n,l),money=(n:any)=>n==null?labels[l].pending:formatPaise(n,l),a=row.agreement_snapshot,adjusted=row.verified_minutes??row.recorded_minutes;
- return `${row.display_name||''} · ${String(row.work_date).slice(0,10)}. ${labels[l].recorded}: ${d(row.recorded_minutes)}. ${labels[l].breaks}: ${d(row.break_minutes||0)}. ${labels[l].rate}: ${a?money(a.rate_paise)+' · '+wageLabels[l][a.basis as 'hourly'|'daily'|'task']:labels[l].pending}. ${labels[l].original}: ${money(row.proposed_paise)}. ${labels[l].payable}: ${d(adjusted)}. ${labels[l].approved}: ${row.allocation?.state==='approved'?money(row.allocation.earned_paise):labels[l].pending}. ${row.review_reason?labels[l].reason+': '+row.review_reason+'. ':''}${row.adjustments?.map((r:any)=>labels[l].adjustment+': '+d(r.original_minutes-r.revised_minutes)+'; '+money(r.adjustment_paise)).join('. ')||''}. ${labels[l].paid}: ${money(row.allocation?.paid_recorded_paise)}. ${labels[l].balance}: ${row.allocation?.state==='approved'?money(BigInt(row.allocation.earned_paise)-BigInt(row.allocation.paid_recorded_paise||0)):labels[l].pending}. ${labels[l].status}: ${attendanceState(row.session_state,l)}. ${labels[l].unpaid}`;
+ return [`${row.display_name||''} · ${String(row.work_date).slice(0,10)}.`,`${labels[l].recorded}: ${d(row.recorded_minutes)}.`,`${labels[l].breaks}: ${d(row.break_minutes||0)}.`,`${labels[l].rate}: ${a?money(a.rate_paise)+' · '+wageLabels[l][a.basis as 'hourly'|'daily'|'task']:labels[l].pending}.`,`${labels[l].original}: ${money(row.proposed_paise)}.`,`${labels[l].payable}: ${d(adjusted)}.`,`${labels[l].approved}: ${row.allocation?.state==='approved'?money(row.allocation.earned_paise):labels[l].pending}.`,...(row.review_reason?[`${labels[l].reason}: ${row.review_reason}.`]:[]),...(row.adjustments||[]).map((r:any)=>`${labels[l].adjustment}: ${d(r.original_minutes-r.revised_minutes)}; ${money(r.adjustment_paise)}.`),`${labels[l].paid}: ${money(row.allocation?.paid_recorded_paise)}.`,`${labels[l].balance}: ${row.allocation?.state==='approved'?money(BigInt(row.allocation.earned_paise)-BigInt(row.allocation.paid_recorded_paise||0)):labels[l].pending}.`,`${labels[l].status}: ${attendanceState(row.session_state,l)}.`,labels[l].unpaid];
 }
+export function statementText(row:any,p:Principal){return statementLines(row,p).join(' ');}
 const recent=(p:Principal)=>requireCondition(Date.now()/1000-p.authTime<600,403,'RECENT_AUTH_REQUIRED','Sign in again to review wage details.');
 export const privateRecord=(p:Principal,r:any)=>Date.now()/1000-p.authTime<600?r:{...r,wageRecentAuthRequired:true,agreement_snapshot:null,agreement_id:null,original_calculated_paise:null,proposed_paise:null,allocation:null,adjustments:[]};
 export async function attendanceSummary(p:Principal,type:string,v:any,existingDb?:Db){const run=async(db:Db)=>{
@@ -38,9 +40,9 @@ export async function attendanceSummary(p:Principal,type:string,v:any,existingDb
   const worker=(await db.query('SELECT display_name FROM vb.worker_profiles WHERE organization_id=$1 AND site_id=$2 AND user_id=$3 AND vb.worker_active(organization_id,site_id,user_id)',[p.organizationId,p.siteId,v.workerUserId])).rows[0];requireCondition(worker,404,'WORKER_UNAVAILABLE','Choose an authorized worker.');
   const latest=(await db.query('SELECT max(version) AS version FROM vb.worker_wage_agreements WHERE organization_id=$1 AND site_id=$2 AND worker_user_id=$3',[p.organizationId,p.siteId,v.workerUserId])).rows[0];
   requireCondition(Number(latest.version||0)===v.expectedVersion,409,'AGREEMENT_CHANGED','Review the current wage agreement.');requireCondition(v.effectiveDate>=attendanceDay(p),422,'RETROACTIVE_RATE_FORBIDDEN','Use a separately authorized correction for earlier work.');
-  return `${worker.display_name}: ${formatPaise(v.ratePaise,p.locale)} / ${v.basis}; effective ${v.effectiveDate}; INR; version ${v.expectedVersion+1}; overtime after ${formatDuration(v.standardDayMinutes,p.locale)} at ${v.overtimeMultiplierBps/10000}×; ${v.paidBreaks?'paid':'unpaid'} breaks. Earlier work is unchanged.`;
+  return agreementReviewText(p,worker.display_name,v);
  }
- if(type==='clock_in_attendance')return labels[p.locale].start+'. '+attendanceDay(p)+'. Server records the time.';
+ if(type==='clock_in_attendance')return labels[p.locale].start+'. '+attendanceDay(p)+'. '+automaticAttendanceTime(p.locale);
  const row=(await db.query('SELECT a.*,w.display_name FROM vb.attendance a JOIN vb.worker_profiles w ON w.user_id=a.worker_user_id AND w.organization_id=a.organization_id AND w.site_id=a.site_id WHERE a.id=$1',[v.attendanceId])).rows[0];requireCondition(row,404,'ATTENDANCE_NOT_FOUND','Choose the attendance session.');
  requireCondition(v.expectedVersion===row.version,409,'VERSION_CONFLICT','Review the latest attendance version.');
  if(type==='verify_attendance'){recent(p);
@@ -51,7 +53,9 @@ export async function attendanceSummary(p:Principal,type:string,v:any,existingDb
   const snap=row.agreement_snapshot||await agreement(db,row.worker_user_id,String(row.work_date).slice(0,10),row.created_at);
   const statement=await attendanceStatement(db,{...row,agreement_snapshot:snap}),next=attendanceAmount(snap,revised);
   if(v.decision==='adjust'){const origPaise=row.original_calculated_paise??attendanceAmount(snap,row.reported_minutes)?.earnedPaise??null;const cut=formatDuration(row.reported_minutes-revised,p.locale),before=origPaise==null?labels[p.locale].pending:formatPaise(origPaise,p.locale),after=next?formatPaise(next.earnedPaise,p.locale):labels[p.locale].pending;return `${row.display_name}: ${labels[p.locale].recorded}: ${formatDuration(row.reported_minutes,p.locale)}. ${labels[p.locale].reason}: ${v.reason}. ${labels[p.locale].adjustment}: ${cut}; ${origPaise!=null&&next?formatPaise(BigInt(origPaise)-BigInt(next.earnedPaise),p.locale):labels[p.locale].pending}. ${labels[p.locale].payable}: ${formatDuration(revised,p.locale)}. ${labels[p.locale].original}: ${before}; ${labels[p.locale].approved}: ${after}. ${labels[p.locale].unpaid}`;}
-  return statementText(statement,p)+` ${v.decision}: ${formatDuration(revised,p.locale)}; ${next?formatPaise(next.earnedPaise,p.locale):labels[p.locale].pending}. ${v.reason||''}`;
+  const headings=attendanceReviewSections(p.locale);
+  const proposed=v.decision==='reject'?`${attendanceDecisionText(p.locale,v.decision)}. ${headings.rejected}`:`${attendanceDecisionText(p.locale,v.decision)}: ${formatDuration(revised,p.locale)}; ${next?formatPaise(next.earnedPaise,p.locale):labels[p.locale].pending}.`;
+  return [headings.recorded,...statementLines(statement,p),'',headings.proposed,proposed,...(v.reason?[`${labels[p.locale].reason}: ${v.reason}`]:[])].join('\n');
  }
  requireCondition(row.worker_user_id===p.id&&activeStates.includes(row.session_state),409,'NO_ACTIVE_ATTENDANCE','No active attendance session.');
  requireCondition(type!=='pause_attendance'||row.session_state==='working',409,'ALREADY_ON_BREAK','Already on break.');requireCondition(type!=='resume_attendance'||row.session_state==='on_break',409,'NOT_ON_BREAK','No break is active.');
@@ -83,7 +87,17 @@ export async function executeAttendance(db:Db,p:Principal,type:string,v:any,requ
   const existing=(await db.query("SELECT id FROM vb.attendance WHERE worker_user_id=$1 AND session_state IN ('working','on_break')",[p.id])).rows[0];requireCondition(!existing,409,'ATTENDANCE_ALREADY_ACTIVE','An attendance session is already active.');
   const now=(await db.query('SELECT now() AS time')).rows[0].time,date=attendanceDay(p),a=await agreement(db,p.id,date,now);
   const duplicate=(await db.query('SELECT id FROM vb.attendance WHERE worker_user_id=$1 AND site_id=$2 AND work_date=$3',[p.id,p.siteId,date])).rows[0];requireCondition(!duplicate,409,'ATTENDANCE_ALREADY_RECORDED','Today is already recorded. Use the correction workflow.');
-  row=(await db.query("INSERT INTO vb.attendance(id,organization_id,site_id,worker_user_id,work_date,status,reported_minutes,session_state,clock_in_at,agreement_id,agreement_snapshot) VALUES($1,$2,$3,$4,$5,'present',0,'working',now(),$6,$7) RETURNING *",[randomUUID(),p.organizationId,p.siteId,p.id,date,a?.id||null,a?JSON.stringify(a):null])).rows[0];await signal(db,p,row,'start');
+  try{
+   row=(await db.query("INSERT INTO vb.attendance(id,organization_id,site_id,worker_user_id,work_date,status,reported_minutes,session_state,clock_in_at,agreement_id,agreement_snapshot) VALUES($1,$2,$3,$4,$5,'present',0,'working',now(),$6,$7) RETURNING *",[randomUUID(),p.organizationId,p.siteId,p.id,date,a?.id||null,a?JSON.stringify(a):null])).rows[0];
+  }catch(error){
+   // The global index sees an active session even when the selected site's RLS
+   // cannot expose its row. Preserve that safeguard and disclose no other site's
+   // details; the surrounding transaction rolls back the losing confirmation.
+   const conflict=error as {code?:string;constraint?:string};
+   if(conflict.code==='23505'&&conflict.constraint==='attendance_one_active_session_idx')throw new AppError(409,'ATTENDANCE_ALREADY_ACTIVE','An attendance session is already active. Finish or review that session before starting another.');
+   throw error;
+  }
+  await signal(db,p,row,'start');
  }else{
   row=(await db.query('SELECT * FROM vb.attendance WHERE id=$1 FOR UPDATE',[v.attendanceId])).rows[0];requireCondition(row&&row.site_id===p.siteId,404,'ATTENDANCE_NOT_FOUND','Session unavailable in this site.');requireCondition(row.version===v.expectedVersion,409,'VERSION_CONFLICT','Review the current attendance version.');
   if(type==='verify_attendance'){

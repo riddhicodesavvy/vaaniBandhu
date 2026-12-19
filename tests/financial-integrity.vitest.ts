@@ -8,6 +8,8 @@ import { draftAction, confirmAction } from '../server/domain.ts';
 import { attendanceData, attendanceDay } from '../server/attendance-wages.ts';
 import { attendanceAmount, recordedDuration } from '../server/attendance-calculation.ts';
 import { listAllocations } from '../server/leave-wages.ts';
+import {executeCanonicalPlan} from '../server/canonical-orchestrator.ts';
+import {validateCanonicalPlan} from '../server/canonical-plan.ts';
 
 const org = randomUUID(), site = randomUUID(), site2 = randomUUID();
 let admin: pg.Client, c: Principal;
@@ -34,6 +36,23 @@ async function person(role: 'contractor' | 'worker', name = 'Financial Fixture',
 async function act(p: Principal, type: any, payload: any, key = randomUUID()) {
   const d = await draftAction(p, type, payload, randomUUID());
   return { draft: d, ...await confirmAction(p, d.id, d.version, d.payload_hash, key, randomUUID()) };
+}
+
+// Hold the same advisory lock used by the attendance domain until both actual
+// runtime connections are waiting. This proves overlapping transactions rather
+// than merely scheduling two promises that happen to execute serially.
+async function attendanceRace(workerId:string,commands:(()=>Promise<unknown>)[]){
+  await admin.query('BEGIN');
+  await admin.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['attendance:'+workerId]);
+  const pending=Promise.allSettled(commands.map(run=>run()));
+  try{
+    await expect.poll(async()=>Number((await admin.query(`SELECT count(*) n FROM pg_locks waiting WHERE NOT waiting.granted AND waiting.locktype='advisory' AND (waiting.database,waiting.classid,waiting.objid,waiting.objsubid) IN (SELECT database,classid,objid,objsubid FROM pg_locks WHERE pid=pg_backend_pid() AND locktype='advisory' AND granted)`)).rows[0].n),{timeout:3000}).toBe(commands.length);
+  }finally{
+    await admin.query('COMMIT');
+    // Always collect both outcomes even if the overlap assertion failed.
+    await pending;
+  }
+  return pending;
 }
 
 beforeAll(async () => {
@@ -104,6 +123,24 @@ it('marks sub-minute clock-out with an active agreement as needs_review instead 
   expect(wageRows).toHaveLength(0);
 });
 
+it('verifies time without an agreement while retaining unknown wages for financial review',async()=>{
+ const w=await person('worker','No agreement worker');
+ const started=(await act(w,'clock_in_attendance',{})).body.record;
+ expect(started.agreement_snapshot).toBeNull();
+ await act(w,'clock_out_attendance',{attendanceId:started.id,expectedVersion:started.version});
+ const submitted=(await attendanceData(w)).statements.find((row:any)=>row.id===started.id);
+ const approved=(await act(c,'verify_attendance',{attendanceId:started.id,expectedVersion:submitted.version,decision:'approve'})).body;
+ expect(approved.record.verification).toBe('supervisor_verified');
+ expect(approved.wageAllocation.state).toBe('needs_review');
+ expect(approved.wageAllocation.earned_paise).toBeNull();
+ expect(approved.wageAllocation.wage_id).toBeNull();
+ expect((await admin.query('SELECT id FROM vb.wages WHERE attendance_id=$1',[started.id])).rows).toHaveLength(0);
+ const statement=(await attendanceData(w)).statements.find((row:any)=>row.id===started.id);
+ expect(statement.proposed_paise).toBeNull();
+ expect(statement.allocation.state).toBe('needs_review');
+ expect(statement.allocation.earned_paise).toBeNull();
+});
+
 it('never bleeds historical vb.wages payments onto pending or unrelated wage allocations', async () => {
   const w = await person('worker', 'Payment Isolation Worker');
   const histWageId = randomUUID();
@@ -124,6 +161,16 @@ it('never bleeds historical vb.wages payments onto pending or unrelated wage all
   const pendingRow = rows.find((r: any) => r.id === pendingAllocId);
   expect(pendingRow).toBeTruthy();
   expect(Number(pendingRow.paid_recorded_paise)).toBe(0);
+});
+
+it('a complete all-sites task request creates no pending draft before choosing its site',async()=>{
+ const w=await person('worker','Site-selection worker'),start=new Date(Date.now()+80*86400000),end=new Date(+start+3600000);
+ await act(c,'create_shift',{workerUserId:w.id,startsAt:start.toISOString(),endsAt:end.toISOString(),label:'Explicit site-selection fixture shift'});
+ const count=async()=>Number((await admin.query("SELECT count(*)::int n FROM vb.pending_actions WHERE actor_id=$1 AND action_type='create_task'",[c.id])).rows[0].n);
+ const before=await count(),memory:any={};
+ const plan=validateCanonicalPlan({primaryIntent:'task_create',mode:'write',action:{type:'create_task',payload:{workerUserId:w.id,title:'Inspect railing',instructions:'Inspect the landing railing',location:'Landing',scheduledStart:start.toISOString(),scheduledEnd:end.toISOString(),clearanceRequired:false}}});
+ const result=await executeCanonicalPlan(c,plan,memory,true,randomUUID());
+ expect(result.authOutcome).toBe('needs_clarification');expect(result.replyText).toContain('site');expect(result.pendingAction).toBeUndefined();expect(await count()).toBe(before);expect(memory.proposal.slots.instructions).toBe('Inspect the landing railing');expect(memory.proposal.siteId).toBeUndefined();
 });
 
 it('prevents duplicate verification/wage insertion, blocks cross-site overlap, and handles rejection cleanly', async () => {
@@ -152,8 +199,10 @@ it('prevents duplicate verification/wage insertion, blocks cross-site overlap, a
 
   const d1 = await draftAction(c, 'verify_attendance', { attendanceId: row.id, expectedVersion: row.version, decision: 'approve' }, randomUUID());
   const d2 = await draftAction(c, 'verify_attendance', { attendanceId: row.id, expectedVersion: row.version, decision: 'approve' }, randomUUID());
-  await confirmAction(c, d1.id, d1.version, d1.payload_hash, randomUUID(), randomUUID());
-  await expect(confirmAction(c, d2.id, d2.version, d2.payload_hash, randomUUID(), randomUUID())).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+  const outcomes=await attendanceRace(w.id,[d1,d2].map(d=>()=>confirmAction(c,d.id,d.version,d.payload_hash,randomUUID(),randomUUID())));
+  expect(outcomes.filter(result=>result.status==='fulfilled')).toHaveLength(1);
+  const rejected=outcomes.filter(result=>result.status==='rejected');expect(rejected).toHaveLength(1);
+  expect((rejected[0] as PromiseRejectedResult).reason).toMatchObject({code:'VERSION_CONFLICT'});
 
   const wages = (await admin.query('SELECT * FROM vb.wages WHERE attendance_id=$1', [attId])).rows;
   expect(wages).toHaveLength(1);
@@ -175,3 +224,16 @@ it('prevents duplicate verification/wage insertion, blocks cross-site overlap, a
   const rejAlloc = (await admin.query('SELECT state FROM vb.wage_allocations WHERE attendance_id=$1', [rejId])).rows[0];
   expect(rejAlloc.state).toBe('rejected');
 }, 60000);
+
+it('concurrent clock-ins at different authorized sites leave exactly one active attendance and one start event',async()=>{
+  const w=await person('worker','Cross-site clock-in race');
+  const scopes=[w,{...w,siteId:site2}];
+  const drafts=await Promise.all(scopes.map(p=>draftAction(p,'clock_in_attendance',{},randomUUID())));
+  const outcomes=await attendanceRace(w.id,scopes.map((p,i)=>()=>confirmAction(p,drafts[i].id,drafts[i].version,drafts[i].payload_hash,randomUUID(),randomUUID())));
+  expect(outcomes.filter(result=>result.status==='fulfilled')).toHaveLength(1);
+  const rejected=outcomes.filter(result=>result.status==='rejected');expect(rejected).toHaveLength(1);
+  expect((rejected[0] as PromiseRejectedResult).reason).toMatchObject({code:'ATTENDANCE_ALREADY_ACTIVE'});
+  const records=(await admin.query('SELECT id,site_id FROM vb.attendance WHERE worker_user_id=$1',[w.id])).rows;expect(records).toHaveLength(1);
+  expect(scopes.map(p=>p.siteId)).toContain(records[0].site_id);
+  expect((await admin.query("SELECT count(*)::int n FROM vb.attendance_events WHERE worker_user_id=$1 AND kind='start'",[w.id])).rows[0].n).toBe(1);
+});

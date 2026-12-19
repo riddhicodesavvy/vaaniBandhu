@@ -1,0 +1,17 @@
+title = "VaaniBandhu default secret rules with a verified evaluator enum exception"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "403_or_refusal is an authorization verdict in the preserved evaluator, not a credential; both exact value and exact path are required"
+condition = "AND"
+regexTarget = "secret"
+regexes = ['''^403_or_refusal$''']
+paths = [
+  '''(^|/)scripts/eval/(run-semantic-regressions\.ts|run-generalization\.ts|scoring\.ts|generate-dataset\.mjs)$''',
+  '''(^|/)generalization_dataset\.jsonl$''',
+]

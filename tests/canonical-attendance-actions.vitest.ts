@@ -1,0 +1,18 @@
+import {beforeEach,expect,it,vi} from 'vitest';
+const fx=vi.hoisted(()=>({attendance:vi.fn(),draft:vi.fn(),gate:vi.fn()}));
+vi.mock('../server/attendance-read.ts',()=>({attendanceRecordsTyped:fx.attendance}));
+vi.mock('../server/domain.ts',()=>({roleGate:fx.gate,draftAction:fx.draft}));
+vi.mock('../server/sites.ts',()=>({principalAtSite:async(p:any,id:string)=>({...p,siteId:id}),organizationWorkers:async()=>[]}));
+import {prepareCanonicalAction} from '../server/canonical-actions.ts';
+import {validateCanonicalPlan} from '../server/canonical-plan.ts';
+const a='00000000-0000-4000-8000-000000000001',b='00000000-0000-4000-8000-000000000002';
+const p:any={id:a,role:'worker',locale:'en',siteId:'north',organizationId:'org',authTime:Date.now()/1000};
+const plan=(payload:any={},type='pause_attendance')=>validateCanonicalPlan({primaryIntent:'domain_action',mode:'write',action:{type,payload}});
+beforeEach(()=>{vi.resetAllMocks();fx.attendance.mockResolvedValue([{id:a,version:3,worker_user_id:p.id,session_state:'working'}]);fx.draft.mockResolvedValue({id:b,version:1,payload_hash:'fixture'});});
+it('a worker current-session command resolves its authoritative ID and version',async()=>{const result=await prepareCanonicalAction(p,plan(),{},'request');expect(result.authOutcome).toBe('allow');expect(fx.draft).toHaveBeenCalledWith(p,'pause_attendance',{attendanceId:a,expectedVersion:3},'request');expect(fx.attendance).toHaveBeenCalledWith(p,expect.objectContaining({workerUserIds:[p.id],states:['working','on_break']}));});
+it('manual attendance focus overrides a fabricated model record ID',async()=>{await prepareCanonicalAction(p,plan({attendanceId:b}),{focus:{attendanceId:a},focusBoundToCurrentTurn:true},'request');expect(fx.draft).toHaveBeenCalledWith(p,'pause_attendance',{attendanceId:a,expectedVersion:3},'request');expect(fx.attendance).toHaveBeenCalledWith(p,expect.objectContaining({attendanceId:a}));});
+it('unavailable explicit attendance cannot create a preview',async()=>{fx.attendance.mockResolvedValue([]);const result=await prepareCanonicalAction(p,plan({attendanceId:b}),{},'request');expect(result.authOutcome).toBe('needs_clarification');expect(fx.draft).not.toHaveBeenCalled();});
+it('multiple active sessions require an explicit selection',async()=>{fx.attendance.mockResolvedValue([{id:a,version:3},{id:b,version:1}]);const result=await prepareCanonicalAction(p,plan(),{},'request');expect(result.authOutcome).toBe('needs_clarification');expect(fx.draft).not.toHaveBeenCalled();});
+it('stale explicit version is never silently replaced',async()=>{const result=await prepareCanonicalAction(p,plan({attendanceId:a,expectedVersion:2}),{},'request');expect(result.authOutcome).toBe('needs_clarification');expect(fx.draft).not.toHaveBeenCalled();});
+it('a contractor without a selected attendance record cannot infer a recipient',async()=>{const result=await prepareCanonicalAction({...p,role:'contractor'},plan({decision:'approve'},'verify_attendance'),{},'request');expect(result.authOutcome).toBe('needs_clarification');expect(fx.attendance).not.toHaveBeenCalled();expect(fx.draft).not.toHaveBeenCalled();});
+it('role denial occurs before attendance lookup',async()=>{fx.gate.mockImplementation(()=>{throw Object.assign(new Error('forbidden'),{code:'CONTRACTOR_REQUIRED'});});await expect(prepareCanonicalAction(p,plan({attendanceId:a,decision:'approve'},'verify_attendance'),{},'request')).rejects.toMatchObject({code:'CONTRACTOR_REQUIRED'});expect(fx.attendance).not.toHaveBeenCalled();});

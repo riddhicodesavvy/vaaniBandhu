@@ -7,7 +7,7 @@ import {transaction,type Principal} from './db.ts';
 import {authorizedSites} from './sites.ts';
 import * as domain from './domain.ts';
 import {activeTask,attentionTask,todayTask} from '../web/src/services/workspace-metrics.ts';
-const tables=['worker_wage_agreements','attendance_events','attendance_adjustments','leave_requests','wage_allocations','tasks','task_assignments','task_requests','task_messages','clarification_requests','availability_periods','work_shifts','worker_profiles','outbox','incidents','hospital_handovers','completion_photos','attendance','wage_disputes','wages','materials','procurements','handover_transfers','incident_people'];
+const tables=['worker_wage_agreements','attendance_events','attendance_adjustments','leave_requests','wage_allocations','tasks','task_assignments','task_requests','task_messages','clarification_requests','availability_periods','work_shifts','worker_profiles','outbox','incidents','incident_events','hospital_handovers','completion_photos','attendance','wage_disputes','wages','materials','procurements','handover_transfers','incident_people'];
 const orgScopedTables=['safety_clearances','safety_assessments'];
 const subscribers=new Set<()=>void>();let listener:pg.Client|null=null,connecting=false;
 async function listen(){
@@ -16,10 +16,28 @@ async function listen(){
  client.on('error',()=>{if(listener===client)listener=null;void client.end().catch(()=>{});});
  try{await client.connect();if(!subscribers.size){await client.end();return;}await client.query('LISTEN vb_changed');if(!subscribers.size){await client.end();return;}listener=client;client.on('notification',()=>{for(const notify of subscribers)notify();});}catch{void client.end().catch(()=>{});}finally{connecting=false;}
 }
-export async function workspaceFingerprint(p:Principal,allSites:boolean):Promise<string>{if(allSites&&p.role!=='hospital'){const scopes=await authorizedSites(p),hashes=await Promise.all(scopes.map(s=>workspaceFingerprint({...p,siteId:s.id},false)));return createHash('sha256').update(hashes.join(':')).digest('hex');}return transaction(p,async db=>{
- const fragments=[...(p.role==='contractor'?[`SELECT 'active_directory' kind,md5(COALESCE(string_agg(to_jsonb(w)::text,'' ORDER BY w.id),'')) value FROM vb.authorized_worker_directory() w WHERE w.organization_id=$1 AND ($2::uuid IS NULL OR w.site_id=$2)`]:[]),...tables.map(table=>`SELECT '${table}' kind,md5(COALESCE(string_agg(to_jsonb(t)::text,'' ORDER BY t.id),'')) value FROM vb.${table} t WHERE t.organization_id=$1 AND ($2::uuid IS NULL OR t.site_id=$2)`),...orgScopedTables.map(table=>`SELECT '${table}' kind,md5(COALESCE(string_agg(to_jsonb(t)::text,'' ORDER BY t.id),'')) value FROM vb.${table} t WHERE t.organization_id=$1`),`SELECT 'memberships' kind,md5(COALESCE(string_agg(to_jsonb(m)::text,'' ORDER BY m.user_id,m.site_id,m.role),'')) value FROM vb.site_memberships m WHERE m.organization_id=$1 AND ($2::uuid IS NULL OR m.site_id=$2)`,`SELECT 'organization_memberships' kind,md5(COALESCE(string_agg(to_jsonb(m)::text,'' ORDER BY m.user_id,m.role),'')) value FROM vb.organization_memberships m WHERE m.organization_id=$1`,`SELECT 'users' kind,md5(COALESCE(string_agg(to_jsonb(u)::text,'' ORDER BY u.id),'')) value FROM vb.users u WHERE EXISTS(SELECT 1 FROM vb.organization_memberships m WHERE m.organization_id=$1 AND m.user_id=u.id)`];
- return (await db.query(`SELECT md5(string_agg(kind||value,'' ORDER BY kind)) token FROM (${fragments.join(' UNION ALL ')}) changes`,[p.organizationId,allSites?null:p.siteId])).rows[0].token as string;
-});}
+export async function workspaceFingerprint(p:Principal,allSites:boolean):Promise<string>{
+ return transaction(p,async db=>{
+  const scopes=allSites&&p.role!=='hospital'?await authorizedSites(p,db):null;
+  const targets=scopes?scopes.map(s=>({...p,siteId:s.id})):[p];
+  if(!targets.length)return createHash('sha256').update('').digest('hex');
+  const hashes:string[]=[];
+  for(let i=0;i<targets.length;i++){
+   const target=targets[i],shared=i===0;
+   if(targets.length>1||target.siteId!==p.siteId)await db.query("SELECT set_config('app.site_id',$1,true)",[target.siteId||'']);
+   const fragments=[
+    ...(target.role==='contractor'?[`SELECT 'active_directory' kind,md5(COALESCE(string_agg(w.id::text||':'||w.display_name||':'||w.trade||':'||w.available::text,'' ORDER BY w.id),'')) value FROM vb.authorized_worker_directory() w WHERE w.organization_id=$1 AND ($2::uuid IS NULL OR w.site_id=$2)`]:[]),
+    ...tables.map(table=>`SELECT '${table}' kind,md5(COALESCE(string_agg(t.id::text||':'||t.xmin::text,'' ORDER BY t.id),'')) value FROM vb.${table} t WHERE t.organization_id=$1 AND ($2::uuid IS NULL OR t.site_id=$2)`),
+    ...(shared?orgScopedTables.map(table=>`SELECT '${table}' kind,md5(COALESCE(string_agg(t.id::text||':'||t.xmin::text,'' ORDER BY t.id),'')) value FROM vb.${table} t WHERE t.organization_id=$1`):[]),
+    `SELECT 'memberships' kind,md5(COALESCE(string_agg(m.user_id::text||':'||m.site_id::text||':'||m.role||':'||m.xmin::text,'' ORDER BY m.user_id,m.site_id,m.role),'')) value FROM vb.site_memberships m WHERE m.organization_id=$1 AND ($2::uuid IS NULL OR m.site_id=$2)`,
+    ...(shared?[`SELECT 'organization_memberships' kind,md5(COALESCE(string_agg(m.user_id::text||':'||m.role||':'||m.xmin::text,'' ORDER BY m.user_id,m.role),'')) value FROM vb.organization_memberships m WHERE m.organization_id=$1`,
+    `SELECT 'users' kind,md5(COALESCE(string_agg(u.id::text||':'||u.xmin::text,'' ORDER BY u.id),'')) value FROM vb.users u WHERE EXISTS(SELECT 1 FROM vb.organization_memberships m WHERE m.organization_id=$1 AND m.user_id=u.id)`]:[]),
+   ];
+   hashes.push((await db.query(`SELECT md5(string_agg(kind||value,'' ORDER BY kind)) token FROM (${fragments.join(' UNION ALL ')}) changes`,[target.organizationId,target.role==='hospital'?null:target.siteId])).rows[0].token as string);
+  }
+  return targets.length===1&&!allSites?hashes[0]:createHash('sha256').update(hashes.join(':')).digest('hex');
+ });
+}
 const dedupeById=<T extends {id:string}>(rows:T[])=>[...new Map(rows.map(r=>[r.id,r])).values()];
 export function groupWorkers(rows:any[]){
  const groups=new Map<string,any>();
@@ -32,25 +50,31 @@ export function groupWorkers(rows:any[]){
  return [...groups.values()];
 }
 export async function workspaceSnapshot(p:Principal,allSites:boolean){
- const sites=p.role==='hospital'?[]:await authorizedSites(p),selected=allSites?sites:sites.filter(s=>s.id===p.siteId);
- const scopedList=p.role==='hospital'?[p]:selected.map(s=>({...p,siteId:s.id,name:s.name,timezone:s.timezone}));
- const [taskLists,workers,questionLists,reportLists,checklistLists]=await Promise.all([
-  p.role==='hospital'?Promise.resolve([]):Promise.all(selected.map(async s=>(await domain.listTasks({...p,siteId:s.id,name:s.name,timezone:s.timezone})).map(t=>({...t,site_name:s.name,timezone:s.timezone})))),
-  p.role==='contractor'?Promise.all(selected.map(async s=>(await domain.listWorkers({...p,siteId:s.id})).map(w=>({...w,site_name:s.name})))).then(rows=>rows.flat()):Promise.resolve([]),
-  Promise.all(scopedList.map(sp=>domain.listClarifications(sp))),
-  Promise.all(scopedList.map(sp=>domain.listIncidents(sp))),
-  p.role==='hospital'||!scopedList.length?Promise.resolve([]):domain.listChecklists(scopedList[0])
- ]);
- const tasks=dedupeById(taskLists.flat()).sort((a,b)=>+new Date(b.created_at)-+new Date(a.created_at));
- const questions=dedupeById(questionLists.flat()).sort((a:any,b:any)=>+new Date(b.created_at)-+new Date(a.created_at));
- const incidentsAll=dedupeById(reportLists.flatMap(r=>r.incidents)).sort((a:any,b:any)=>+new Date(b.created_at)-+new Date(a.created_at));
- const handoversAll=dedupeById(reportLists.flatMap(r=>r.handovers)).sort((a:any,b:any)=>+new Date(b.created_at)-+new Date(a.created_at));
- const checklists=dedupeById(checklistLists);
- const visible=(rows:any[])=>allSites||p.role==='hospital'?rows:rows.filter(r=>r.site_id===p.siteId);
- const q=visible(questions),incidents=visible(incidentsAll),handovers=visible(handoversAll),today=new Intl.DateTimeFormat('en-CA',{timeZone:p.timezone||'Asia/Kolkata'}).format(new Date());
- const directory=groupWorkers(workers),zone=p.timezone||'Asia/Kolkata';
- const summary={todayTasks:tasks.filter(t=>todayTask(t,zone)).length,activeTasks:tasks.filter(activeTask).length,workers:new Set(workers.filter(w=>w.membership_active).map(w=>w.user_id)).size,siteMemberships:workers.filter(w=>w.membership_active).length,authorizedSites:selected.length,availableWorkers:new Set(workers.filter(w=>w.membership_active&&w.availability_code==='AVAILABLE').map(w=>w.user_id)).size,questions:q.filter(q=>q.state==='open').length,attention:tasks.filter(attentionTask).length+q.filter(q=>q.state==='open').length+incidents.filter(i=>i.status==='reported').length,incomingHandovers:handovers.filter(h=>h.acknowledgement==='pending').length};
- return {data:{tasks,workers:directory,questions:q,incidents,handovers,checklists,notifications:[],deliveries:[],summary},changeToken:''};
+ return transaction(p,async db=>{
+  const sites=p.role==='hospital'?[]:await authorizedSites(p,db),selected=allSites?sites:sites.filter(s=>s.id===p.siteId);
+  const scopedList=p.role==='hospital'?[p]:selected.map(s=>({...p,siteId:s.id,name:s.name,timezone:s.timezone}));
+  const taskLists:any[][]=[],workers:any[]=[],questionLists:any[][]=[],checklistLists:any[][]=[],reportLists:{incidents:any[];handovers:any[]}[]=[];
+  for(const sp of scopedList){
+   if(scopedList.length>1||sp.siteId!==p.siteId)await db.query("SELECT set_config('app.site_id',$1,true)",[sp.siteId||'']);
+   if(p.role!=='hospital'){
+    taskLists.push((await domain.listTasks(sp,db)).map(t=>({...t,site_name:sp.name,timezone:sp.timezone})));
+    checklistLists.push(await domain.listChecklists(sp,db));
+   }
+   if(p.role==='contractor')workers.push(...(await domain.listWorkers(sp,'',db)).map(w=>({...w,site_name:sp.name})));
+   questionLists.push(await domain.listClarifications(sp,db));
+   reportLists.push(await domain.listIncidents(sp,db));
+  }
+  const tasks=dedupeById(taskLists.flat()).sort((a,b)=>+new Date(b.created_at)-+new Date(a.created_at));
+  const questions=dedupeById(questionLists.flat()).sort((a:any,b:any)=>+new Date(b.created_at)-+new Date(a.created_at));
+  const incidentsAll=dedupeById(reportLists.flatMap(r=>r.incidents)).sort((a:any,b:any)=>+new Date(b.created_at)-+new Date(a.created_at));
+  const handoversAll=dedupeById(reportLists.flatMap(r=>r.handovers)).sort((a:any,b:any)=>+new Date(b.created_at)-+new Date(a.created_at));
+  const checklists=dedupeById(checklistLists.flat());
+  const visible=(rows:any[])=>allSites||p.role==='hospital'?rows:rows.filter(r=>r.site_id===p.siteId);
+  const q=visible(questions),incidents=visible(incidentsAll),handovers=visible(handoversAll);
+  const directory=groupWorkers(workers),zone=p.timezone||'Asia/Kolkata';
+  const summary={todayTasks:tasks.filter(t=>todayTask(t,zone)).length,activeTasks:tasks.filter(activeTask).length,workers:new Set(workers.filter(w=>w.membership_active).map(w=>w.user_id)).size,siteMemberships:workers.filter(w=>w.membership_active).length,authorizedSites:selected.length,availableWorkers:new Set(workers.filter(w=>w.membership_active&&w.availability_code==='AVAILABLE').map(w=>w.user_id)).size,questions:q.filter(q=>q.state==='open').length,attention:tasks.filter(attentionTask).length+q.filter(q=>q.state==='open').length+incidents.filter(i=>i.status!=='resolved').length,incomingHandovers:handovers.filter(h=>h.acknowledgement==='pending').length};
+  return {data:{tasks,workers:directory,questions:q,incidents,handovers,checklists,notifications:[],deliveries:[],summary},changeToken:''};
+ });
 }
 export async function streamWorkspace(req:Request,res:Response){
  const p=req.principal,allSites=req.query.allSites==='true';let closed=false,busy=false,again=false,last='';

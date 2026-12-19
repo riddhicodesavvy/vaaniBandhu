@@ -6,14 +6,17 @@ import {firebaseAdminAuth} from '../infra/firebase-admin.ts';
 import {resolvePrincipal} from '../server/auth.ts';
 import {draftAction,confirmAction} from '../server/domain.ts';
 import {closePool} from '../server/db.ts';
-const stable=(key:string)=>{const h=createHash('sha256').update('vb-multisite-v1:'+key).digest('hex');return `${h.slice(0,8)}-${h.slice(8,12)}-4${h.slice(13,16)}-a${h.slice(17,20)}-${h.slice(20,32)}`;};
-const stateFile='.secrets/multi-site/state.json';fs.mkdirSync('.secrets/multi-site',{recursive:true});fs.mkdirSync('artifacts/multisite',{recursive:true});
-const original=JSON.parse(fs.readFileSync('.secrets/permanent-demo/state.json','utf8')),accounts=JSON.parse(fs.readFileSync('.secrets/manual-demo-accounts.json','utf8')).accounts;
+const isolated=env.VB_RELEASE_MULTISITE==='true',namespace=isolated?env.VB_RELEASE_FIXTURE_NAMESPACE||'':'';
+if(isolated&&(env.NODE_ENV!=='test'||env.VB_RELEASE_TEST_AUTH!=='true'||env.FIREBASE_PROJECT_ID!=='demo-vaanibandhu-release'||!/^[a-f0-9]{16}$/.test(namespace)||new URL(env.DATABASE_URL||'invalid:').hostname!=='127.0.0.1'||new URL(env.DATABASE_URL!).port!=='65434'||new URL(env.DATABASE_URL!).pathname!=='/vb_release_20261213'))throw Error('Owned isolated multi-site fixture required');
+const stable=(key:string)=>{const h=createHash('sha256').update('vb-multisite-v1:'+namespace+key).digest('hex');return `${h.slice(0,8)}-${h.slice(8,12)}-4${h.slice(13,16)}-a${h.slice(17,20)}-${h.slice(20,32)}`;};
+const directory=isolated?'.secrets/release-multisite':'.secrets/multi-site';
+const stateFile=directory+'/state.json';fs.mkdirSync(directory,{recursive:true});fs.mkdirSync('artifacts/multisite',{recursive:true});
+const original=JSON.parse(fs.readFileSync(isolated?directory+'/base-state.json':'.secrets/permanent-demo/state.json','utf8')),accounts=JSON.parse(fs.readFileSync(isolated?directory+'/base-accounts.json':'.secrets/manual-demo-accounts.json','utf8')).accounts;
 const previous=fs.existsSync(stateFile)?JSON.parse(fs.readFileSync(stateFile,'utf8')):null;
 const state=previous||{organizationId:original.organizationId,anchorDay:new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date()),tasks:{},complete:false};
 if(state.organizationId!==original.organizationId)throw Error('Unexpected demonstration organization');
-const privateFile='.secrets/multi-site/accounts.json';let extra=fs.existsSync(privateFile)?JSON.parse(fs.readFileSync(privateFile,'utf8')).accounts[0]:null;
-if(!extra){extra={key:'nila-painter',email:'nila@demo.com',password:randomBytes(18).toString('base64url'),firebaseUid:'vb-manual-sunrise-nila',userId:stable('nila'),name:'Nila Rao',role:'worker',trade:'Painter',locale:'en'};fs.writeFileSync(privateFile,JSON.stringify({localOnly:true,accounts:[extra]},null,2),{mode:0o600});}
+const privateFile=directory+'/accounts.json';let extra=fs.existsSync(privateFile)?JSON.parse(fs.readFileSync(privateFile,'utf8')).accounts[0]:null;
+if(!extra){extra={key:'nila-painter',email:isolated?namespace+'-nila@demo.vaanibandhu.invalid':'nila@demo.com',password:randomBytes(18).toString('base64url'),firebaseUid:isolated?'vb-demo-'+namespace+'nila':'vb-manual-sunrise-nila',userId:stable('nila'),name:'Nila Rao',role:'worker',trade:'Painter',locale:'en'};fs.writeFileSync(privateFile,JSON.stringify({localOnly:true,accounts:[extra]},null,2),{mode:0o600});}
 const sites=[{id:original.siteId,name:'Sunrise Courtyard Residential Project',key:'courtyard',city:'Chennai'},{id:stable('business-park'),name:'Sunrise Business Park',key:'business',city:'Madurai'},{id:stable('green-villas'),name:'Sunrise Green Villas',key:'villas',city:'Kanyakumari'}];
 const members:Record<string,string[]>={contractor:['courtyard','business','villas'],'rahul-painter':['courtyard','business'],'rahul-electrician':['courtyard','business'],bijoy:['courtyard','villas'],kavya:['courtyard'],'nila-painter':['courtyard','business','villas']};
 const people=[...accounts,extra];

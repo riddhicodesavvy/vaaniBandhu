@@ -1,3 +1,4 @@
+import {assertHospitalSimulation} from './hospital-simulation.ts';
 import {createHash,randomUUID,timingSafeEqual} from 'node:crypto';
 import type {Request,Response,NextFunction} from 'express';
 import {env} from './config.ts';
@@ -25,6 +26,7 @@ export async function automationTick(mode:'dispatch'|'probe',owner:'n8n'|'backen
  return {status:'ok',probe:true,exclusiveClaimVerified:true,dispatcher:owner,externalMessagesSent:0,dispatchId:claim!.dispatch_id};
 }
 export async function reminderTick(kind:'procurement'|'materials'|'assignments'|'wages'|'hospital'){
+ if(kind==='hospital')assertHospitalSimulation();
  const organizationId=env.P1_AUTOMATION_ORGANIZATION_ID||env.AUTOMATION_ORGANIZATION_ID;requireCondition(organizationId&&/^[a-f0-9-]{36}$/.test(organizationId),503,'AUTOMATION_SCOPE_REQUIRED','Configure the authorized automation organization.');
  return transaction(null,async db=>{const row=(await db.query(`WITH candidates AS MATERIALIZED (SELECT * FROM vb.p1_reminder_candidates($1,$2)), queued AS (
  INSERT INTO vb.outbox(organization_id,site_id,recipient_id,event_key,event_type,payload)

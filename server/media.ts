@@ -6,33 +6,36 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {createRequire} from 'node:module';
+import {mediaProbePath} from './media-probe.ts';
 import {transaction,type Principal} from './db.ts';
 import {env} from './config.ts';
 import {AppError,requireCondition} from './errors.ts';
 import {ttsEngine} from './tts/engine.ts';
 import {z} from 'zod';
 const execute=promisify(execFile);
-const require=createRequire(import.meta.url);
-const probePath=(require('ffprobe-static') as {path:string}).path;
 const mediaRoot=path.resolve('artifacts/private-audio');
 export type Locale=Principal['locale'];
 export type AudioBinding={taskId:string;taskRevisionId:string};
-export async function inspectRecording(bytes:Buffer){
+function recordingContainer(bytes:Buffer){
  requireCondition(bytes.length>44&&bytes.length<=10*1024*1024,413,'AUDIO_SIZE','Use a recording smaller than 10 MB.');
  const wav=bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WAVE';
  const ogg=bytes.subarray(0,4).toString()==='OggS';const webm=bytes.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3]));const mp4=bytes.subarray(4,8).toString()==='ftyp';
  requireCondition(wav||ogg||webm||mp4,415,'AUDIO_FORMAT','Record WAV, Ogg Opus, WebM or M4A audio.');
- await fs.mkdir(mediaRoot,{recursive:true});const extension=wav?'wav':ogg?'ogg':webm?'webm':'m4a';const file=path.join(mediaRoot,randomUUID()+'.'+extension);
+ return {extension:wav?'wav':ogg?'ogg':webm?'webm':'m4a',mimeType:wav?'audio/wav':ogg?'audio/ogg':webm?'audio/webm':'audio/mp4'};
+}
+export async function inspectRecording(bytes:Buffer){
+ const {extension,mimeType}=recordingContainer(bytes);
+ const probePath=mediaProbePath();
+ await fs.mkdir(mediaRoot,{recursive:true});const file=path.join(mediaRoot,randomUUID()+'.'+extension);
  await fs.writeFile(file,bytes,{flag:'wx'});
  try{
-  const {stdout}=await execute(probePath,['-v','error','-show_entries','format=duration:stream=codec_type,codec_name,duration','-of','json',file],{timeout:8000,maxBuffer:65536,windowsHide:true});
+  const {stdout}=await execute(probePath,['-v','error','-protocol_whitelist','file','-show_entries','format=duration:stream=codec_type,codec_name,duration','-of','json',file],{timeout:8000,maxBuffer:65536,windowsHide:true});
   const info=JSON.parse(stdout);const streams=info.streams as {codec_type:string;codec_name:string;duration?:string}[];
   requireCondition(streams.length>0&&streams.every(s=>s.codec_type==='audio'),415,'AUDIO_ONLY','Upload an audio recording without video.');
   let seconds=Number(info.format?.duration||streams[0]?.duration);
   // MediaRecorder WebM omits duration; a full packet scan gives a bounded end timestamp.
   if(!Number.isFinite(seconds)){
-   const scan=await execute(probePath,['-v','error','-select_streams','a:0','-show_entries','packet=pts_time,duration_time','-of','csv=p=0',file],{timeout:8000,maxBuffer:2*1024*1024,windowsHide:true});
+   const scan=await execute(probePath,['-v','error','-protocol_whitelist','file','-select_streams','a:0','-show_entries','packet=pts_time,duration_time','-of','csv=p=0',file],{timeout:8000,maxBuffer:2*1024*1024,windowsHide:true});
    const packets=scan.stdout.trim().split(/\r?\n/).map(line=>line.split(',').map(Number));seconds=Math.max(...packets.map(v=>(v[0]||0)+(v[1]||0)));
   }
   requireCondition(seconds>0&&seconds<=35,413,'AUDIO_DURATION','Record at most 30 seconds, then review the transcript.');
@@ -42,11 +45,14 @@ export async function inspectRecording(bytes:Buffer){
   const energy=await execute(probePath,['-v','error','-f','lavfi','-i','amovie=artifacts/private-audio/'+path.basename(file)+',astats=metadata=1:reset=1','-show_entries','frame_tags=lavfi.astats.Overall.RMS_level','-of','json'],{timeout:10000,maxBuffer:1024*1024,windowsHide:true});
   const frames=JSON.parse(energy.stdout).frames as {tags?:Record<string,string>}[];
   requireCondition(frames.some(frame=>Number(frame.tags?.['lavfi.astats.Overall.RMS_level'])>-65),422,'EMPTY_AUDIO','No audible speech was detected. Record again or type your request.');
-  return {extension,mimeType:wav?'audio/wav':ogg?'audio/ogg':webm?'audio/webm':'audio/mp4',seconds};
+  return {extension,mimeType,seconds};
  }catch(e){if(e instanceof AppError)throw e;throw new AppError(415,'INVALID_AUDIO','The audio could not be decoded. Try recording again or type your request.');}
  finally{await fs.unlink(file).catch(()=>{});}
 }
 export async function transcribeDetected(bytes:Buffer,_registeredLocale:Locale){
+ // Reject malformed uploads cheaply even when speech is unavailable. Full
+ // decoding and billable work remain behind the disabled/budget gates.
+ recordingContainer(bytes);
  requireCondition(env.GROQ_TRANSCRIPTION_ENABLED!=='false',503,'TRANSCRIPTION_BUDGET_REQUIRED','Live speech recognition awaits an authorized provider budget. Type your request.');
  const info=await inspectRecording(bytes);requireCondition(env.GROQ_API_KEY,503,'VOICE_UNAVAILABLE','Speech recognition is unavailable.');
  const model=env.GROQ_WHISPER_MODEL||'whisper-large-v3',form=new FormData();form.set('file',new Blob([new Uint8Array(bytes)],{type:info.mimeType}),'recording.'+info.extension);form.set('model',model);form.set('temperature','0');form.set('response_format','verbose_json');

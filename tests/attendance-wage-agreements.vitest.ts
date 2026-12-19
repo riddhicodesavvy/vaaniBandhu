@@ -12,7 +12,11 @@ import {attendanceData,attendanceDay} from '../server/attendance-wages.ts';
 import {recordedDuration,attendanceAmount} from '../server/attendance-calculation.ts';
 import {attendanceVoice,durationFromSpeech} from '../server/attendance-voice.ts';
 import {voiceTurn} from '../server/voice.ts';
+import {validateCanonicalPlan} from '../server/canonical-plan.ts';
+import {addCalendarDays} from '../server/temporal-contract.ts';
 import {formatDuration} from '../web/src/services/duration.ts';
+import {attendanceReviewSections} from '../server/attendance-review-copy.ts';
+import {formatPaise} from '../web/src/services/money.ts';
 import fs from 'node:fs';
 const org=randomUUID(),site=randomUUID(),site2=randomUUID();let admin:pg.Client,c:Principal;
 async function person(role:'contractor'|'worker',name='Attendance fixture',locale:Principal['locale']='en'){
@@ -35,6 +39,22 @@ beforeAll(async()=>{
  fs.mkdirSync('artifacts/attendance-wages',{recursive:true});fs.writeFileSync('artifacts/attendance-wages/fixture-provenance.json',JSON.stringify({organizationId:org,purpose:'ISOLATED database acceptance; constructed runtime principals; no Firebase account, no system clock mutation, no production attendance altered'},null,2));
 });
 afterAll(async()=>{await closePool();await admin?.end();});
+it.each(['en','hi','bn','ta'] as const)('separates recorded and proposed attendance decisions in %s; rejection creates no payable wage',async locale=>{
+ const reviewer={...c,locale},headings=attendanceReviewSections(locale);
+ for(const decision of ['approve','reject'] as const){
+  const w=await person('worker','Review fixture '+locale+' '+decision,locale),row=await fixture(w,60),reason=decision==='reject'?'Recorded attendance evidence is disputed.':undefined;
+  const draft=await draftAction(reviewer,'verify_attendance',{attendanceId:row.id,expectedVersion:row.version,decision,...(reason?{reason}:{})},randomUUID());
+  const summary=String(draft.payload.summary),sections=summary.split('\n\n'+headings.proposed+'\n');
+  expect(sections).toHaveLength(2);expect(sections[0]).toContain(headings.recorded+'\n');expect(sections[0].split('\n').length).toBeGreaterThan(8);
+  const before=await transaction(w,db=>db.query('SELECT id FROM vb.wages WHERE worker_user_id=$1',[w.id]));expect(before.rowCount).toBe(0);
+  if(decision==='approve'){expect(sections[1]).toContain(formatDuration(60,locale));expect(sections[1]).toContain(formatPaise(10000,locale));}
+  else{expect(sections[1]).toContain(headings.rejected);expect(sections[1]).not.toContain('₹');expect(sections[1]).toContain(reason);}
+  await confirmAction(reviewer,draft.id,draft.version,draft.payload_hash,randomUUID(),randomUUID());
+  const statement=(await attendanceData(w)).statements[0];
+  expect(statement.session_state).toBe(decision==='approve'?'verified':'rejected');expect(statement.allocation.state).toBe(decision==='approve'?'approved':'rejected');expect(Number(statement.allocation.paid_recorded_paise)).toBe(0);
+  const after=await transaction(w,db=>db.query('SELECT id FROM vb.wages WHERE worker_user_id=$1',[w.id]));expect(after.rowCount).toBe(decision==='approve'?1:0);
+ }
+});
 it('uses exact integer time/paise, multiple breaks, paid breaks and localized duration',()=>{
  const start='2026-12-06T02:30:00Z',end='2026-12-06T10:30:00Z',es=[{kind:'pause',occurred_at:'2026-12-06T04:30:00Z'},{kind:'resume',occurred_at:'2026-12-06T04:45:00Z'},{kind:'pause',occurred_at:'2026-12-06T06:30:00Z'},{kind:'resume',occurred_at:'2026-12-06T06:45:00Z'}];
  expect(recordedDuration(start,end,es,false)).toEqual({elapsedMinutes:480,breakMinutes:30,workingMinutes:450});expect(recordedDuration(start,end,es,true).workingMinutes).toBe(480);
@@ -76,12 +96,26 @@ it('handles native four-language attendance commands and natural adjustment with
  const w=await person('worker','Bijoy Voice Fixture'),r=await fixture(w),memory={};const result=await attendanceVoice(c,"Bijoy Voice Fixture was away for two hours and forgot to pause his attendance. Deduct the corresponding amount.",memory);expect(result?.actionType).toBe('verify_attendance');expect(result?.slots.verifiedMinutes).toBe(360);expect(result?.slots.reason).toContain('forgot');
  const noReason=await attendanceVoice(c,'Deduct thirty minutes from Bijoy Voice Fixture',{});expect(noReason?.text).toContain('reason');
 },180000);
-it('voice turn binds exact attendance preview and confirmation using the existing idempotent action service',async()=>{
- const w=await person('worker','Voice turn fixture'),reply=await voiceTurn(w,{text:'Start work',locale:'en'},randomUUID());expect(reply.pendingAction?.action_type).toBe('clock_in_attendance');expect(reply.actionStatus).not.toBe('committed');
+it('canonical voice orchestration binds attendance, leave and review previews to actual database confirmations (injected plans; not linguistic acceptance)',async()=>{
+ const prepare=(p:Principal,text:string,plan:unknown,extra:Record<string,any>={})=>voiceTurn(p,{text,locale:p.locale,...extra},randomUUID(),'pwa',{interpreter:async()=>validateCanonicalPlan(plan)});
+ const action=(type:string,payload:Record<string,unknown>={})=>({primaryIntent:'domain_action',mode:'write',action:{type,payload}});
+ const w=await person('worker','Voice turn fixture'),reply=await prepare(w,'Start work',action('clock_in_attendance'));expect(reply.pendingAction?.action_type).toBe('clock_in_attendance');expect(reply.actionStatus).not.toBe('committed');
  const yes=await voiceTurn(w,{text:'yes',locale:'en',sessionId:reply.sessionId,reviewedAction:{id:reply.pendingAction.id,version:reply.pendingAction.version,payloadHash:reply.pendingAction.payload_hash}},randomUUID());expect(yes.actionStatus).toBe('committed');expect((await attendanceData(w)).statements[0].session_state).toBe('working');
  let sessionId=reply.sessionId;
- for(const text of ['Take a break','Resume work','Finish work']){const preview=await voiceTurn(w,{text,locale:'en',sessionId},randomUUID());expect(preview.pendingAction).toBeTruthy();const draft=preview.pendingAction;const result=await voiceTurn(w,{text:'yes',locale:'en',sessionId,reviewedAction:{id:draft.id,version:draft.version,payloadHash:draft.payload_hash}},randomUUID());expect(result.actionStatus).toBe('committed');if(text==='Resume work'){const leave=await voiceTurn(w,{text:'Apply for one day of leave tomorrow at this site because of a family appointment.',locale:'en',sessionId},randomUUID());expect(leave.pendingAction.action_type).toBe('apply_leave');const d=leave.pendingAction;const saved=await voiceTurn(w,{text:'yes',locale:'en',sessionId,reviewedAction:{id:d.id,version:d.version,payloadHash:d.payload_hash}},randomUUID());expect(saved.actionStatus).toBe('committed');const question=await voiceTurn(w,{text:'What are my tasks today?',locale:'en',sessionId},randomUUID());expect(question.replyText).toContain('no scheduled work');}}
- const submitted=(await attendanceData(w)).statements[0];expect(submitted.session_state).toBe('submitted_for_verification');const review=await voiceTurn(c,{text:'Approve the recorded attendance without changes.',locale:'en',focus:{attendanceId:submitted.id}},randomUUID());expect(review.pendingAction.action_type).toBe('verify_attendance');const d=review.pendingAction;await voiceTurn(c,{text:'yes',locale:'en',sessionId:review.sessionId,reviewedAction:{id:d.id,version:d.version,payloadHash:d.payload_hash}},randomUUID());expect((await attendanceData(w)).statements[0].session_state).toBe('verified');
+ for(const [text,type] of [['Take a break','pause_attendance'],['Resume work','resume_attendance'],['Finish work','clock_out_attendance']]){
+  const preview=await prepare(w,text,action(type),{sessionId});expect(preview.pendingAction).toBeTruthy();const draft=preview.pendingAction;
+  const result=await voiceTurn(w,{text:'yes',locale:'en',sessionId,reviewedAction:{id:draft.id,version:draft.version,payloadHash:draft.payload_hash}},randomUUID());expect(result.actionStatus).toBe('committed');
+  if(type==='resume_attendance'){
+   const tomorrow=addCalendarDays(attendanceDay(w),1);
+   const leave=await prepare(w,'Apply for one day of leave tomorrow at this site because of a family appointment.',{primaryIntent:'leave_apply',mode:'write',temporal:{kind:'range',from:tomorrow,to:tomorrow},entities:{leaveReason:'family appointment',leaveDays:1}},{sessionId});
+   expect(leave.pendingAction.action_type).toBe('apply_leave');const d=leave.pendingAction;
+   const saved=await voiceTurn(w,{text:'yes',locale:'en',sessionId,reviewedAction:{id:d.id,version:d.version,payloadHash:d.payload_hash}},randomUUID());expect(saved.actionStatus).toBe('committed');
+   const question=await prepare(w,'What are my tasks today?',{primaryIntent:'task_query',mode:'read',temporal:{kind:'today'}},{sessionId});expect(question.records).toEqual([]);expect(question.pendingAction).toBeNull();
+  }
+ }
+ const submitted=(await attendanceData(w)).statements[0];expect(submitted.session_state).toBe('submitted_for_verification');
+ const review=await prepare(c,'Approve the recorded attendance without changes.',action('verify_attendance',{decision:'approve'}),{focus:{attendanceId:submitted.id}});expect(review.pendingAction.action_type).toBe('verify_attendance');const d=review.pendingAction;
+ await voiceTurn(c,{text:'yes',locale:'en',sessionId:review.sessionId,reviewedAction:{id:d.id,version:d.version,payloadHash:d.payload_hash}},randomUUID());expect((await attendanceData(w)).statements[0].session_state).toBe('verified');
 },180000);
 
 it('keeps recorded break subtraction single and rejects stale approval after a record changes',async()=>{
@@ -95,10 +129,11 @@ it('keeps recorded break subtraction single and rejects stale approval after a r
 },60000);
 it('asks only for missing agreement policy then explicitly saves the requested effective-dated rate',async()=>{
  const w=await person('worker','Rate Fixture'),memory={};
+ const other=await person('worker','Unpaid Other');
  expect((await attendanceVoice(c,"Set Rate Fixture's hourly wage to 100 rupees.",memory))?.text).toContain('hours');
  expect((await attendanceVoice(c,'8 hours',memory))?.text).toContain('multiplier');
  expect((await attendanceVoice(c,'1.5x',memory))?.text).toContain('paid');
- const result=await attendanceVoice(c,'unpaid breaks',memory);expect(result?.actionType).toBe('set_worker_wage_agreement');expect(result?.slots.ratePaise).toBe(10000);await act(c,'set_worker_wage_agreement',result!.slots);expect((await attendanceData(w)).agreements[0].rate_paise).toBe(10000);
+ const result=await attendanceVoice(c,'unpaid breaks',memory);expect(result?.actionType).toBe('set_worker_wage_agreement');expect(result?.slots.workerUserId).toBe(w.id);expect(result?.slots.ratePaise).toBe(10000);await act(c,'set_worker_wage_agreement',result!.slots);expect((await attendanceData(w)).agreements[0].rate_paise).toBe(10000);expect((await attendanceData(other)).agreements).toEqual([]);
  const redacted=await attendanceData({...w,authTime:0});expect(redacted.wageRecentAuthRequired).toBe(true);expect(redacted.agreements).toHaveLength(0);
 },60000);
 

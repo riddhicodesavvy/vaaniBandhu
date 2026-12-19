@@ -38,19 +38,16 @@ export interface DirectoryWorker {
 }
 
 /**
- * Resolves plural/group worker references (e.g. "either of the two Rahuls")
+ * Resolves plural/group references against authorized directory name tokens
  * into all matching authorized worker profiles without dropping candidates.
  */
 export function resolvePluralWorkers(ref: string, workers: DirectoryWorker[]): DirectoryWorker[] {
-  const tokens = ref
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-    .split(/\s+/)
-    .filter((t) => t.length >= 3 && !['the', 'two', 'both', 'either', 'all', 'workers', 'guys'].includes(t));
+  const words=(value:string)=>value.normalize('NFKC').toLocaleLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu,' ').split(/\s+/).filter(Boolean);
+  const tokens = words(ref).filter(t=>!['the','two','both','either','all','workers','guys'].includes(t));
   if (!tokens.length) return [];
   const seen = new Map<string, DirectoryWorker>();
   for (const w of workers) {
-    const nameTokens = w.display_name.toLowerCase().split(/\s+/);
+    const nameTokens = words(w.display_name);
     const matched = tokens.some((tok) =>
       nameTokens.some((nt) => nt === tok || (tok.endsWith('s') && tok.slice(0, -1) === nt)),
     );

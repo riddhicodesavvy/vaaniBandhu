@@ -45,7 +45,8 @@
     "demo:inventory": "node --import tsx scripts/demo-inventory.ts",
     "demo:verify": "node --import tsx scripts/verify-permanent-demo.ts",
     "telegram:configure": "node --import tsx scripts/configure-telegram.ts --configure",
-    "telegram:verify": "node --import tsx scripts/configure-telegram.ts"
+    "telegram:verify": "node --import tsx scripts/configure-telegram.ts",
+    "build:server": "node scripts/build-runtime.mjs"
   },
   "dependencies": {
     "@firebase/app": "0.16.7",
@@ -88,9 +89,16 @@
     "tsx": "4.23.15",
     "typescript": "7.0.2",
     "vite": "8.4.0",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "esbuild": "0.28.2"
   },
   "overrides": {
-    "websocket-driver": "^0.8.3"
+    "websocket-driver": "^0.8.3",
+    "firebase-tools": {
+      "tar": "8.0.2"
+    },
+    "re2": {
+      "node-gyp": "13.2.0"
+    }
   }
 }
