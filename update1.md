@@ -1,12 +1,20 @@
 # VaaniBandhu — GitHub review status
 
-Updated 18 December 2026. **35 of the original 43 failing tests now pass. Eight live-provider tests still fail because live verification is not authorized. Not production ready.**
+Updated 19 December 2026. **35 of the original 43 failing tests now pass. Eight live-provider tests still fail because live verification is not authorized. Not production ready.**
 
 Draft PR: https://github.com/riddhicodesavvy/vaaniBandhu/pull/1
 
 Branch: `codex/review-current-changes-20261218`. GitHub updates only; no deployment, provisioning, new tools, paid provider traffic, force push or merge into main. Automatic Vercel Git deployments remain disabled.
 
 Code/fix checkpoint: `35e193259254659db625c2b4b7042ad6719371be`, pushed to the same open draft PR. Exact publication scan:778Gitblobs/0findings;reachable history:67commits/0leaks. Final documentation receipt is scanned separately before push.
+
+## Local database repair —19 December
+
+The hosted application schema now has49applied migrations. Five existing functional migrations were applied atomically after a private57.99MB checkpoint. All pre-existing business fields/rows across69tables were preserved;the ledger gained5expected versions and132existing incidents gained matching initial history events. Two unrelated directory-performance/policy migrations remain pending. No data reset or destructive migration.
+
+Readiness now verifies the actual app TLS socket, certificate identity and verification settings;only the configured project session-pooler route can use a separate backend TLS termination. Direct TLS,restricted-role/no-bypass and six forced-RLS requirements remain. Controlled tests5/5 and TypeScript pass. Hosted empty-scope RLS reads expose0records;history UPDATE is denied42501. New functions have pinned search paths and no PUBLIC execution.
+
+App restarted: [localhost:5173](http://localhost:5173/),frontend/APIhealth/database-readiness allHTTP200. Paid providers and outbound integrations remain off. Docker is unavailable,so the local direct-database integration/full suite was not rerun;the earlier full-suite result below retains its original scope.
 
 ## Current verified result
 

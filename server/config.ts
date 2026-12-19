@@ -2,13 +2,18 @@ import 'dotenv/config';
 import fs from 'node:fs';
 export const env=process.env;
 export const ssl={rejectUnauthorized:true,...(env.SUPABASE_SSL_ROOT_CERT?{ca:fs.readFileSync(env.SUPABASE_SSL_ROOT_CERT,'utf8')}:{})};
+export function isProjectSessionPooler(connectionString:string,supabaseUrl:string|undefined){
+ try{
+  const url=new URL(connectionString),projectRef=supabaseUrl?new URL(supabaseUrl).hostname.split('.')[0]:undefined;
+  return !!projectRef&&['postgres:','postgresql:'].includes(url.protocol)&&url.hostname.endsWith('.pooler.supabase.com')&&url.port==='5432'&&url.username==='vb_runtime.'+projectRef;
+ }catch{return false;}
+}
 export function runtimeConnection(){
  if(!env.APP_DATABASE_URL)throw new Error('APP_DATABASE_URL required; run the additive migration setup first.');
  const url=new URL(env.APP_DATABASE_URL);
- const projectRef=env.SUPABASE_URL?new URL(env.SUPABASE_URL).hostname.split('.')[0]:undefined;
  // Supavisor encodes routing in the username; the underlying SQL role remains
  // vb_runtime. Accept only this project's authenticated session-pooler route.
- const sessionPooler=projectRef&&url.hostname.endsWith('.pooler.supabase.com')&&url.port==='5432'&&url.username==='vb_runtime.'+projectRef;
+ const sessionPooler=isProjectSessionPooler(env.APP_DATABASE_URL,env.SUPABASE_URL);
  if(url.username!=='vb_runtime'&&!sessionPooler)throw new Error('Application database must use the restricted runtime role.');
  return env.APP_DATABASE_URL;
 }

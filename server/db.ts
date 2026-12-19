@@ -4,7 +4,8 @@ import pg,{type PoolClient} from 'pg';
 // SQL DATE is a calendar day, not a local-midnight instant. Keep its wire date
 // intact across server/browser timezones and persisted idempotency responses.
 pg.types.setTypeParser(1082,value=>value);
-import {runtimeConnection,ssl} from './config.ts';
+import {runtimeConnection,ssl,isProjectSessionPooler,env} from './config.ts';
+import {verifiedDatabaseTransport} from './database-transport.ts';
 import {AppError} from './errors.ts';
 export type Db=PoolClient;
 export type Principal={id:string;firebaseUid:string;organizationId:string;siteId:string|null;facilityId:string|null;role:'contractor'|'worker'|'hospital';locale:'en'|'hi'|'bn'|'ta';authTime:number;displayName?:string;organizationName?:string;name?:string;timezone?:string;customerService?:{serviceStatus:'pilot'|'suspended';providerAccessEnabled:boolean}|null};
@@ -34,13 +35,18 @@ export async function closePool(){if(instance){await instance.end();instance=und
 /** Readiness checks infrastructure only, under an empty authorization scope. */
 export async function databaseReadiness(){
  return transaction(null,async db=>{
+  if(!verifiedDatabaseTransport(db))return false;
+  // pg_stat_ssl describes the pooler-to-Postgres leg, not the app's TLS socket.
+  // Only the configured project's session-pooler route may terminate that TLS.
+  // Direct connections must still demonstrate server-side SSL as well.
+  const sessionPooler=isProjectSessionPooler(runtimeConnection(),env.SUPABASE_URL);
   const result=await db.query(`SELECT current_user='vb_runtime'
    AND NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=current_user AND (rolsuper OR rolbypassrls))
-   AND COALESCE((SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()),false)
+   AND ($1::boolean OR COALESCE((SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()),false))
    AND (SELECT count(*)=6 FROM pg_class WHERE oid=ANY(ARRAY[
     'vb.tasks'::regclass,'vb.task_assignments'::regclass,'vb.wages'::regclass,
     'vb.incidents'::regclass,'vb.incident_events'::regclass,'vb.site_memberships'::regclass])
-    AND relrowsecurity AND relforcerowsecurity) AS ready`);
+    AND relrowsecurity AND relforcerowsecurity) AS ready`,[sessionPooler]);
   return result.rows[0]?.ready===true;
  });
 }
